@@ -16,6 +16,12 @@ calendar with no code — which is the property the archetype program exists for
 A ``job_event`` carries a ``utc``: a HOPS-chronological token naming ONE MOMENT. It appears
 on its day.
 
+A JOB DOCUMENT (a ``job`` header over its services) carries one ``dated_event`` row per day
+or time it is booked for: a stamp whose depth is how specific it is, and a span in seconds
+(2026-11-30). A day stamp with a span of 0 marks its day; a day stamp with a span covers the
+days it reaches; a minute stamp runs for its span. They are read by ``_crm_jobs``, which a
+job document's header names, not by class: a job document is not a log.
+
 A registrar ``event_log_entry`` carries an ``ic_stamp``: a CADENCE — a weekday and an hour
 that recurs, with ``tiu_magnitude`` minutes of duration. It appears on every matching day.
 
@@ -34,15 +40,16 @@ absent, because a calendar that omits a source looks broken rather than scoped.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_class as ac
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
+from . import _crm_jobs as crm_jobs
 from . import _node_names as nn
 from ._hops_dates import chrono_authority, hops_token_to_datetime
 from ._registry import register
@@ -81,7 +88,21 @@ def _notice(message: str) -> dict[str, Any]:
 TIME_FIELD = "utc"
 
 
-def log_documents(store: Any, *, tenant_id: str, sandbox: str) -> dict[str, str]:
+def fold_sandbox(store: Any, *, tenant_id: str, sandbox: str) -> dict[str, dict[str, int]]:
+    """``document name -> {row shape: count}`` for every document in ``sandbox``: the one
+    fold both the logs and the job documents are found by."""
+    shapes: dict[str, dict[str, int]] = {}
+    for _document_id, name, raw in store.iter_document_rows_by_sandbox(
+        tenant_id=tenant_id, sandbox=sandbox
+    ):
+        counts = shapes.setdefault(name, {})
+        shape = ash.row_shape(raw, sandbox=sandbox)
+        counts[shape] = counts.get(shape, 0) + 1
+    return shapes
+
+
+def log_documents(store: Any, *, tenant_id: str, sandbox: str,
+                  shapes: dict[str, dict[str, int]] | None = None) -> dict[str, str]:
     """``document name -> archetype``, for every document in ``sandbox`` that is a LOG
     **and whose archetype declares a time field**.
 
@@ -99,13 +120,8 @@ def log_documents(store: Any, *, tenant_id: str, sandbox: str) -> dict[str, str]
     registry = arc.registry_for(library)
     classes, _problems = ac.load_classes(library)
 
-    shapes: dict[str, Any] = {}
-    for _document_id, name, raw in store.iter_document_rows_by_sandbox(
-        tenant_id=tenant_id, sandbox=sandbox
-    ):
-        counts = shapes.setdefault(name, {})
-        shape = ash.row_shape(raw, sandbox=sandbox)
-        counts[shape] = counts.get(shape, 0) + 1
+    if shapes is None:
+        shapes = fold_sandbox(store, tenant_id=tenant_id, sandbox=sandbox)
 
     out: dict[str, str] = {}
     for name, counts in shapes.items():
@@ -127,12 +143,32 @@ def build_calendar_payload(
     store: Any, *, tenant_id: str, sandbox: str, names: Any = None
 ) -> dict[str, Any]:
     """Every dated row in the sandbox's log documents, as one list of events."""
-    if not sandbox:
-        return _notice("no sandbox in focus, so there is nothing to schedule")
+    return calendar_and_jobs(store, tenant_id=tenant_id, sandbox=sandbox, names=names)[0]
 
-    sources = log_documents(store, tenant_id=tenant_id, sandbox=sandbox)
-    if not sources:
-        return _notice(f"{sandbox} holds no log documents yet")
+
+def calendar_and_jobs(
+    store: Any, *, tenant_id: str, sandbox: str, names: Any = None
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """``(the calendar payload, every job the sandbox holds)`` from ONE read of it.
+
+    The jobs are `_crm_jobs`' shape, dated or not: each job document, and each row of each
+    `job_event` log, as the calendar read them. The CRM's Home asks for both, and reading the
+    sandbox twice would let its month and its list of open jobs disagree about one store.
+    """
+    if not sandbox:
+        return _notice("no sandbox in focus, so there is nothing to schedule"), []
+
+    shapes = fold_sandbox(store, tenant_id=tenant_id, sandbox=sandbox)
+    sources = log_documents(store, tenant_id=tenant_id, sandbox=sandbox, shapes=shapes)
+    library = store.read_documents_by_sandbox(tenant_id=tenant_id, sandbox=arc.ARCHETYPE_SANDBOX)
+    registry = arc.registry_for(library)
+    jobs = crm_jobs.job_document_names(registry, shapes)
+    # A job document is drawn by the job loop below, once per day or time it is booked for.
+    # Its entries are `dated_event` rows, and an `event` is a `log`: left among the sources,
+    # each entry was drawn a second time as a row of a log.
+    sources = {name: archetype for name, archetype in sources.items() if name not in jobs}
+    if not sources and not jobs:
+        return _notice(f"{sandbox} holds no log documents yet"), []
 
     with_ids: dict[str, str] = {}
     for name in sources:
@@ -154,15 +190,14 @@ def build_calendar_payload(
     if authority is None:
         return _notice(
             f"{sandbox}'s anchor has no HOPS-chronological row, so its dates cannot be read"
-        )
+        ), []
 
-    library = store.read_documents_by_sandbox(tenant_id=tenant_id, sandbox=arc.ARCHETYPE_SANDBOX)
-    registry = arc.registry_for(library)
     if names is None:
         names = nn.name_index_for(store, tenant_id=tenant_id, sandbox=sandbox, registry=registry)
 
     events: list[dict[str, Any]] = []
     coverage: list[dict[str, Any]] = []
+    held: list[dict[str, Any]] = []
     truncated = False
     for name, archetype_name in sorted(sources.items()):
         document_id = with_ids.get(name)
@@ -175,6 +210,9 @@ def build_calendar_payload(
             shape = ash.row_shape(row.raw, sandbox=sandbox)
             if archetype is None or not archetype.covers(shape):
                 continue
+            if archetype_name == crm_jobs.LOG_ROW:
+                held.append(crm_jobs.read_log_row(
+                    row, namespace=sandbox, authority=authority, names=names, document=name))
             values = _row_values(ash._row_head(row.raw), namespace=sandbox)
             stamps = [v for v in values.get("utc", ()) if v]
             moment = hops_token_to_datetime(authority, stamps[0]) if stamps else None
@@ -208,6 +246,34 @@ def build_calendar_payload(
         coverage.append({"document": name, "archetype": archetype_name,
                          "dated": dated, "undated": undated})
 
+    # THE JOB DOCUMENTS: every day or time each is booked for, as an event of its own.
+    dated = undated = 0
+    for job in crm_jobs.iter_jobs(store, tenant_id=tenant_id, sandbox=sandbox,
+                                  namespace=sandbox, registry=registry, authority=authority,
+                                  names=names, shapes={n: shapes[n] for n in jobs}, logs={}):
+        held.append(job)
+        if job["undated"]:
+            undated += 1
+            continue
+        dated += 1
+        for when in job["events"]:
+            if len(events) >= MAX_EVENTS:
+                truncated = True
+                break
+            events.append({
+                "document": job["document"], "archetype": crm_jobs.HEADER,
+                "datum_address": when.get("datum_address") or job["datum_address"],
+                "starts": when["starts"], "ends": when["ends"], "day": when["day"],
+                "all_day": when["all_day"], "marker": when["marker"],
+                "title": job["title"] or job["note"], "who": job["who"], "where": job["where"],
+                "kind": ", ".join(job["kinds"]),
+                "price": "" if job["price_cents"] is None else str(job["price_cents"]),
+                "open": job["open"],
+            })
+    if jobs:
+        coverage.append({"document": f"{len(jobs)} job documents", "archetype": crm_jobs.HEADER,
+                         "dated": dated, "undated": undated})
+
     events.sort(key=lambda e: e["starts"])
     return {
         "schema": _SCHEMA,
@@ -224,7 +290,7 @@ def build_calendar_payload(
         "max_events": MAX_EVENTS,
         "excluded": [dict(x) for x in EXCLUDED_SOURCES],
         "ics_route": "/portal/api/v2/calendar/event.ics",
-    }
+    }, held
 
 
 #: How many rows a NON-ACTIVE sandbox may hold before the instance merge skips it. The
@@ -384,20 +450,20 @@ class CalendarViewer:
         #: Pinned = the active sandbox only, no toggles — the app-tab declaration.
         self.pinned = bool(pinned)
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id, datum_address, extra_query
-        if authority_db_file is None:
+        if not engine.configured:
             return _notice("authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return _notice("no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         if self.pinned:
             return build_calendar_payload(store, tenant_id=_TENANT_DEFAULT, sandbox=sandbox)
         from micyte.core.instance_scope import use_instance
@@ -426,4 +492,5 @@ class CalendarViewer:
 register(CalendarViewer())
 
 __all__ = ["EXCLUDED_SOURCES", "LOG_CLASS", "MAX_EVENTS", "TIME_FIELD", "CalendarViewer",
-           "build_calendar_payload", "build_instance_calendar_payload", "log_documents"]
+           "build_calendar_payload", "build_instance_calendar_payload", "calendar_and_jobs",
+           "fold_sandbox", "log_documents"]

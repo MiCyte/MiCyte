@@ -5,6 +5,88 @@ repository is tagged `v<version>` and the wheel on its release page is the artif
 `docs/standards/release_and_versioning.md` is the process; `scripts/publish_micyte.py` is
 the cut. A section is added when the version is bumped, not after.
 
+## 0.7.0 — 2026-12-24
+
+The first release that runs on your own machine as more than a library, and the first that
+publishes the standards it is built on.
+
+### On your own machine
+- **A local host.** `python -m micyte.ui serve --db <store>` draws the package's own shell
+  over a store on one machine, with no hosting service and no sign-in (the `ui` extra adds
+  Flask). `init` makes a store: an instance, its own tree and its library. `seats`, `enrol`,
+  `card`, `fix` and `themes` do what their names say. `docs/wiki/83` and `94`.
+- **The page writes.** `serve` prints a key that is new each run; a browser given it edits a
+  sandbox's tree from the page: branches, nodes, types, record types, records, documents,
+  files, glyphs and the writing a node holds. `docs/wiki/51` and `52`.
+- **The instance keeps its own tree.** Every sandbox, every source it gives and every fixed
+  version has an address beneath the instance (`1-4-…`), minted by the instance and kept for
+  good, written in the same transaction as the change that caused it.
+
+### The standards
+- **MSS is specified.** `docs/standards/mss/` states the v3 document wire and the v4
+  transport field by field, with vectors generated from the Python reference and a
+  JavaScript decoder held to them. A second implementation conforms when it reads every
+  vector and refuses every refusal.
+- **MPI, version 0, a draft.** `docs/standards/mpi/`: the system tree, the standard library
+  (one base at fixed places, cited by hash), and one call (who, read / write / edit /
+  delete, where, what) in JSON and in bits. A reading is 5 to 17 bytes. The local host
+  answers calls from parties seated in its store, on the loopback address, with `--door`.
+- **A seat proves itself by its own key** (the `keys` extra), or by a token.
+- **The hardware tree**, a draft: a device's id is its place in the wiring. Worked out in
+  `MiCyte/Hardware`; the reference here reads and writes its ids and route keys.
+- **A Rust core for MSS** (`native/`), held to the same vectors.
+
+### Apps
+- **An app somebody else writes.** A directory of four files (a script, a stylesheet and
+  two JSON files) that brings no code a server runs, keeps its records on the instance's
+  own tree, and is drawn in a frame that can reach nothing else.
+  `python -m micyte.ui app new my_app` makes a working one; `docs/wiki/85` is the whole of
+  it. An app travels as one zip file and is kept on a tree as an entry.
+- **Instruments.** Calendar, Contacts and Devices each read across every sandbox an
+  instance keeps.
+- **An app says which engine it is for.** `app.json` names the engine's `major.minor`, and
+  an app written for 0.6 says `"engine": "0.7"` to open on this release. Below 1.0 a minor
+  version may change what an app relies on.
+- **The word is app.** The page that lists them is Apps; a set of tools that ships together
+  is a package. Ids, routes and stylesheet names that say `gadget` keep their spelling.
+
+### The shell
+- **Themes are datums.** A theme is a document of fourteen colours in the store's theme
+  library; the five that ship are seeds. Secondary text is held to 4.5:1 in every theme.
+- **Lenses are declarations.** No class per lens; the browser runs the same declarations
+  the engine does.
+- **Four pages:** Network, Apps, Home and Profile. Home draws the instance as a graph, one
+  level to a press. The phone frame, the Network pages, a channel's views and the Profile
+  follow one design.
+- **Messages and notifications** between the two parties to a contract, each written into
+  its own store.
+
+### The engine
+- **The write verbs are the package's.** Editing a tree, putting a document on it, renaming
+  in a batch and replacing a node's writing are `micyte.engine` verbs, each handed the store
+  and naming one sandbox, each one transaction. A host's routes are doors onto them.
+- **One door for a call.** `micyte.engine.calls` decides and performs an MPI call or a
+  named action; who the sender is and what it may do are the host's to hand in.
+- **The store is a declared port.** Tools ask it no raw SQL.
+- **A document that others pin can be edited.** It is versioned by content; a pin need not
+  move, and its holder is told an update exists.
+- **Every sandbox holds a local domain,** the system sandbox included.
+
+### Documentation
+- The wiki leads with what a person can make (`docs/wiki/50`), then how the software works.
+  The apps that ship are an appendix.
+- `docs/wiki/53` lists the base a new store is made from and says plainly what it does not
+  yet express: the base is a draft at version 0, and a value's family is still read from a
+  label, not from what the value refers down to.
+
+### Known limits
+- A store made by `init` is made from a draft base (`--draft-base`): it is for trying things
+  out, and an address in the base may still move.
+- The local host draws the workbench, one list of every tool. It does not yet draw the
+  Network, Apps, Home and Profile pages a hosted instance has.
+- No hosted instance accepts an MPI call, and no transport binding other than the local
+  host's HTTP door is specified.
+
 ## 0.6.0 — 2026-10-16
 
 ### Tools and gadgets

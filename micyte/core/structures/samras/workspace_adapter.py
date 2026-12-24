@@ -21,8 +21,8 @@ from .validation import InvalidSamrasStructure
 # rows: the node's SAMRAS address rides the registrar's `msn_id` cell and its ASCII
 # title overlay the registrar's `title`. Only the REGISTRAR numbering puts those two
 # fields at these markers (system reads 3-1-2 as `coordinate`, farm as `title`).
-_NODE_MARKER = _fr.marker(_fr.REGISTRAR, "msn_id")
-_TITLE_MARKER = _fr.marker(_fr.REGISTRAR, "title")
+_NODE_MARKER = _fr.marker_in(_fr.REGISTRAR, "msn_id")
+_TITLE_MARKER = _fr.marker_in(_fr.REGISTRAR, "title")
 
 
 def _split_row_source(payload: dict[str, Any]) -> dict[str, Any]:

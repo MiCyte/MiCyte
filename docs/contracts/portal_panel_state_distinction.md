@@ -36,7 +36,7 @@ The workbench does not interpret the data — it materializes it.
 
 #### The workbench is the only foreground region (2026-08-16)
 
-There is no overlay layer. Tools, app hubs, the AGNET channel and the datum cell editor all
+There is no overlay layer. Tools, app hubs, the AgNet channel and the datum cell editor all
 render INSIDE the workbench, and the two overlay hosts (`#portalToolOverlay`,
 `#portalDatumOverlay`) are retired.
 

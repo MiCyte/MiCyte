@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Back: one chevron, the way a page that can be backed out of says it (the operator's
+       reference, 2026-11-18). Drawn as a stroke like the head's other marks; the pool's
+       `left` is a filled shape of another weight. -->
+  <path d="M14.5 5.5 8 12l6.5 6.5"/>
+</svg>

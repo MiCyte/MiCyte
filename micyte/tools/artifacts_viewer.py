@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.artifact import CHUNK_BYTES, HEADER_ROWS
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._registry import register
@@ -83,10 +84,11 @@ class ArtifactsViewer:
     applies_to_archetype: tuple[str, ...] = ()
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str = "",
         document_id: str = "",
         datum_address: str = "",
@@ -94,12 +96,11 @@ class ArtifactsViewer:
         **_ignored: Any,
     ) -> dict[str, Any]:
         del sandbox_id, document_id, datum_address
-        if not authority_db_file:
+        if not engine.configured:
             return self._table([], notice="no authority store configured")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(authority_db_file, allow_legacy_writes=False)
+        store = engine.store
         msn = _instance_msn(private_dir)
         listed = store.list_artifact_documents(tenant_id=_TENANT, msn_id=msn)
 

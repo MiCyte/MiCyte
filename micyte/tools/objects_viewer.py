@@ -10,11 +10,10 @@ hub (TASK-007) will build on this.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 from micyte.core.document_naming import document_in_sandbox
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
@@ -41,10 +40,11 @@ KINDS = [
 ]
 
 
-def _load_object_profiles(authority_db_file: Path | None, sandbox: str):
-    if not authority_db_file or not sandbox:
+def _load_object_profiles(engine: Engine, sandbox: str):
+    engine = as_engine(engine)
+    if not engine.configured or not sandbox:
         return None
-    store = SqliteSystemDatumStoreAdapter(authority_db_file, allow_legacy_writes=False)
+    store = engine.store
     # ONE sandbox (2026-09-25), scoped to the instance before the name filter: `system`
     # names four instances' core sandbox, so the sandbox filter alone matched every farm's
     # `object_profiles` and returned whichever came first.
@@ -75,11 +75,12 @@ class ObjectsViewer:
     applies_to_archetype: tuple[str, ...] = ("hops_geospatial_filament", "samras_taxonomy")
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str, datum_address: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str, datum_address: str,
         filter_kinds: list[str] | None = None,
     ) -> dict[str, Any]:
-        doc = _load_object_profiles(authority_db_file, sandbox_id)
+        doc = _load_object_profiles(engine, sandbox_id)
         objects = build_object_rows(doc) if doc is not None else []
         kinds = KINDS
         if filter_kinds:

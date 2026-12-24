@@ -1,419 +1,188 @@
-# 81 — Lens Authoring Guide
+# 81 — Writing a lens
 
 > Status: how-to
-> [← Overview](00-overview-and-glossary.md)
+>
+> [← Overview](00-overview-and-glossary.md) · [Tools, channels, routines and lenses](40-tools-and-lenses-asbuilt.md#lenses)
 
-## Goal
+This page lists the steps for adding a lens and states how the workbench chooses one.
 
-Teach you how to author a **lens** for the portal workbench. A lens is a small,
-stateless codec that applies a workbench **display** change without touching how
-a datum is stored. The motivating example: a datum whose canonical value is a
-raw **binary magnitude** (a `0`/`1` bit string) can be shown in the workbench as
-its **nominal ASCII value** (human-readable text) — and written back as the
-canonical binary. That exact transform already ships as `BinaryTextLens` and is
-the lens you will model your own on.
+A lens converts a datum's stored value into the value the workbench shows, and converts what
+an operator types back into the stored value. It does not change how the value is stored.
+Example: the `fiat_cents` lens shows a stored `450` as `$4.50`, and stores `$4.50` typed
+into a price cell as `450`.
 
-Today, a lens is selected automatically for a datum based on its **recognized
-family** or its **primary value kind** (and, secondarily, an overlay kind). You
-author one by:
+## The contract
 
-1. implementing a `Lens` subclass (`decode` / `encode` / `validate_display`),
-2. registering it under the right key in `DatumLensRegistry`, and
-3. confirming the workbench resolves and applies it.
+`Lens` in [`micyte/state_machine/lens/base.py`](../../micyte/state_machine/lens/base.py) is
+the contract every lens meets:
 
-> **Heads up — the vision vs. today.** The product vision is that lenses are
-> *managed* from a Utilities page and *toggled ON/OFF* from the Control Panel,
-> keyed off a datum's flagged hyphae value or a family's root common datum.
-> **None of that exists yet.** Lenses auto-apply by family/value-kind, there is
-> no manage page, no on/off toggle, and no first-class hyphae-value flag
-> binding. This guide teaches the *real* way to add a lens today and clearly
-> marks the future model in its own section below.
+| Member | Direction | Returns |
+|---|---|---|
+| `lens_id` | — | Unique id, lower case. |
+| `decode(canonical_value)` | stored → shown | The display value. |
+| `encode(display_value)` | typed → stored | The canonical value. |
+| `validate_display(display_value)` | typed | A tuple of issue codes; `()` means valid. |
 
-## Prerequisites
+A lens holds no state and does no I/O.
 
-### The `Lens` contract
+## A lens is a declaration
 
-Every lens is a stateless codec defined by the abstract base class in
-[`micyte/state_machine/lens/base.py:13`](../../micyte/state_machine/lens/base.py):
+There is no class per lens. Every lens is an entry in
+[`micyte/state_machine/lens/lenses.json`](../../micyte/state_machine/lens/lenses.json):
 
-```python
-class Lens(ABC):
-    """Stateless codec overlay for display/canonical transforms."""
-
-    lens_id = "lens"
-
-    @abstractmethod
-    def decode(self, canonical_value: Any) -> Any:   # canonical -> what the workbench shows
-        raise NotImplementedError
-
-    @abstractmethod
-    def encode(self, display_value: Any) -> Any:     # what the user typed -> canonical (stored)
-        raise NotImplementedError
-
-    def validate_display(self, display_value: Any) -> tuple[str, ...]:
-        del display_value
-        return ()                                    # tuple of issue codes; () means OK
-```
-
-The three methods and their roles
-([`base.py:18`](../../micyte/state_machine/lens/base.py)):
-
-- **`decode(canonical_value)` → display value.** Called on the read path to turn
-  the stored canonical value into what the workbench renders. This is where the
-  binary→ASCII transform lives.
-- **`encode(display_value)` → canonical value.** Called on the write/staging
-  path to turn the user-entered display value back into the canonical value that
-  gets stored. `decode` and `encode` must round-trip (see Pitfalls).
-- **`validate_display(display_value)` → tuple of issue codes.** Returns an empty
-  tuple when the input is acceptable, or a tuple of short string codes (e.g.
-  `("binary_text_invalid",)`) when it is not. The base implementation returns
-  `()` (accept everything); override it when your lens has constraints.
-
-Each lens also sets a unique class attribute `lens_id`
-([`base.py:16`](../../micyte/state_machine/lens/base.py)) — a short
-stable string used to label the lens in surfaces and in the staging envelope.
-
-### Where lenses live
-
-| Concern | File |
-| --- | --- |
-| Abstract `Lens` + built-in lenses | [`micyte/state_machine/lens/base.py`](../../micyte/state_machine/lens/base.py) |
-| Family / value-kind / overlay dispatch | [`micyte/state_machine/lens/registry.py`](../../micyte/state_machine/lens/registry.py) |
-| Public exports | [`micyte/state_machine/lens/__init__.py`](../../micyte/state_machine/lens/__init__.py) |
-| Package authority notes | [`micyte/state_machine/lens/README.md`](../../micyte/state_machine/lens/README.md) |
-| Display application (read path) | [`micyte/tools/workbench_ui/service.py`](../../micyte/tools/workbench_ui/service.py) |
-| Encode + validate on write (staging) | [`micyte/state_machine/nimm/staging.py`](../../micyte/state_machine/nimm/staging.py) |
-| Registry tests | [`micyte/tests/unit/test_state_machine_lens_registry.py`](../../micyte/tests/unit/test_state_machine_lens_registry.py) |
-
-The built-in lenses you can reuse or subclass (all in
-[`base.py`](../../micyte/state_machine/lens/base.py)): `IdentityLens`
-(pass-through), `TrimmedStringLens` (trims whitespace; a convenient base),
-`SamrasTitleLens`, `EmailAddressLens`, `SecretReferenceLens`,
-`NumericHyphenLens`, and `BinaryTextLens` (binary→ASCII with a bit-count
-fallback — the nominal-ASCII example).
-
-## Step-by-step
-
-### 1. Implement a `Lens` subclass
-
-Subclass `Lens` directly, or — more commonly — subclass `TrimmedStringLens`
-([`base.py:41`](../../micyte/state_machine/lens/base.py)) when your
-canonical value is text and you want whitespace trimming for free. Give it a
-unique `lens_id`. Implement the methods your transform needs; `TrimmedStringLens`
-already provides a sane `decode`/`encode`, so you only override what differs.
-
-Sketch (not added to the codebase — illustrative):
-
-```python
-class MyExampleLens(TrimmedStringLens):
-    lens_id = "my_example"
-
-    def decode(self, canonical_value: Any) -> str:
-        # canonical (stored) -> display (shown in the workbench)
-        ...
-
-    def encode(self, display_value: Any) -> str:
-        # display (user input) -> canonical (stored)
-        ...
-
-    def validate_display(self, display_value: Any) -> tuple[str, ...]:
-        # return () if acceptable, else a tuple of short issue codes
-        ...
-```
-
-Keep the lens **stateless and pure**: no I/O, no shared mutable state, no
-network. The registry holds one shared instance per key (see step 3), so any
-hidden state would leak across datums.
-
-### 2. Choose a decode / encode round-trip
-
-Decide the canonical (stored) form and the display (shown/edited) form, then make
-sure they round-trip. The rule of thumb: for any reasonable display value `d`,
-`decode(encode(d))` should reproduce `d` (modulo deliberate normalization such as
-trimming or case-folding). The canonical value is the source of truth; the
-display value is derived.
-
-`BinaryTextLens` shows how a *deliberate* asymmetry can be valid:
-
-- `encode` keeps the binary string as-is (inherited from `TrimmedStringLens`),
-  so the **canonical value stored is always the bit string**.
-- `decode` turns a printable bit string into ASCII text *for display only*, and
-  falls back to a `"<N> bits"` summary when the bits are not printable.
-
-So `BinaryTextLens` is effectively a **read-oriented** lens: it never rewrites
-the canonical magnitude, it only makes it legible. Your lens may be symmetric
-(like `EmailAddressLens`, which lowercases on `encode`) or read-oriented (like
-`BinaryTextLens`) — choose deliberately and document which.
-
-### 3. Register it under the right key in `DatumLensRegistry`
-
-Auto-resolution lives in
-[`micyte/state_machine/lens/registry.py`](../../micyte/state_machine/lens/registry.py).
-`DatumLensRegistry.__init__`
-([`registry.py:28`](../../micyte/state_machine/lens/registry.py))
-holds three dispatch maps, and `resolve`
-([`registry.py:51`](../../micyte/state_machine/lens/registry.py))
-checks them **in priority order**:
-
-1. **`_family_lenses`** — keyed by `recognized_family` (e.g.
-   `"nominal_babelette"` → `BinaryTextLens()`)
-   ([`registry.py:29`](../../micyte/state_machine/lens/registry.py)).
-   **Highest priority.**
-2. **`_overlay_lenses`** — keyed by `overlay_kind`
-   ([`registry.py:45`](../../micyte/state_machine/lens/registry.py)).
-3. **`_value_kind_lenses`** — keyed by `primary_value_kind` (e.g.
-   `"binary_string"` → `BinaryTextLens()`)
-   ([`registry.py:38`](../../micyte/state_machine/lens/registry.py)).
-4. Falls back to `IdentityLens` (`matched_on="fallback"`) if nothing matches
-   ([`registry.py:67`](../../micyte/state_machine/lens/registry.py)).
-
-To wire in your lens, add an instance under the appropriate key. Bind to a
-**family** when every datum in that recognized family should get the lens; bind
-to a **value kind** when the transform follows the value's shape regardless of
-family; bind to an **overlay** for an overlay-specific projection. Example
-(family binding):
-
-```python
-self._family_lenses = {
-    "nominal_babelette": BinaryTextLens(),
-    # ...existing keys...
-    "my_family": MyExampleLens(),   # <- your registration
+```json
+{
+  "lens_id": "fiat_cents",
+  "label": "Price (cents)",
+  "description": "Renders a fiat magnitude as currency: 450 shows as $4.50.",
+  "presents": "number",
+  "decode": ["text", "cents_to_currency"],
+  "encode": ["text", "currency_to_cents"],
+  "validate": {"steps": ["text"], "checks": [
+    {"check": "required", "issue": "price_required"},
+    {"check": "currency", "issue": "price_invalid"}
+  ]},
+  "bindings": {"families": ["fiat_babelette"], "overlays": ["fiat_babelette"], "value_kinds": ["fiat_cents"]}
 }
 ```
 
-All keys are lowercased before lookup — `resolve` calls `_as_text(...).lower()`
-on the inputs
-([`registry.py:58`](../../micyte/state_machine/lens/registry.py)) — so
-register keys in lower case. If your lens lives in a new module, also export it
-from
-[`micyte/state_machine/lens/__init__.py`](../../micyte/state_machine/lens/__init__.py)
-so callers can import it by name.
+- `decode` and `encode` are lists of steps, run in order. An empty list is the passthrough:
+  the value comes back unchanged, whatever its type.
+- `validate` runs its `steps` on the typed value, then its `checks` in order. The first
+  check that fails gives the one issue code returned.
+- `bindings` say which datums the registry chooses the lens for. One binding belongs to
+  one lens.
+- `presents` says what the lens's display reads as: `number` (a value: a count, a price, a
+  node address), `nominal` (a name or words), or `as_read`, where the value decides (`42`
+  reads as a number, `lawn_care` as a name). Omitted, it is `as_read`. The shell draws a
+  number in its own container and figures (`.mc-number`), so a value is never taken for a
+  name that looks like one. Numbers are not told apart from each other, only from names.
+- `always_on: true` keeps a lens out of the per-instance toggles. `fallback: true` marks
+  the lens chosen when nothing binds; exactly one lens carries it.
 
-### 4. Confirm the workbench applies it
+`DeclaredLens` ([`declared.py`](../../micyte/state_machine/lens/declared.py)) runs a
+declaration. `lenses_of` refuses, naming the problem: a step or check outside the closed set,
+a parameter a step lacks or does not take, a lens declared twice, a binding two lenses claim,
+or a set without exactly one fallback.
 
-The read path is in the workbench UI read service. For each datum row,
-`_row_items` calls `resolve_datum_lens(...)` with the row's recognized family,
-primary value kind, and overlay kind
-([`service.py:528`](../../micyte/tools/workbench_ui/service.py)), then
-calls the resolved lens's `decode` on the row's `primary_value_token` to build
-the `display_value`
-([`service.py:533`](../../micyte/tools/workbench_ui/service.py)):
+### The closed set
 
-```python
-lens_resolution = resolve_datum_lens(
-    recognized_family=recognized_family,
-    primary_value_kind=render_hints.get("primary_value_kind"),
-    overlay_kind=render_hints.get("overlay_kind"),
-)
-display_value = _first_non_empty(
-    lens_resolution.lens.decode(primary_value_token) if primary_value_token else "",
-    _joined_labels(row.raw),
-    _object_ref(row.raw, datum_address=row.datum_address),
-)
-```
+[`micyte/core/datum_ops/lens_transforms.py`](../../micyte/core/datum_ops/lens_transforms.py)
+holds every step a declaration can name.
 
-The row also carries `resolved_lens` (the `lens_id`) and `resolved_lens_match`
-(which map matched: `family` / `overlay` / `value_kind` / `fallback`)
-([`service.py:558`](../../micyte/tools/workbench_ui/service.py)), and
-the selected row surfaces them in a "Lens Resolution" interface panel
-([`service.py:846`](../../micyte/tools/workbench_ui/service.py)). Use
-those fields to verify your lens resolved as intended: a matching datum should
-report your `lens_id` with the expected `resolved_lens_match`.
+| Step | Does |
+|---|---|
+| `text` | `None` → `""`; anything else → `str` of it, stripped. Begins every pipeline but the passthrough's. |
+| `collapse_spaces` | Every run of whitespace → one space. |
+| `upper`, `lower` | Case. |
+| `["default", "<shown>"]` | `<shown>` in place of an empty value. |
+| `cents_to_currency` | `450` → `$4.50`; a value that is not whole cents is kept. |
+| `currency_to_cents` | `$4.50` → `450`, through the write path's `parse_cents`; a value that is not a price is kept. |
+| `bits_to_ascii` | A bit string → its text, 8 bits a character; `·` for a byte outside printable ASCII; `<N> bits` when nothing decodes. |
+| `words` | `lawn_care` → `Lawn Care`: split at underscores, each word's first letter raised. |
 
-### 5. Add validation messages (write path)
+| Check | Passes when |
+|---|---|
+| `required` | The value is not empty. |
+| `ascii` | Every character is ASCII. |
+| `email_shape` | An `@` that neither starts nor ends the value. |
+| `{"check": "excludes", "value": "<word>"}` | `<word>` (lower case) appears nowhere, in any case. |
+| `digit_groups` | ASCII digits in groups joined by single hyphens. |
+| `currency` | `parse_cents` accepts it, in ASCII digits. |
+| `bits` | Only `0` and `1`. |
 
-On the write/staging path, `StagingArea.stage_with_lens`
-([`staging.py:60`](../../micyte/state_machine/nimm/staging.py)) runs
-your lens against the user's display input:
+Digits are ASCII digits throughout. A node address or a price in another script's digits is
+not one this system stores.
 
-```python
-issues = lens.validate_display(display_value)
-canonical_value = lens.encode(display_value)
-replacement = StagedValue(
-    target=normalized_target,
-    lens_id=_as_text(getattr(lens, "lens_id", "lens")) or "lens",
-    display_value=display_value,
-    canonical_value=canonical_value,
-    validation_issues=issues,
-)
-```
+### Declared lenses
 
-So `validate_display` runs **before** `encode`, and its issue codes are stored on
-the `StagedValue` and carried into the compiled NIMM manipulation envelope
-([`staging.py:90`](../../micyte/state_machine/nimm/staging.py)). Return
-short, stable, machine-readable codes (snake_case), not prose — mirror the
-built-ins. For example, `BinaryTextLens.validate_display`
-([`base.py:139`](../../micyte/state_machine/lens/base.py)) returns
-`("binary_text_required",)` for empty input and `("binary_text_invalid",)` when
-any character is not `0`/`1`. Surfaces map these codes to human messages; the
-lens only emits the codes.
+| `lens_id` | Behaviour |
+|---|---|
+| `identity` | Returns the value unchanged. The fallback; always on. |
+| `trimmed_string` | Strips surrounding whitespace. |
+| `samras_title` | Collapses spaces and upper-cases a title on save; refuses a title that is not ASCII. |
+| `email_address` | Lower-cases an email address; checks the `@`. |
+| `secret_reference` | Shows a secret reference (`not_configured` when empty), never a secret; refuses one containing "password". |
+| `numeric_hyphen` | Checks a SAMRAS/HOPS node address is digit groups: `a-b-c`. |
+| `fiat_cents` | Integer cents ↔ `$d.cc`. Symmetric. |
+| `binary_text` | Bit string → ASCII text. Display only: `encode` keeps the bit string. |
+| `label` | A snake_case label as words. Always on; the channel viewer's node labels. |
 
-## Worked example — `BinaryTextLens`
+### The browser runs the same declarations
 
-`BinaryTextLens` ([`base.py:115`](../../micyte/state_machine/lens/base.py))
-is the canonical "show the nominal ASCII value instead of the raw binary
-magnitude" lens. It subclasses `TrimmedStringLens`, so `encode` is inherited:
-the **canonical value stored stays the binary string** (only trimmed). All the
-interesting work is in `decode`:
+[`micyte/ui/static/v2_portal_lens.js`](../../micyte/ui/static/v2_portal_lens.js) implements
+the same steps and carries `lenses.json` in a generated block, so `MyCiteLens.decode(id, v)`,
+`.encode(id, v)`, `.validate(id, v)` and `.readsAs(id, shown)` answer as Python does.
+`.html(id, v)` is the display as escaped HTML, a number wrapped in `.mc-number`. The datum
+grid marks a value cell that reads as a number the same way, in every mode but raw. The shell loads it before
+every renderer; micyte.com loads it before the channel viewer (`js/lens.js`).
 
-```python
-class BinaryTextLens(TrimmedStringLens):
-    lens_id = "binary_text"
+## How a lens is chosen
 
-    def decode(self, canonical_value: Any) -> str:
-        token = _as_text(canonical_value)
-        if not token:
-            return ""
-        if any(bit not in {"0", "1"} for bit in token):
-            return token                              # not binary -> show as-is
-        groups = [token[index : index + 8] for index in range(0, len(token), 8)]
-        chars: list[str] = []
-        for group in groups:
-            if len(group) < 8:
-                break                                 # trailing partial byte
-            value = int(group, 2)
-            if value == 0:
-                break                                 # NUL terminates
-            if 32 <= value <= 126:
-                chars.append(chr(value))              # printable ASCII
-                continue
-            return f"{len(token)} bits"               # non-printable -> bit-count fallback
-        decoded = "".join(chars).strip()
-        return decoded or f"{len(token)} bits"
-```
+`DatumLensRegistry.resolve` in
+[`micyte/state_machine/lens/registry.py`](../../micyte/state_machine/lens/registry.py) checks,
+in order:
 
-Reading the decode path:
+1. `flag_lens_id` — a lens named by a hyphae flag (`matched_on="hyphae_flag"`). No caller
+   passes it; see [Not built](#not-built).
+2. `recognized_family` in a lens's `bindings.families` — for example `fiat_babelette` → `fiat_cents`,
+   `samras` → `numeric_hyphen`, `title_babelette` → `binary_text`.
+3. `overlay_kind` in a lens's `bindings.overlays`.
+4. `primary_value_kind` in a lens's `bindings.value_kinds` — for example `fiat_cents`, `binary_string`,
+   `literal_text`.
+5. Otherwise the lens declared `"fallback": true`, `identity` (`matched_on="fallback"`).
 
-1. Empty canonical → empty display.
-2. If any character is not `0`/`1`, it is not a binary magnitude, so return it
-   verbatim (defensive pass-through).
-3. Otherwise split into 8-bit groups. For each full byte: stop at a NUL (`0`),
-   append the character if it is printable ASCII (`32–126`), and **fall back to
-   `"<N> bits"`** the moment a byte is non-printable.
-4. If decoding yields nothing usable, fall back to the `"<N> bits"` summary.
+Keys are lower-cased before lookup.
 
-That `"<N> bits"` **bit-count fallback** is the key design move: a lens that
-makes a value legible when it can must still produce *something* honest when it
-cannot — never an exception, never a misleading partial string.
+If the instance has disabled the chosen lens, `resolve` returns `identity` with
+`matched_on="lens_disabled"`. A lens declared `"always_on": true` (`identity`, `label`) is
+never disabled and is not offered as a toggle. The disabled set is kept per instance by
+`fnd_app/instances/_shared/runtime/portal_lens_runtime.py`, read with
+`GET /portal/api/lenses` and changed with `POST /portal/api/lenses/toggle`.
 
-`validate_display` ([`base.py:139`](../../micyte/state_machine/lens/base.py))
-guards the write side: a stored canonical value must be a non-empty pure-binary
-string (`("binary_text_required",)` / `("binary_text_invalid",)`).
+The workbench (`micyte/tools/workbench_ui/service.py`) resolves one lens for each row and one
+for each reference binding in a record row. A binding's lens is chosen from its own
+`expected_value_kind`, so a price inside a record row is shown with `fiat_cents` even when
+the row's first value is a node address. Each row carries `resolved_lens` and
+`resolved_lens_match`.
 
-The registry maps three recognized families and the `binary_string` value kind
-to this lens
-([`registry.py:29`](../../micyte/state_machine/lens/registry.py)), so
-e.g. a `nominal_babelette` datum automatically renders its binary magnitude as
-nominal ASCII text in the workbench, with no per-datum configuration.
+## Steps
 
-## Pitfalls
+1. **Declare it.** Add an entry to `lenses.json`: `lens_id`, `label`, `description`, and its
+   steps. If it needs a step the closed set lacks, add the step to `lens_transforms.py` AND
+   to `v2_portal_lens.js`, with vectors that hold the two to one answer.
+2. **Decide whether it is symmetric.** A symmetric lens stores what `encode` returns
+   (`fiat_cents`, `email_address`). A display-only lens leaves the stored value as typed
+   (`binary_text`). For a symmetric lens, `decode(encode(d))` must return `d` apart from
+   deliberate normalization.
+3. **Bind it** in its own `bindings`: by family when every datum of a recognized family needs
+   it; by value kind when it follows the value's shape. Nothing else changes: the registry,
+   the toggle catalog and `lens_by_id` read the declarations.
+4. **Regenerate the browser's copy:** `python -m micyte.ui.lenses --write`. The public suite
+   fails while the script's block and the file differ.
+5. **Return issue codes, not prose.** `StagingArea.stage_with_lens`
+   (`micyte/state_machine/nimm/staging.py`) calls `validate_display` before `encode` and
+   stores the codes on the staged value. Use short snake_case codes, for example
+   `price_required`, `price_invalid`, `binary_text_invalid`.
 
-- **`decode` / `encode` must round-trip.** Display is derived from canonical;
-  re-encoding the displayed value must reproduce the canonical value (modulo
-  intentional normalization like trimming or case-folding). If you cannot make
-  it round-trip safely, make the lens **read-oriented** like `BinaryTextLens`
-  (keep `encode` a faithful pass-through and only beautify in `decode`) rather
-  than silently rewriting the stored value.
-- **The canonical value is what is stored; the display is throwaway.** The
-  workbench shows `decode(...)` output; the catalog/MOS holds the canonical
-  value, and the staging envelope carries `encode(...)` output. Never let a lens
-  smuggle display formatting into the canonical value.
-- **Keep lenses pure and bounded.** No I/O, no global state, no unbounded work.
-  Registry instances are shared across every datum that matches a key, so hidden
-  state corrupts other rows. Bound the output (cf. the `"<N> bits"` fallback) and
-  never raise on malformed input — return a safe display string or an issue code.
-- **Resolution is priority-ordered.** `family` beats `overlay` beats
-  `value_kind` beats the identity fallback
-  ([`registry.py:51`](../../micyte/state_machine/lens/registry.py)).
-  If your lens does not appear to apply, check whether a higher-priority key
-  already matched the datum.
-- **Register keys in lower case.** `resolve` lowercases its inputs before lookup
-  ([`registry.py:58`](../../micyte/state_machine/lens/registry.py)),
-  so an upper/mixed-case key will never match.
-- **Emit codes, not sentences.** `validate_display` returns short snake_case
-  issue codes; human-readable copy is the surface's job.
+## Tests
 
-## Future: managed lenses & toggles
+| Test | What it checks |
+|---|---|
+| `micyte/tests/unit/test_a_lens_is_a_declaration.py` | Every declared lens against the answers recorded from the classes it replaced (`data/lens_golden.json`), the resolution grid, the catalog, refusals, the script's block. |
+| `fnd_app/tests/e2e/test_the_script_runs_the_same_lenses.py` | The browser's runner against Python, every lens over every vector, in Chromium. |
+| `micyte/tests/unit/test_state_machine_lens_registry.py` | Resolution order, fallback, the catalog. |
+| `micyte/tests/unit/test_fiat_lens.py` | `fiat_cents` round trip and refusals. |
+| `fnd_app/tests/unit/test_lens_management.py` | The per-instance disabled set and the toggle API. |
 
-> **Not yet built.** Everything in this section describes the intended product
-> model. As of today it does **not** exist in the code — lenses auto-apply by
-> `recognized_family` / `primary_value_kind` (and overlay), there is no manage
-> page, no on/off control, and no hyphae-value flag binding. Author lenses using
-> the steps above; treat this section as forward-looking design only.
+Add a case that resolves your binding to your `lens_id` and one that round-trips a value.
 
-The vision:
+## Not built
 
-- **Managed from a Utilities page.** A lens catalog will be authored/curated from
-  a dedicated Utilities surface — discover available lenses, see which datum
-  families or value flags they apply to, and manage the bindings there rather
-  than by editing `DatumLensRegistry` in code.
-- **Turned ON/OFF from the Control Panel.** Whether a lens is *active* for a
-  given surface/session will be a Control-Panel toggle, decoupling "a lens
-  exists and is bound" (Utilities) from "a lens is currently applied" (Control
-  Panel). Today the closest analogue is the workbench `interpreted` vs `raw`
-  lens mode ([`service.py:34`](../../micyte/tools/workbench_ui/service.py)),
-  which is a coarse global switch, not a per-lens toggle.
-- **Bound to a flagged hyphae VALUE or a family's root common datum.** Lenses
-  will key off a datum's **flagged hyphae value** or a **family's root common
-  datum**, not only the recognized family / value kind they dispatch on today.
-  This makes a lens a first-class property you can attach to a value, abstracted
-  from a common datum.
-
-For the canonical-datum and hyphae-flag model these bindings will build on, see
-[60 — Canonical Datum and Hyphae Flags](60-canonical-datum-and-hyphae-flags.md).
-For where lenses sit in the broader as-built tooling picture (and the gap
-between today's auto-resolution and the managed model), see
-[40 — Tools and Lenses, As-Built](40-tools-and-lenses-asbuilt.md).
-
-## Testing your lens
-
-Follow the pattern in
-[`micyte/tests/unit/test_state_machine_lens_registry.py`](../../micyte/tests/unit/test_state_machine_lens_registry.py).
-It is a plain `unittest` module with two kinds of checks you should replicate:
-
-```python
-from micyte.state_machine.lens import BinaryTextLens, resolve_datum_lens
-
-
-class StateMachineLensRegistryTests(unittest.TestCase):
-    def test_binary_text_lens_decodes_printable_ascii(self) -> None:
-        self.assertEqual(BinaryTextLens().decode("0100000101000010"), "AB")
-
-    def test_registry_prefers_family_then_value_kind(self) -> None:
-        self.assertEqual(
-            resolve_datum_lens(recognized_family="nominal_babelette").lens_id,
-            "binary_text",
-        )
-        self.assertEqual(
-            resolve_datum_lens(primary_value_kind="numeric_hyphen").lens_id,
-            "numeric_hyphen",
-        )
-```
-
-For your own lens, add:
-
-1. **A codec test** — exercise `decode` (including any fallback branch) and
-   `encode`, and assert a representative `decode(encode(value))` round-trip.
-2. **A validation test** — assert `validate_display` returns `()` for good input
-   and your specific issue codes for bad input.
-3. **A resolution test** — call `resolve_datum_lens(...)` with the family /
-   value-kind / overlay you registered under and assert `.lens_id` equals your
-   lens's `lens_id` (and, if you care about priority, that a higher-priority key
-   still wins).
-
-Run just this module from the repo root:
-
-```bash
-python -m pytest micyte/tests/unit/test_state_machine_lens_registry.py
-```
-
-## See also
-
-- [00 — Overview and Glossary](00-overview-and-glossary.md)
-- [40 — Tools and Lenses, As-Built](40-tools-and-lenses-asbuilt.md) *(forward ref)*
-- [60 — Canonical Datum and Hyphae Flags](60-canonical-datum-and-hyphae-flags.md) *(forward ref)*
-- [`lens/README.md`](../../micyte/state_machine/lens/README.md) — package authority + contract notes
-- [`lens/base.py`](../../micyte/state_machine/lens/base.py) — `Lens` + built-ins
-- [`lens/registry.py`](../../micyte/state_machine/lens/registry.py) — `DatumLensRegistry` dispatch
-- [`workbench_ui/service.py`](../../micyte/tools/workbench_ui/service.py) — display application
-- [`nimm/staging.py`](../../micyte/state_machine/nimm/staging.py) — encode + validate on write
+- **Binding a lens to a hyphae value.** `resolve` accepts `flag_lens_id`, but the hyphae
+  flag registry is empty and no caller passes the argument. See
+  [60](60-canonical-datum-and-hyphae-flags.md).
+- **A store's own lenses.** The declarations ship with the package. A lens kept as a datum
+  document in an instance's store would have no reader until hyphae flags bind lenses.
+- **A surface for the toggles.** The toggle API works; the panel module for it is mounted
+  by no surface.

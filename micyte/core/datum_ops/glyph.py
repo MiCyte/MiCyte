@@ -7,14 +7,27 @@ stopped being JavaScript. Here a *picture* stops being an asset.
 
 ## The grammar, and why it is restricted
 
-One ``M`` per path, then ``A`` commands and nothing else. No ``C``, no ``Q``, no ``Z``, no
-second ``M``. That is narrow on purpose: every command the grammar admits has to be
-expressible as datum rows of a fixed arity, and a grammar that quietly accepts what it
-cannot re-emit is not a grammar — it is a parser with a lossy branch.
+One ``M`` per path, then ``A`` and ``L`` commands in any order, and at most one ``Z``, last.
+No ``C``, no ``Q``, no ``H``/``V``, no relative commands, no second ``M``. That is narrow on
+purpose: every command the grammar admits has to be expressible as datum rows of a fixed
+arity, and a grammar that quietly accepts what it cannot re-emit is not a grammar — it is a
+parser with a lossy branch.
 
-Three things are FIXED rather than stored, because the operator fixed them: the arc's
-x-axis rotation is always ``0``, the colour is always the host's ``currentColor``, and a
-path is never closed. A field nothing writes is a field six readers will disagree about.
+Two things are FIXED rather than stored, because the operator fixed them: the arc's x-axis
+rotation is always ``0``, and the colour is always the host's ``currentColor``. A field
+nothing writes is a field six readers will disagree about.
+
+## Straight lines and closing are the rows that already exist (2026-12-02)
+
+Until 2026-12-02 the grammar had no ``L``, and a straight edge was a near-flat arc: radius
+512 across 400 units bows by 40 — a tenth of the canvas. The operator's reading: a line needs
+no new datum, because the drawing is already a REPEATABLE structure of rows a path cites in
+order. So a path's first citation of a point row is its ``M``, every LATER citation of a point
+row is an ``L`` to that point (SVG's own rule for coordinates after a move), and a path that
+closes cites its own ``M`` row once more, last, which reads back as ``Z`` — the start is not
+written twice. Nothing about an arc-only glyph changes: it cites no second point row, so it
+encodes to the rows it always did, and every glyph already in a library decodes exactly as
+before.
 
 ## The two abstractions, and why they are new
 
@@ -50,10 +63,11 @@ tuple count (0 => refs-only)"), so none of these shapes is declared twice — ea
 at the address its arity requires.
 
 ======================================================  ==================================
-``5-1-N``  ``[grid_point, <18b>]``                       a path's ``M``
+``5-1-N``  ``[grid_point, <18b>]``                       a point: a path's ``M``, or an ``L``
 ``5-5-N``  ``[length, rx][length, ry][bool, large]``     one ``A`` command
            ``[bool, sweep][grid_point, <18b>]``
-``6-0-N``  ``[~, <M row>, <A row>, ...]``                one path: its M, then its A's
+``6-0-N``  ``[~, <M row>, <A|L row>, ..., (<M row>)]``  one path: its M, its commands in
+                                                         order, its M again when it closes
 ``7-1-N``  ``[<6-0-N>, <fill bit>]``                     that path, filled or not
 ``8-0-1``  ``[~, <7-1-N>, ...]``                         the drawing
 ``9-1-1``  ``[<8-0-1>, <path count>]``                   the document's top datum
@@ -172,16 +186,46 @@ class Arc:
 
 
 @dataclass(frozen=True)
-class Path:
-    """One ``M`` and the arcs that follow it. A path with no arc draws nothing."""
+class Line:
+    """One ``L`` command: a straight line to a grid position."""
 
     x: int
     y: int
-    arcs: tuple[Arc, ...]
-    fill: bool = False
 
     def to_text(self) -> str:
-        return " ".join((f"M{self.x} {self.y}", *(a.to_text() for a in self.arcs)))
+        return f"L{self.x} {self.y}"
+
+
+@dataclass(frozen=True)
+class Close:
+    """``Z``: the path returns to its own ``M``. Stored as a second citation of that row."""
+
+    def to_text(self) -> str:
+        return "Z"
+
+
+CLOSE = Close()
+
+#: What follows a path's ``M``.
+Segment = Arc | Line | Close
+
+
+@dataclass(frozen=True)
+class Path:
+    """One ``M`` and the commands that follow it. A path with no command draws nothing."""
+
+    x: int
+    y: int
+    segments: tuple[Segment, ...]
+    fill: bool = False
+
+    @property
+    def arcs(self) -> tuple[Arc, ...]:
+        """The arcs alone, in order."""
+        return tuple(s for s in self.segments if isinstance(s, Arc))
+
+    def to_text(self) -> str:
+        return " ".join((f"M{self.x} {self.y}", *(s.to_text() for s in self.segments)))
 
 
 @dataclass(frozen=True)
@@ -212,15 +256,28 @@ def parse_path_data(text: str) -> Path:
             f"the grammar admits ONE M per path; this one has {letters.count('M')} — "
             "a second M is a second path, and it is written as one"
         )
-    stray = sorted({c for c in letters[1:] if c != "A"})
+    stray = sorted({c for c in letters[1:] if c not in ("A", "L", "Z")})
     if stray:
         raise GlyphError(
-            f"the grammar admits M and A only; this path also uses {', '.join(stray)}"
+            f"the grammar admits M, A, L and a closing Z only (absolute, upper case); "
+            f"this path also uses {', '.join(stray)}"
         )
+    if "Z" in letters[:-1]:
+        raise GlyphError("Z closes a path, so it comes last and once — a path that goes on "
+                         "after closing is a second path, written as one")
 
     move = _numbers(found[0][1], 2, "M")
-    arcs: list[Arc] = []
-    for _, body in found[1:]:
+    segments: list[Segment] = []
+    for letter, body in found[1:]:
+        if letter == "Z":
+            _numbers(body, 0, "Z")
+            segments.append(CLOSE)
+            continue
+        if letter == "L":
+            x, y = _numbers(body, 2, "L")
+            encode_point(x, y)
+            segments.append(Line(x, y))
+            continue
         rx, ry, rotation, large, sweep, x, y = _numbers(body, 7, "A")
         if rotation != X_AXIS_ROTATION:
             raise GlyphError(
@@ -232,9 +289,9 @@ def parse_path_data(text: str) -> Path:
         # Encoding is the validator: every bound this codec has is stated once, in the
         # encoders, and parsing goes through them rather than restating any of it.
         encode_length(rx), encode_length(ry), encode_point(x, y)
-        arcs.append(Arc(rx, ry, bool(large), bool(sweep), x, y))
+        segments.append(Arc(rx, ry, bool(large), bool(sweep), x, y))
     encode_point(*move)
-    return Path(move[0], move[1], tuple(arcs))
+    return Path(move[0], move[1], tuple(segments))
 
 
 def _numbers(body: str, count: int, command: str) -> tuple[int, ...]:
@@ -268,7 +325,7 @@ def glyph_from_path_data(paths: object, *, fills: object = ()) -> Glyph:
     for index, text in enumerate(texts):
         parsed = parse_path_data(text)
         fill = bool(flags[index]) if flags else False
-        built.append(Path(parsed.x, parsed.y, parsed.arcs, fill))
+        built.append(Path(parsed.x, parsed.y, parsed.segments, fill))
     if not built:
         raise GlyphError("a glyph needs at least one path")
     return Glyph(tuple(built))
@@ -277,11 +334,18 @@ def glyph_from_path_data(paths: object, *, fills: object = ()) -> Glyph:
 # --- rows -------------------------------------------------------------------------------
 
 def markers(namespace: str = _fr.GLYPH) -> dict[str, str]:
-    """The three markers a glyph row uses, resolved by NAME against the anchor."""
+    """The three markers a glyph row uses, resolved by NAME against the anchor.
+
+    ``namespace`` is a NUMBERING and is read exactly. A drawing is spelled in the glyph
+    numbering wherever it is kept: a tree's copy carries the library's rows unchanged. Asked
+    as "a namespace name or a sandbox token", an instance that keeps a sandbox called
+    ``glyph`` under another numbering had its drawings read in that sandbox's numbering,
+    which names no grid point.
+    """
     return {
-        "point": _fr.marker(namespace, "grid_point"),
-        "length": _fr.marker(namespace, "length"),
-        "flag": _fr.marker(namespace, "nominal"),
+        "point": _fr.marker_in(namespace, "grid_point"),
+        "length": _fr.marker_in(namespace, "length"),
+        "flag": _fr.marker_in(namespace, "nominal"),
     }
 
 
@@ -289,17 +353,28 @@ def rows_of(glyph: Glyph, *, namespace: str = _fr.GLYPH) -> list[list]:
     """A glyph -> its rows, in document order, as ``[address, *cells], [label]`` pairs."""
     mark = markers(namespace)
     rows: list[list] = []
-    moves = 0
+    points = 0
     arcs = 0
     filled: list[str] = []
 
     for index, path in enumerate(glyph.paths, start=1):
-        moves += 1
-        move_addr = f"{MOVE_FAMILY}-{moves}"
+        points += 1
+        move_addr = f"{MOVE_FAMILY}-{points}"
         rows.append([[move_addr, mark["point"], encode_point(path.x, path.y)],
                      [f"path-{index}-move"]])
         members = [move_addr]
-        for arc in path.arcs:
+        for segment in path.segments:
+            if isinstance(segment, Close):
+                members.append(move_addr)
+                continue
+            if isinstance(segment, Line):
+                points += 1
+                line_addr = f"{MOVE_FAMILY}-{points}"
+                rows.append([[line_addr, mark["point"], encode_point(segment.x, segment.y)],
+                             [f"path-{index}-line-{len(members)}"]])
+                members.append(line_addr)
+                continue
+            arc = segment
             arcs += 1
             arc_addr = f"{ARC_FAMILY}-{arcs}"
             rows.append([[arc_addr,
@@ -357,8 +432,21 @@ def glyph_of(rows: object, *, namespace: str = _fr.GLYPH) -> Glyph:
         if not move or len(move) != 2 or move[0] != mark["point"]:
             raise GlyphError(f"{filled[0]} opens with no M")
         x, y = decode_point(move[1])
-        arcs = tuple(_arc_of(head, addr, mark) for addr in members[2:])
-        paths.append(Path(x, y, arcs, decode_flag(filled[1])))
+        segments: list[Segment] = []
+        later = members[2:]
+        for position, addr in enumerate(later, start=1):
+            if addr == members[1]:
+                if position != len(later):
+                    raise GlyphError(f"{filled[0]} cites its M again before its end — a "
+                                     "path closes once, last")
+                segments.append(CLOSE)
+                continue
+            cells = head.get(addr)
+            if cells and len(cells) == 2 and cells[0] == mark["point"]:
+                segments.append(Line(*decode_point(cells[1])))
+            else:
+                segments.append(_arc_of(head, addr, mark))
+        paths.append(Path(x, y, tuple(segments), decode_flag(filled[1])))
     return Glyph(tuple(paths))
 
 
@@ -385,10 +473,10 @@ def _cells(row: object) -> list:
 
 
 __all__ = [
-    "ARC_FAMILY", "BOOL_BITS", "DRAWING_FAMILY", "FILLED_PATH_FAMILY", "GLYPH_FAMILY",
-    "GRID_BITS", "GRID_EXTENT", "LENGTH_BITS", "LOCAL", "MOVE_FAMILY", "PATH_FAMILY",
-    "VIEW_BOX", "X_AXIS_ROTATION",
-    "Arc", "Glyph", "GlyphError", "Path",
+    "ARC_FAMILY", "BOOL_BITS", "CLOSE", "DRAWING_FAMILY", "FILLED_PATH_FAMILY",
+    "GLYPH_FAMILY", "GRID_BITS", "GRID_EXTENT", "LENGTH_BITS", "LOCAL", "MOVE_FAMILY",
+    "PATH_FAMILY", "VIEW_BOX", "X_AXIS_ROTATION",
+    "Arc", "Close", "Glyph", "GlyphError", "Line", "Path", "Segment",
     "decode_flag", "decode_length", "decode_point",
     "encode_flag", "encode_length", "encode_point",
     "glyph_from_path_data", "glyph_of", "markers", "parse_path_data", "rows_of",

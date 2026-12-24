@@ -1,0 +1,53 @@
+name: Defect
+description: Something that already exists does the wrong thing.
+labels: ["type: fix"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The most useful sentence in a defect report is the one that tells us how to make the
+        failure happen. A report nobody can reproduce can be read, considered, and not fixed.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      placeholder: "Saving the row keeps the title I typed."
+    validations: { required: true }
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead
+      description: Exact text of any error or refusal. A screenshot if it is on screen.
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: The smallest way to make it happen
+      description: Steps, or an input. If it only happens sometimes, say what else was true.
+      placeholder: |
+        1. …
+        2. …
+    validations: { required: true }
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Where it happens, as best you can tell
+      options:
+        - "I don't know"
+        - "layer: engine — the software itself"
+        - "layer: gadget — one app"
+        - "layer: datum — stored data, or what is published about it"
+        - "layer: host — hosting, a dashboard, a client site"
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`micyte.__version__`, or the release you are running."
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Before you post
+      options:
+        - label: This report contains no credential, no API key and no personal data of anyone else's.
+          required: true

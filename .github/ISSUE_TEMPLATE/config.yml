@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How this repository works
+    url: https://github.com/MiCyte/MiCyte/blob/main/docs/CONTRIBUTING.md
+    about: Read this before a pull request — the repository is a generated cut, and a commit made directly to it is replaced by the next release.

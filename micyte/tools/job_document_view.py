@@ -23,9 +23,9 @@ exists to keep out of the registry.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._shared.utilities import as_text as _as_text
@@ -95,10 +95,11 @@ class JobDocumentView:
     applies_to_source_kind: tuple[str, ...] = ()
     tenant_id = _TENANT_DEFAULT
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -109,7 +110,7 @@ class JobDocumentView:
         # accepted because `quiar.build_panel_payload` hands it to every tab's tool
         # unconditionally, not because anything here reads a query param.
         del datum_address, extra_query
-        if authority_db_file is None:
+        if not engine.configured:
             return _synopsis(self.label, "This instance's records are not available yet.")
         target = _as_text(document_id)
         if not target:
@@ -138,7 +139,7 @@ class JobDocumentView:
         # of naming both archetypes, and the same price `farm_profile_viewer` pays for its
         # identity pane.
         header = self._pane(
-            authority_db_file, target, JOB_HEADER_ARCHETYPE,
+            engine, target, JOB_HEADER_ARCHETYPE,
             title=self.label, refusal="This document is not a job.")
         # The header keeps its GRID. `_viewscope.py:503-506` promotes a `slot_grid` to a
         # `record_line` when more than one row matched — a document holding 53
@@ -148,7 +149,7 @@ class JobDocumentView:
         # under `record`, whose container is already `record_line`, so a job with one
         # service and a job with five draw as the same list.
         services = self._pane(
-            authority_db_file, target, JOB_SERVICE_ARCHETYPE,
+            engine, target, JOB_SERVICE_ARCHETYPE,
             title="Services", refusal="No services are recorded on it.")
         # BOTH PANES ALWAYS, even when one of them is only a sentence. Collapsing to a
         # single refusal when the header does not draw would make the Services region
@@ -176,12 +177,13 @@ class JobDocumentView:
         }
 
     def _pane(
-        self, authority_db_file: Path | None, document_id: str, archetype: str, *,
+        self, engine: Engine, document_id: str, archetype: str, *,
         title: str, refusal: str,
     ) -> dict[str, Any]:
         """One archetype of one document, or a sentence saying why it did not draw."""
+        engine = as_engine(engine)
         payload = build_viewscope_payload(
-            authority_db_file=Path(authority_db_file) if authority_db_file else None,
+            engine=engine,
             tenant_id=self.tenant_id,
             document_id=document_id,
             archetype=archetype,

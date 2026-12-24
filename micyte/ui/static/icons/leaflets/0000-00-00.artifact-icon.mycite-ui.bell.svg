@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A bell, as the operator's mockup of the Network page draws Notifications
+       (2026-11-18): the dome on its ring, the flared lip, the clapper under it. -->
+  <path d="M12 3.5v1.25"/>
+  <path d="M6.25 16.5v-5a5.75 5.75 0 0 1 11.5 0v5l1.5 1.75H4.75z"/>
+  <path d="M10 20.75a2 2 0 0 0 4 0"/>
+</svg>

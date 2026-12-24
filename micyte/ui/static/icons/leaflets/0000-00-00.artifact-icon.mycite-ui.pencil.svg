@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A pencil, point down and to the left, with the band of its ferrule. It is Oveure's
+       mark at the weight a tile's glyph is drawn (the operator's mock-up of the Gadgets
+       page, 2026-12-10). The pool's `edit` is the same object at the chrome's weight. -->
+  <path d="M3.2 20.8v-5.1L15.3 3.6a1.7 1.7 0 0 1 2.4 0l2.7 2.7a1.7 1.7 0 0 1 0 2.4L8.3 20.8z"/>
+  <path d="M12.6 6.3l5.1 5.1"/>
+</svg>

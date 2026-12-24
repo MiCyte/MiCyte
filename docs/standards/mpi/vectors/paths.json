@@ -1,0 +1,244 @@
+{
+ "schema": "micyte.mpi.vectors.paths.v0",
+ "generated_by": "python -m micyte.core.mpi.vectors",
+ "paths": [
+  {
+   "text": "1",
+   "bits": "0101"
+  },
+  {
+   "text": "1-4",
+   "bits": "011100100"
+  },
+  {
+   "text": "1-4-5",
+   "bits": "0010010010000101"
+  },
+  {
+   "text": "1-4-5-3",
+   "bits": "0010110010000101011"
+  },
+  {
+   "text": "1-4-5-3-1",
+   "bits": "00110100100001010111"
+  },
+  {
+   "text": "17-77-1",
+   "bits": "0010000001000100000010011011"
+  },
+  {
+   "text": "3-2-3-17-99-1-1-1-1-1",
+   "bits": "0001011011010011000010001000000110001111111"
+  },
+  {
+   "text": "1-4096-4097",
+   "bits": "00100100000000000010000000000000000000000001000000000001"
+  },
+  {
+   "text": "1-4294967296",
+   "bits": "011100000000000000000000000000000000100000000000000000000000000000000"
+  }
+ ],
+ "empty_path_bits": "1",
+ "text_refused": [
+  {
+   "name": "empty",
+   "text": ""
+  },
+  {
+   "name": "a-hyphen",
+   "text": "-"
+  },
+  {
+   "name": "trailing-hyphen",
+   "text": "1-"
+  },
+  {
+   "name": "leading-hyphen",
+   "text": "-1"
+  },
+  {
+   "name": "empty-segment",
+   "text": "1--3"
+  },
+  {
+   "name": "zero",
+   "text": "1-0-3"
+  },
+  {
+   "name": "only-zero",
+   "text": "0"
+  },
+  {
+   "name": "leading-zero",
+   "text": "01-5"
+  },
+  {
+   "name": "a-letter",
+   "text": "1-5-x"
+  },
+  {
+   "name": "another-script",
+   "text": "1-5-٣"
+  },
+  {
+   "name": "a-space",
+   "text": " 1-5"
+  },
+  {
+   "name": "a-sign",
+   "text": "1-+5"
+  },
+  {
+   "name": "above-the-limit",
+   "text": "1-4294967297"
+  }
+ ],
+ "bits_refused": [
+  {
+   "name": "empty",
+   "note": "No count.",
+   "bits": ""
+  },
+  {
+   "name": "cut-count",
+   "note": "A count cut off mid-code.",
+   "bits": "000"
+  },
+  {
+   "name": "cut-ordinal",
+   "note": "Three ordinals promised, two present.",
+   "bits": "00100100101"
+  },
+  {
+   "name": "more-than-bits",
+   "note": "Forty ordinals promised in six bits.",
+   "bits": "00000101001101010"
+  },
+  {
+   "name": "ordinal-above-the-limit",
+   "note": "An ordinal of 2^32 + 1.",
+   "bits": "01000000000000000000000000000000000100000000000000000000000000000001"
+  },
+  {
+   "name": "one-bit-more",
+   "note": "A whole path and one bit.",
+   "bits": "00101100100001010110"
+  }
+ ],
+ "branch": "1-4",
+ "node_kinds": {
+  "1": "instance",
+  "1-4-s": "sandbox",
+  "1-4-s-r": "source",
+  "1-4-s-r-v": "version"
+ },
+ "system_tree": [
+  {
+   "path": "1",
+   "names": "instance",
+   "bits_without_root": "1",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1"
+  },
+  {
+   "path": "1-4-2",
+   "names": "sandbox",
+   "bits_without_root": "01100100010",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4-2"
+  },
+  {
+   "path": "1-4-2-1",
+   "names": "source",
+   "bits_without_root": "00100001000101",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4-2-1"
+  },
+  {
+   "path": "1-4-2-1-3",
+   "names": "version",
+   "bits_without_root": "00101001000101011",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4-2-1-3"
+  },
+  {
+   "path": "1-4-5-3",
+   "names": "source",
+   "bits_without_root": "001000010000101011",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4-5-3"
+  }
+ ],
+ "system_tree_refused": [
+  {
+   "name": "not-under-1",
+   "note": "A path of the system tree starts at its instance, which is 1.",
+   "path": "2-4-5-3"
+  },
+  {
+   "name": "under-another-branch",
+   "note": "A call names the instance or a node beneath 1-4.",
+   "path": "1-3-5"
+  },
+  {
+   "name": "the-branch-itself",
+   "note": "1-4 holds the sandboxes and names none.",
+   "path": "1-4"
+  },
+  {
+   "name": "past-a-version",
+   "note": "A path of the system tree ends at a version.",
+   "path": "1-4-5-3-1-1"
+  }
+ ],
+ "under_refused": [
+  {
+   "name": "another-instance",
+   "note": "The address is not under this msn.",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-2-4-2-1"
+  },
+  {
+   "name": "another-branch",
+   "note": "What follows the msn is not beneath the sandboxes branch.",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-2-1"
+  },
+  {
+   "name": "the-branch-itself",
+   "note": "The msn and the branch: no sandbox is named.",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4"
+  },
+  {
+   "name": "too-deep",
+   "note": "Past the msn and the branch: deeper than a version.",
+   "under": "3-2-3-17-99-1-1-1-1-1",
+   "address": "3-2-3-17-99-1-1-1-1-1-4-2-1-3-1"
+  }
+ ],
+ "cites": [
+  {
+   "msn": "3-2-3-17-99-1-1-1-1-1",
+   "node": "1-4-2-1-3",
+   "hash": "sha256:746e1dace1e641a63d08591776ed30d1f7afde77877bae57feaf18c7211cf559",
+   "check": "746e1dac",
+   "bits": "00010110110100110000100010000001100011111110010100100010101101110100011011100001110110101100"
+  },
+  {
+   "msn": "3-2-3-17-99-1-1-1-1-1",
+   "node": "1-4-2-1-4",
+   "hash": "sha256:68e9ac3a53dbeb963f89a84650a0919db023300fa2341a4b94ff47da64c70767",
+   "check": "68e9ac3a",
+   "bits": "0001011011010011000010001000000110001111111001010010001010010001101000111010011010110000111010"
+  },
+  {
+   "msn": null,
+   "node": "1-4-2-1-1",
+   "hash": "sha256:43be96b87c9c9e5f3bf36874abf2bfb4448a82b27f9342bc1912b1598ea06ec1",
+   "check": "43be96b8",
+   "bits": "100101001000101101000011101111101001011010111000"
+  }
+ ]
+}

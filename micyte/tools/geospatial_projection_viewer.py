@@ -11,11 +11,17 @@ plots a selection covers.
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops import field_registry as _fr
-from micyte.core.datum_ops.datum_resolve import decode_label, resolve_coordinate
+from micyte.core.datum_ops.datum_resolve import (
+    decode_label,
+    document_version,
+    is_stamped,
+    is_version_of,
+    resolve_coordinate,
+)
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -35,13 +41,13 @@ from ._shared.utilities import row_tail_label as _row_tail_label
 _TENANT_DEFAULT = "fnd"
 _SCHEMA = "mycite.v2.portal.workbench.tool.geospatial_projection.v1"
 # `farm_profile` is a farm document, so its cells resolve in the FARM numbering.
-_LCL_MARKER = _fr.marker(_fr.FARM, "lcl_id")
-_TITLE_MARKER = _fr.marker(_fr.FARM, "title")
-_NOMINAL_MARKER = _fr.marker(_fr.FARM, "nominal")
+_LCL_MARKER = _fr.marker_in(_fr.FARM, "lcl_id")
+_TITLE_MARKER = _fr.marker_in(_fr.FARM, "title")
+_NOMINAL_MARKER = _fr.marker_in(_fr.FARM, "nominal")
 # the feature's born-on day (written since save_field/save_cluster)
-_UTC_MARKER = _fr.marker(_fr.FARM, "utc")
+_UTC_MARKER = _fr.marker_in(_fr.FARM, "utc")
 # the day it stops being in force; absent = still effective
-_RETIRE_MARKER = _fr.marker(_fr.FARM, "retire")
+_RETIRE_MARKER = _fr.marker_in(_fr.FARM, "retire")
 _STRUCTURE_KINDS = ("barn", "greenhouse", "tunnel", "custom_area")
 PREVIEW_PLOT_EDGE_M = 60.0
 
@@ -105,9 +111,17 @@ def build_geospatial_payload(
     """Project a farm_profile filament doc → {feature_collection, feature_count, plots_source,
     parcel_count, field_count, plot_count}. Pure (no db); reused by farm_profile + plot_manager.
 
-    **Memoised.** This is pure over ``doc``, and a document id embeds the content hash
-    (``lv.<msn>.<sandbox>.<name>.<hash>``) — every write mints a new id — so the id + the read
-    options are a complete and self-invalidating cache key. That matters because one PLAN render
+    **Memoised.** This is pure over ``doc`` (its rows, and its name, which every feature id
+    carries), so it is memoised on the document's id and name and the read options (a stamped
+    and an unstamped read of it apart), and an entry answers only the version of the document it
+    was projected from
+    (:func:`~micyte.core.datum_ops.datum_resolve.document_version`: the version hash the store
+    stamped on it, or the object itself when it carries none). The id alone is no version:
+    ``replace_authoritative_document`` keeps a document's id while its rows change, which was how
+    the datum workbench saved a row until 2026-11-20, and keyed on the id 5 of the 6 pages that
+    project a farm
+    served the geometry from before such a write (side-2026-11-03-0011, 0024). A new version
+    replaces the entry. The memo matters because one PLAN render
     projects the same farm_profile up to seven times (Plot, the Planting map, the calendar,
     Delegate, the consumption model, the FARM overview), and each pass decodes a HOPS coordinate
     for every ring: on the largest farm that is 3650 plots × 7 ≈ 25k decodes, the dominant cost of the tab.
@@ -132,24 +146,34 @@ def build_geospatial_payload(
     which is what the consumption model needs, since a contract written against a since-retired
     plot must still resolve that plot's geometry to compute what it consumed.
     """
-    key = (_as_text(getattr(doc, "document_id", "")), bool(preview),
+    key = (_as_text(getattr(doc, "document_id", "")), is_stamped(doc),
+           _as_text(getattr(doc, "canonical_name", "")), bool(preview),
            as_of.isoformat() if as_of else "")
-    # Only memoise when the id is present AND carries its hash segment — a hand-built doc (tests,
-    # fixtures) may reuse an id across different content, and caching that would serve stale rows.
+    # Only memoise a doc whose id carries the store's hash segment, i.e. one the store minted: a
+    # hand-built doc (tests, fixtures) need not be frozen, so not even its object promises its rows.
     cacheable = len(key[0].split(".")) > 4
-    if cacheable and key in _GEO_CACHE:
-        return _GEO_CACHE[key]
+    if cacheable:
+        # ONE read of the memo. A miss on another thread clears it wholesale, and a membership
+        # check followed by a read raised KeyError when the clear fell between the two
+        # (side-2026-11-03-0025).
+        entry = _GEO_CACHE.get(key)
+        if entry is not None and is_version_of(entry[0], doc):
+            return entry[1]
     out = _build_geospatial_payload(doc, preview=preview, as_of=as_of, authority=authority)
     if cacheable:
-        if len(_GEO_CACHE) >= _GEO_CACHE_MAX:
-            _GEO_CACHE.clear()   # whole-farm payloads are large; bound the memory, don't LRU it
-        _GEO_CACHE[key] = out
+        version = document_version(doc)
+        if version is not None:
+            if len(_GEO_CACHE) >= _GEO_CACHE_MAX:
+                _GEO_CACHE.clear()  # whole-farm payloads are large; bound the memory, don't LRU it
+            _GEO_CACHE[key] = (version, out)
     return out
 
 
-# document_id -> projection. Bounded and cleared wholesale: entries are big (a 3650-plot feature
-# collection) and a stale id can never be hit, so eviction order does not matter.
-_GEO_CACHE: dict[tuple[str, bool, str], dict[str, Any]] = {}
+# (document_id, stamped, name, preview, as_of) -> (the document's version, projection). Bounded
+# and cleared wholesale: entries are big (a 3650-plot feature collection) and an entry answers only
+# the version it was projected from, so which entries a clear drops changes what is rebuilt, never
+# what is answered.
+_GEO_CACHE: dict[tuple[str, bool, str, bool, str], tuple[Any, dict[str, Any]]] = {}
 _GEO_CACHE_MAX = 24
 
 
@@ -293,36 +317,50 @@ def _build_geospatial_payload(
     }
 
 
-def _error(message: str) -> dict[str, Any]:
+#: WHY a farm scene could not be resolved, as a token beside the sentence. Three answers
+#: that read alike in prose and must not be acted on alike: a store nobody can read says
+#: nothing about whether this instance has a farm, while "no farm_profile here" says
+#: exactly that. The Fields tab draws its "no farm yet" notice on the second and keeps the
+#: error state on the first — a notice over an unreadable store is a broken link made to
+#: look right.
+NO_STORE = "store_unreadable"
+NO_SANDBOX = "no_sandbox"
+NO_FARM_PROFILE = "no_farm_profile"
+
+
+def _error(message: str, *, code: str = "") -> dict[str, Any]:
     return {
-        "schema": _SCHEMA, "error": message,
+        "schema": _SCHEMA, "error": message, "error_code": code,
         "feature_collection": {"type": "FeatureCollection", "features": []}, "feature_count": 0,
     }
 
 
-def resolve_farm_profile(authority_db_file: Path | None, sandbox_id: str, document_id: str, *, tool: Any):
+def resolve_farm_profile(engine: Engine, sandbox_id: str, document_id: str, *, tool: Any):
     """Shared farm_profile doc resolution (by archetype, not the auto-selected anchor)."""
-    doc, _authority, err = resolve_farm_scene(authority_db_file, sandbox_id, document_id, tool=tool)
+    engine = as_engine(engine)
+    doc, _authority, err = resolve_farm_scene(engine, sandbox_id, document_id, tool=tool)
     return doc, err
 
 
-def resolve_farm_scene(authority_db_file: Path | None, sandbox_id: str, document_id: str, *, tool: Any):
+def resolve_farm_scene(engine: Engine, sandbox_id: str, document_id: str, *, tool: Any):
     """``(farm_profile doc, chronology authority | None, error | None)`` from ONE catalog read.
 
     The authority decodes the HOPS day tokens stamped on features, so an ``as_of`` caller needs it
     alongside the doc; resolving both here avoids a second full catalog read just for the anchor.
     """
-    docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
+    engine = as_engine(engine)
+    docs, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
     if err:
-        return None, None, _error(err)
+        return None, None, _error(err, code=NO_STORE)
     sandbox = resolve_tool_sandbox(sandbox_id, docs=docs)
     if not sandbox:
-        return None, None, _error("no sandbox specified")
+        return None, None, _error("no sandbox specified", code=NO_SANDBOX)
     doc = resolve_tool_document(
         docs, tool=tool, sandbox=sandbox, document_id=document_id, canonical_name="farm_profile",
     )
     if doc is None:
-        return None, None, _error("farm_profile document not found")
+        return None, None, _error("farm_profile document not found",
+                                  code=NO_FARM_PROFILE)
     return doc, chrono_authority(find_anchor(docs, sandbox=sandbox)), None
 
 
@@ -339,10 +377,11 @@ class GeospatialProjectionViewer:
     applies_to_archetype: tuple[str, ...] = ("hops_geospatial_filament",)
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str, datum_address: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str, datum_address: str,
     ) -> dict[str, Any]:
-        doc, err = resolve_farm_profile(authority_db_file, sandbox_id, document_id, tool=self)
+        doc, err = resolve_farm_profile(engine, sandbox_id, document_id, tool=self)
         if err:
             return err
         geo = build_geospatial_payload(doc)

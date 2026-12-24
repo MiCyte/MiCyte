@@ -35,7 +35,7 @@ This repo uses a few documentation families on purpose:
 - standards and authoring rules:
   [`docs/standards/`](standards/)
 
-  The standards: [`agent_task_template_examples.md`](standards/agent_task_template_examples.md), [`agent_yaml_schema.md`](standards/agent_yaml_schema.md), [`base_core_vocabulary.md`](standards/base_core_vocabulary.md), [`development_process.md`](standards/development_process.md), [`documentation_style_guide.md`](standards/documentation_style_guide.md), [`portal_shell_refactor_guardrails.md`](standards/portal_shell_refactor_guardrails.md), [`release_and_versioning.md`](standards/release_and_versioning.md).
+  The wire standards, each with a reference and test vectors: [`mss/`](standards/mss/README.md) (a document as bits) and [`mpi/`](standards/mpi/README.md) (the local network: the system tree, the library, the call). The rules this repository holds itself to: [`base_core_vocabulary.md`](standards/base_core_vocabulary.md), [`development_process.md`](standards/development_process.md), [`documentation_style_guide.md`](standards/documentation_style_guide.md), [`release_and_versioning.md`](standards/release_and_versioning.md).
 
 Code-adjacent docs own bounded package responsibility. Repo-wide docs own
 cross-package, cross-tool, or cross-repo meaning.

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A push pin in outline, leaning, its point down to the right. It stands over the
+       pinned gadgets in the side bar, and alone there when nothing is pinned, as the
+       operator's mock-up draws it (2026-12-10). -->
+  <path stroke-width="1.7" d="M4.77 9.35L10.41 4.26 M5.66 8.55L9.51 12.08L9.72 17.54L18.04 10.04L12.63 9.27L9.52 5.07 M13.88 13.79L19.23 19.74"/>
+</svg>

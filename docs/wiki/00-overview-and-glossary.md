@@ -1,349 +1,169 @@
-# MiCyte Portal — Overview & Glossary
+# MiCyte — overview and glossary
 
-> Status: as-built
+> Status: as-built (index)
 
-This is the front door of the MiCyte development wiki. It states the portal's
-mission, maps the as-built layered architecture onto real package paths, indexes
-every other wiki page, defines the shared vocabulary, and records the
-page-template conventions the rest of the wiki follows. Every code reference here
-was read before it was cited; code paths are given as `path:line` and resolve on
-disk.
+This page states what MiCyte is, lists every wiki page, maps the software's layers to its
+packages, and defines the terms the wiki uses. To make something, start at
+[the list of pages](#pages), whose first group is that.
 
----
+## What MiCyte is
 
-## 1. Mission
+MiCyte is software for keeping records and building applications on them. An **instance**
+holds its own records at its own address and is the unit of identity on the network.
+Applications written and hosted by anyone work with an instance through the same data
+standard. Running the software needs no account and no rented service
+([96](96-accounts-and-hosting.md)).
 
-**What it is for** (the operator's statement, 2026-10-08): MiCyte was made to provide
-one standard for handling data and developing applications, so that people can organize
-themselves, establish their own precedence, and have a means of technological autonomy —
-to connect without permission. There is a serious lack of autonomy in how people can
-commission or use software without renting the program, and it is sharpest for the
-applications that connect and organize a network of organizations or people. An
-**instance** of the software is the centralizing method of identity: through that
-identity and the network standard, instances and applications developed by anyone and
-hosted by anyone still cooperate with one another. Which parts of that are built today,
-and what an account and a hosted instance are, is
-[`96-accounts-and-hosting.md`](96-accounts-and-hosting.md).
+Records are **datums**: rows addressed `<layer>-<value_group>-<iteration>`, grouped into
+**datum documents**, stored in one per-instance database (**MOS**, Mycelial Ontological
+Schema). Primitive datums at `0-0-*` (**rudis**) are the base units; other datums reference
+them. A datum's dependency closure gives it a content-derived identity (its **hyphae value**).
 
-**What it is, as built.** MiCyte Portal (`fnd_app/`) is a hexagonal Python stack that turns a
-single ontological datum-database — the **MOS** (Mycelial Ontological Schema) —
-into a document-processor-style workspace. Datums are addressed
-`<layer>-<value_group>-<iteration>`; primitive "rudi" datums (`0-0-*`) are the
-alphabet, and complex datums abstract them, so the full transitive dependency set
-of any datum (its **hyphae value**) is itself a citable identity. The portal is
-organized into clean layers: a lean datum-database core (L1), a surface that
-persists datum documents into MOS in canonical single-sequence form (L2), and a
-UI that loads those documents as runtime workbooks and lets modular tools and
-lenses operate on them (L3). The near-term goal is to make tools and lenses bind
-to recognized datum families and hyphae flags; the longer-term goal is a
-networked, contract-driven federation of portals coordinated by a published
-registry, eventually packaged as a desktop app with a local database.
+## Layers
 
----
+| Layer | Content | Packages | Page |
+|---|---|---|---|
+| L1 core | Addresses, the datum engine, MSS identity, SAMRAS and HOPS structures, the WORKBOOK-YAML codec | `micyte/core/datum_semantics/`, `micyte/core/mss/`, `micyte/core/datum_ops/`, `micyte/core/datum_io/`, `micyte/core/structures/` | [10](10-l1-core-engine.md) |
+| L2 persistence | The datum store port and its SQLite adapter, canonical document ids | `micyte/ports/datum_store/`, `micyte/adapters/sql/`, `micyte/core/document_naming/` | [20](20-l2-surface-persistence.md) |
+| L3 shell | Surfaces, shell state, tool eligibility, the workbench | `micyte/state_machine/portal_shell/`, `micyte/tools/workbench_ui/` | [30](30-l3-shell-runtime-ui.md) |
+| Registers | Tools, channels, routines, lenses | `micyte/tools/`, `micyte/channels/`, `micyte/automation/`, `micyte/state_machine/lens/` | [40](40-tools-and-lenses-asbuilt.md) |
+| Ports | Seams to outside services | `micyte/ports/`, `micyte/adapters/` | [92](92-ports-as-four-layers.md) |
+| Network | Keys, contracts, channels | `micyte/core/crypto/`, `micyte/domains/contracts/`, `micyte/channels/` | [90](90-network-contract-architecture.md) |
 
-## 2. Layered model map
+The hosting application in `fnd_app/` runs on `micyte/` and is not published
+([separation and responsibility](separation_and_responsibility.md)).
 
-The four conceptual layers, the two cross-cutting concerns (tools/lenses), and
-the stubbed future-network tier, each annotated with the real package paths that
-implement (or scaffold) them. All paths below exist on disk.
+## Pages
 
-```
-       MiCyte Portal — fnd_app/ (UI + instances) runs on micyte/ (the core wheel)       
- ┌──────────────────────────────────────────────────────────────────────────────────────┐
- │ L3 UI — runtime shell, workbook materialization, panels                              │
- │   micyte/state_machine/portal_shell/      (shell composition, tool eligibility)      │
- │   micyte/tools/workbench_ui/              (READ path: SQL → JSON projection)         │
- │   fnd_app/instances/_shared/portal_host/  (app.py, templates, static JS)             │
- │   fnd_app/instances/_shared/runtime/      (WRITE path: workbook → MOS-save)          │
- ├──────────────────────────────────────────────────────────────────────────────────────┤
- │ L2 SURFACE — datum-document persistence, MSS form, canonical naming                  │
- │   micyte/adapters/sql/datum_semantics.py  (the real address/hyphae/MSS engine)       │
- │   micyte/adapters/sql/                    (SQLite-backed MOS adapter)                │
- │   micyte/core/document_naming/            (canonical lv./stl./cptr. doc IDs)         │
- ├──────────────────────────────────────────────────────────────────────────────────────┤
- │ L1 CORE — lean MOS datum library: addresses, rudis, hyphae, structures               │
- │   micyte/core/mss/                        (datum_identity: hyphae chain)             │
- │   micyte/core/datum_ops/                  (ops/node_ops, workbook codec)             │
- │   micyte/core/datum_io/                   (WORKBOOK-YAML codec, transport)           │
- │   micyte/core/structures/samras/          (SAMRAS structural model)                  │
- │   micyte/core/structures/hops/            (HOPS coordinate decode)                   │
- │   micyte/ports/datum_store/               (authoritative datum-doc port)             │
- ├──────────────────────────────────────────────────────────────────────────────────────┤
- │ ⟂ CROSS-CUT: TOOLS & LENSES                                                          │
- │   micyte/state_machine/portal_shell/tool_eligibility.py  (tool ↔ hyphae)             │
- │   micyte/state_machine/lens/registry.py   (lens ↔ family / value_kind)               │
- │   fnd_app/instances/_shared/portal_host/static/v2_portal_tool_palette.js  (menu-bar) │
- ├──────────────────────────────────────────────────────────────────────────────────────┤
- │ ◑ NETWORK (transport LIVE 2026-08-02; discovery + remote reads still missing)        │
- │   micyte/core/crypto/                     signature.py + channel.py — BUILT          │
- │   micyte/domains/contracts/               channel.py ChannelState — BUILT            │
- │   micyte/domains/reference_exchange/      message.py — partial                       │
- │   fnd_app/packages/sandboxes/orchestration/, .../system/                             │
- │   micyte/state_machine/mediation_surface/                                            │
- │   micyte/tools/_shared/                                                              │
- │   micyte/core/network_root_surface_query.py  (network read-model query norm)         │
- └──────────────────────────────────────────────────────────────────────────────────────┘
-```
+**Make something** (start here)
+- [50 — Make something](50-make-something.md): what a person can make, and where each is made today
+- [51 — A tree and a document, from the page](51-a-tree-and-a-document-from-the-page.md)
+- [52 — A type of your own, and records of it](52-a-type-of-your-own.md)
+- [53 — The standard families: what a value can be](53-the-standard-families.md)
+- [45 — The theme library](45-theme-library.md)
+- [42 — The glyph library](42-glyph-library.md)
+- [81 — Writing a lens](81-lens-authoring-guide.md)
+- [41 — Archetypes and viewscopes](41-archetypes-and-viewscopes.md)
+- [85 — Writing an app](85-writing-an-app.md)
+- [84 — The app frame: a front end that is not the host's](84-the-app-frame.md)
+- [80 — Writing a workbench tool](80-tool-authoring-guide.md)
+- [82 — Building a sandbox to develop against](82-demo-sandbox-cookbook.md)
 
-Two as-built facts to keep in mind while reading the rest of the wiki (both are
-covered in depth in the delta map):
+**Run it**
+- [83 — Running the shell on your own machine](83-running-the-shell-locally.md)
+- [94 — The local network: seats, and the call door](94-the-local-network.md)
+- [96 — Accounts, hosting and access](96-accounts-and-hosting.md)
+- [98 — Taking your data with you](98-taking-your-data-with-you.md)
 
-- **core→adapter inversion.** The real address/hyphae/MSS engine lives in the
-  *adapter* layer (`micyte/adapters/sql/datum_semantics.py`, 663 LOC,
-  importing only `ports/datum_store`), and `core/datum_ops` imports *up* into it
-  (`micyte/core/datum_ops/ops.py:24`,
-  `micyte/core/datum_ops/node_ops.py:17`). A near-duplicate identity
-  helper in `micyte/core/mss/datum_identity.py` is used only by
-  `tool_eligibility.py` and tests.
-- **materialization split.** The WORKBOOK-YAML codec
-  (`micyte/core/datum_io/codec.py`,
-  `micyte/core/datum_ops/workbook.py`, both explicitly "transport
-  only") drives the **write** path
-  (`fnd_app/instances/_shared/runtime/portal_datum_workbench_mutation_runtime.py`),
-  while the **read** path projects SQL straight to JSON
-  (`micyte/tools/workbench_ui/service.py`).
+**How it works**
+- [60 — Canonical datum identity and hyphae flags](60-canonical-datum-and-hyphae-flags.md)
+- [61 — MSS forms and the hyphae payload](61-mss-and-hyphae-form-spec.md)
+- [43 — The local domain](43-local-domain-log.md)
+- [44 — Project documents](44-project-documents.md)
+- [10 — L1 core engine](10-l1-core-engine.md)
+- [20 — L2 persistence](20-l2-surface-persistence.md)
+- [30 — L3 shell, runtime and UI](30-l3-shell-runtime-ui.md)
+- [40 — Tools, channels, routines and lenses](40-tools-and-lenses-asbuilt.md)
 
----
+**The network**
+- [90 — Network and contracts](90-network-contract-architecture.md)
+- [91 — Channels](91-channels.md)
+- [92 — Ports: type, extension, binding, grant](92-ports-as-four-layers.md)
+- [93 — The marketplace](93-the-marketplace.md)
+- [95 — Messages and notifications](95-messages-and-notifications.md)
 
-## 3. Reading order / Table of contents
+**For contributors**
+- [05 — Engineering standards](05-engineering-standards.md)
+- [99 — What is not built](99-roadmap.md)
+- [README](README.md): purpose and status lines
+- [Separation and responsibility](separation_and_responsibility.md): what this repository
+  contains and publishes
 
-Read top to bottom for a first pass; jump by area afterward. Every link below is
-a sibling wiki page produced by this batch — some may not be merged yet (forward
-references are expected).
+**Appendix: the apps that ship**
 
-**Standards**
-- [`05-engineering-standards.md`](05-engineering-standards.md) — coding/doc standards for this codebase; the flow that lands a change is [`../standards/development_process.md`](../standards/development_process.md).
+These pages describe apps written by the people who write MiCyte. They are examples of what
+the pages above make, and nothing in them is needed to make your own.
+- [46 — The apps that ship](46-the-applications-as-built.md): index, installation, app sandboxes
+- [Almanac](46a-almanac.md)
+- [ERP](46b-brevat.md)
+- [Claude](46c-claude.md)
+- [Channel Admin](46d-director.md)
+- [Enchir](46e-enchir.md)
+- [FND Service](46f-fnd-service.md)
+- [Oveure](46g-oveure.md)
+- [Client Portal](46h-pim.md)
+- [CRM](46i-quiar-freelancer.md)
 
-**As-built architecture (what exists today)**
-- [`10-l1-core-engine.md`](10-l1-core-engine.md) — L1 CORE: the MOS datum-database library.
-- [`20-l2-surface-persistence.md`](20-l2-surface-persistence.md) — L2 SURFACE: datum-document persistence in MSS form.
-- [`30-l3-shell-runtime-ui.md`](30-l3-shell-runtime-ui.md) — L3 UI: shell, runtime, workbook materialization.
-- [`40-tools-and-lenses-asbuilt.md`](40-tools-and-lenses-asbuilt.md) — tools & lenses as they bind today. **`stale`**: read it for the tool CONTRACT, not the census.
-- [`41-archetypes-and-viewscopes.md`](41-archetypes-and-viewscopes.md) — a document's KIND and its LAYOUT, both held as data. The shape selects the render.
-- [`42-glyph-library.md`](42-glyph-library.md) — a drawing IS its rows: the restricted-grammar glyph codec.
-- [`43-local-domain-log.md`](43-local-domain-log.md) — the lcl log, where a node DENOTES a document. The address is the arity.
-- [`44-project-documents.md`](44-project-documents.md) — a project as a document: four rows, an expected view, extras for what a site abstracts from the base.
-- [`50-delta-map.md`](50-delta-map.md) — gap map: target architecture vs. as-built (inversion, split, stubs).
+## Glossary
 
-**Design specs (the model the code is converging on)**
-- [`60-canonical-datum-and-hyphae-flags.md`](60-canonical-datum-and-hyphae-flags.md) — canonical datums and the hyphae-flag mechanism.
-- [`61-mss-and-hyphae-form-spec.md`](61-mss-and-hyphae-form-spec.md) — MSS form and hyphae-form encoding spec.
-- [`70-yaml-materialization-pipeline.md`](70-yaml-materialization-pipeline.md) — the WORKBOOK-YAML materialization pipeline.
+Where this glossary and
+[`docs/contracts/portal_vocabulary_glossary.md`](../../docs/contracts/portal_vocabulary_glossary.md)
+differ, the contract is canonical.
 
-**How-to guides**
-- [`80-tool-authoring-guide.md`](80-tool-authoring-guide.md) — authoring a tool.
-- [`81-lens-authoring-guide.md`](81-lens-authoring-guide.md) — authoring a lens.
-- [`82-demo-sandbox-cookbook.md`](82-demo-sandbox-cookbook.md) — building a demo sandbox end-to-end.
+- **datum** — one row of a datum document: a `datum_address`, a `raw` cell list, and
+  references to other datums. Modelled by `AuthoritativeDatumDocumentRow` in
+  `micyte/core/datum_documents.py`.
+- **datum address** — `<layer>-<value_group>-<iteration>`, for example `0-0-1` or `3-1-4`.
+  Parsed by `parse_datum_address` in `micyte/core/datum_semantics/engine.py`. An address is
+  local to its document.
+- **rudi** — a primitive datum at layer 0, value group 0 (`0-0-*`).
+- **hyphae value** — a datum's content-derived identity, computed over its dependency
+  closure and the rudi chain `0-0-1 … 0-0-K` (`derive_hyphae_chain` in
+  `micyte/core/mss/datum_identity.py`). See [60](60-canonical-datum-and-hyphae-flags.md).
+- **hyphae flag** — a registered binding from a hyphae value to a tool or lens. The registry
+  exists and is empty ([60](60-canonical-datum-and-hyphae-flags.md)).
+- **MSS** — the canonical single-sequence encoding of datums and the version hash computed
+  over it. See [61](61-mss-and-hyphae-form-spec.md).
+- **hyphae** (payload) — an MSS payload for one focused datum and its dependencies, naming
+  its document (`micyte/core/mss/hyphae.py`). The network's citation form.
+- **SAMRAS** — the structural model for breadth-first child-count trees: encode, decode,
+  address derivation (`micyte/core/structures/samras/`;
+  [`docs/contracts/samras_structural_model.md`](../../docs/contracts/samras_structural_model.md)).
+- **HOPS** — mixed-radix coordinate decoding for time and place
+  (`micyte/core/structures/hops/`).
+- **dated event** — a HOPS time stamp and a span in seconds (archetype `dated_event`). The
+  stamp's depth is its specificity: a day stamp names a day, a minute stamp a minute. A day
+  stamp with a span of 0 is a marker for that day (a birthday); a day stamp with a span of
+  86400 also covers the next day; a minute stamp at 00:00 with a span of 86400 is a timed
+  event that runs 24 hours. A job document holds one per day or time it is booked for
+  (`micyte/tools/_hops_dates.py`: `stamp_at`, `specificity_of`, `event_bounds`).
+- **datum document** — a named set of datum rows, stored in MOS. Modelled by
+  `AuthoritativeDatumDocument` in `micyte/core/datum_documents.py`.
+- **canonical document id** — `lv.<msn>.<sandbox>.<name>.<version_hash>` for sandbox
+  documents; `stl.` and `cptr.` ids carry no sandbox (`micyte/core/document_naming/`;
+  [`docs/contracts/datum_document_naming_taxonomy.md`](../../docs/contracts/datum_document_naming_taxonomy.md)).
+- **msn** — an instance's node address in the registrar's `msn` tree. It must be non-empty
+  and contain no `.`.
+- **sandbox** — a named group of datum documents inside an instance. The shell focuses one
+  sandbox at a time.
+- **anchor** — the document in a sandbox that holds the primitive, magnitude, abstraction and
+  babelette rows the sandbox's other documents reference ([82](82-demo-sandbox-cookbook.md)).
+- **archetype** — the declared shape of a kind of document; a **viewscope** declares how it is
+  drawn ([41](41-archetypes-and-viewscopes.md)). Archetype tokens decide which tools a
+  document is offered.
+- **WORKBOOK-YAML** — a YAML rendering of datum documents used as a transport format, never as
+  storage (`micyte/core/datum_io/codec.py`).
+- **tool** — a registered object that draws a panel for a selected document
+  ([80](80-tool-authoring-guide.md)).
+- **lens** — a codec between a datum's stored value and its displayed value
+  ([81](81-lens-authoring-guide.md)).
+- **channel** — a read-only session surface for callers outside the instance
+  ([91](91-channels.md)).
+- **routine** — a registered writer that runs when a condition holds
+  ([40](40-tools-and-lenses-asbuilt.md)).
+- **package / app / extension** — an installable unit declared in `micyte/tools/_packages.py`.
+  An app ships tools; an extension fills a port ([93](93-the-marketplace.md)).
+- **port** — a seam to an outside service; works when its type, extension, binding and grant
+  all hold ([92](92-ports-as-four-layers.md)).
+- **contact card** — an instance's registrar entry. Carries `public_signature` (`3-1-17`) and
+  `instance_endpoint` (`3-1-18`) ([90](90-network-contract-architecture.md)).
+- **contract** — an encrypted relationship between two instances, formed by a signed handshake
+  and run on a minted symmetric key ([90](90-network-contract-architecture.md)).
+- **magnet reference** — `hy.<msn>.<sandbox>.<document>.<version_hash>.<address>`, a
+  reference to one datum in another instance. Resolving one across instances is not built.
 
-**Future / roadmap**
-- [`90-network-contract-architecture.md`](90-network-contract-architecture.md) — network, keys, contracts, registry. **Part as-built since 2026-08-02**, not all future.
-- [`91-channels.md`](91-channels.md) — the component the OUTSIDE world engages, and why it cannot write.
-- [`92-ports-as-four-layers.md`](92-ports-as-four-layers.md) — TYPE, EXTENSION, BINDING, GRANT — and why the last two are separate writes.
-- [`93-the-marketplace.md`](93-the-marketplace.md) — what a package is, why installing grants nothing, and how micyte.com shows the catalogue without holding a second copy of it.
-- [`95-desktop-app-local-db.md`](95-desktop-app-local-db.md) — desktop app with a local DB.
-- [`96-accounts-and-hosting.md`](96-accounts-and-hosting.md) — what an account is for, what a hosted instance is, who the registrar is, and which of it is built. **design-spec with an as-built ledger.**
-- [`99-roadmap.md`](99-roadmap.md) — sequencing and milestones.
+## Page conventions
 
-**Pre-existing orientation (already in the repo)**
-- [`README.md`](README.md) — what the wiki family is for.
-- [`separation_and_responsibility.md`](separation_and_responsibility.md) — cross-repo ownership boundaries.
-- [`../README.md`](../README.md) — the docs root and documentation families.
-
----
-
-## 4. Glossary
-
-Terms are grounded in the codebase or in the canonical contracts; citations point
-to where the concept is implemented or specified. Where this wiki and
-[`../contracts/portal_vocabulary_glossary.md`](../contracts/portal_vocabulary_glossary.md)
-overlap, the contract is canonical — this glossary is orientation.
-
-- **datum** — the atomic unit of meaning in MOS. A datum is one row in a datum
-  document, carrying a `datum_address`, a `raw` payload, and references to other
-  datums. Rows are modeled by `AuthoritativeDatumDocumentRow` in
-  `micyte/ports/datum_store/` and processed throughout
-  `micyte/adapters/sql/datum_semantics.py`.
-
-- **datum address** — the `<layer>-<value_group>-<iteration>` triple identifying a
-  datum (e.g. `0-0-1`, `3-1-4`). Parsing/formatting/sort-key helpers live in
-  `micyte/core/mss/datum_identity.py:34` (`_parse_datum_address`) and
-  the adapter engine `micyte/adapters/sql/datum_semantics.py:18`
-  (`_DATUM_ADDRESS_RE`).
-
-- **rudi datum** — a primitive base datum at `layer=0, value_group=0`
-  (`0-0-*`). Rudis are the alphabet that complex datums abstract; the hyphae chain
-  is expressed entirely in rudi addresses. See the `(0, 0)` test in
-  `micyte/core/mss/datum_identity.py:92` (`rudi_in_doc`).
-
-- **hyphae value** — the full transitive dependency closure of a datum, expressed
-  as its rudi chain. `derive_hyphae_chain` returns `[0-0-1, ..., 0-0-K]`, where K
-  is the highest rudi iteration reachable in the closure, including every position
-  in between — `micyte/core/mss/datum_identity.py:55`. This is the
-  identity a tool can bind against.
-
-- **MSS form** (Mycelial Single-Sequence) — the canonical single-sequence encoding
-  of one or more top-level datums (address size, bitmap, start/stop slices). MSS
-  hashing and the `mos.mss_sha256_v1` version policy are in
-  `micyte/adapters/sql/datum_semantics.py:14` and
-  `compute_mss_hash` at `micyte/core/mss/datum_identity.py:101`. See
-  [`61-mss-and-hyphae-form-spec.md`](61-mss-and-hyphae-form-spec.md).
-
-- **hyphae form** — the same MSS machinery plus a preprocessing step that excludes
-  datums outside the current focus, so the sequence carries only the focused
-  datum and its dependencies. Spec'd in
-  [`61-mss-and-hyphae-form-spec.md`](61-mss-and-hyphae-form-spec.md); the hyphae
-  chain it relies on is `derive_hyphae_chain`
-  (`micyte/core/mss/datum_identity.py:55`).
-
-- **SAMRAS** — the pure structural model for breadth-first child-count magnitude
-  trees: canonical encode/decode, address derivation, round-trip validation, and
-  mutation helpers, with no presentation logic. Owned by
-  `micyte/core/structures/samras/` (see its
-  [`README.md`](../../micyte/core/structures/samras/README.md) and
-  `structure.py`). Canonical contracts:
-  [`../contracts/samras_structural_model.md`](../contracts/samras_structural_model.md).
-
-- **HOPS** — bounded mixed-radix coordinate decoding promoted for the read-only
-  CTS-GIS slice; it deliberately does not revive the broader legacy HOPS stack.
-  Owned by `micyte/core/structures/hops/` (see its
-  [`README.md`](../../micyte/core/structures/hops/README.md),
-  `time_address.py`, `chronology.py`).
-
-- **sandbox** — a named workspace grouping a set of datum documents. The sandbox
-  segment is part of a `lv.` document ID and is required for `lv.` docs and
-  forbidden for `stl.`/`cptr.` docs —
-  `micyte/core/document_naming/__init__.py:95`. The tool palette also
-  exposes per-sandbox tool discovery (`fetchForSandbox` in
-  `fnd_app/instances/_shared/portal_host/static/v2_portal_tool_palette.js:79`).
-
-- **datum document** — a persisted collection of datum rows in MSS form, one
-  document per logical doc, modeled by `AuthoritativeDatumDocument` in
-  `micyte/ports/datum_store/`. Canonical document IDs follow
-  `<prefix>.<msn_id>[.<sandbox>].<name>.<hash>` —
-  `micyte/core/document_naming/__init__.py:65`
-  (`format_canonical_document_id`). The MOS database is the canonical store;
-  on-disk YAML is transport only. Taxonomy:
-  [`../contracts/datum_document_naming_taxonomy.md`](../contracts/datum_document_naming_taxonomy.md).
-
-- **WORKBOOK-YAML / workbook** — the human-readable, multi-sheet YAML rendering of
-  a sandbox's datum documents that L3 tools, lenses, and the UI consume at
-  runtime. It is explicitly a TRANSPORT format only — never a persistence store —
-  per the module docstrings at
-  `micyte/core/datum_io/codec.py:1` and
-  `micyte/core/datum_ops/workbook.py:5`. The write path compiles an
-  edited workbook back into a MOS migration
-  (`fnd_app/instances/_shared/runtime/portal_datum_workbench_mutation_runtime.py:488`).
-  See [`70-yaml-materialization-pipeline.md`](70-yaml-materialization-pipeline.md).
-
-- **lens** — a bounded presentation transform that changes how a recognized datum
-  value is displayed (e.g. nominal ASCII text instead of raw binary magnitude),
-  without changing stored data. Lenses resolve by family / value_kind / overlay in
-  `micyte/state_machine/lens/registry.py:25` (`DatumLensRegistry`).
-  See [`81-lens-authoring-guide.md`](81-lens-authoring-guide.md).
-
-- **tool** — a modular function bound to a datum's archetype / source_kind, surfaced
-  from the menu-bar search and added to the interface panel. Eligibility is
-  computed by `recognize_applicable_tools`
-  (`micyte/state_machine/portal_shell/tool_eligibility.py:64`), with the
-  archetype set widened via the hyphae chain. The palette UI calls
-  `GET /portal/api/tools/eligible`
-  (`fnd_app/instances/_shared/portal_host/static/v2_portal_tool_palette.js:40`).
-  Canonical contract:
-  [`../contracts/tool_operating_contract.md`](../contracts/tool_operating_contract.md).
-  See [`80-tool-authoring-guide.md`](80-tool-authoring-guide.md).
-
-- **archetype** — a token classifying a datum document or row, used as the binding
-  surface for tools. Derived from `document_metadata.archetype` and from per-row
-  `archetype` tokens reached through the hyphae chain —
-  `micyte/state_machine/portal_shell/tool_eligibility.py:36`
-  (`_row_archetype`) and `:44` (`_document_archetype_set`).
-
-- **msn_id** — the MOS sequence-name identifier embedded in a canonical document
-  ID. It must be non-empty and contain no `.` —
-  `micyte/core/document_naming/__init__.py:82`. It is the stable handle
-  in the `<prefix>.<msn_id>.…` naming scheme.
-
-- **contact card** — **live.** The public card an instance advertises. It carries
-  `public_signature` (registrar `3-1-17`) and `instance_endpoint` (`3-1-18`) —
-  `micyte/core/datum_ops/field_registry.py:105`, `:114`. **Identity is read from
-  the card, never from the contract**: a contract carrying the key that authorises
-  it authorises itself. See
-  [`90-network-contract-architecture.md`](90-network-contract-architecture.md).
-
-- **contract** — **live.** A relationship between two instances, bootstrapped by a
-  signed X25519 exchange (the responder mints the symmetric key and seals it to the
-  ECDH) and then run on that key, recycled per epoch + `key_period_seconds`.
-  Lifecycle in `micyte/domains/contracts/channel.py` (`ChannelState`) and
-  `fnd_app/instances/_shared/runtime/contract_{store,negotiation,handshake,sequence_store}.py`.
-  Contracts declare shared resources as `rc.<owner_msn>.<resource>`
-  (`micyte/core/references.py`). See
-  [`90-network-contract-architecture.md`](90-network-contract-architecture.md).
-
-- **Manager / Subordinate** — **superseded (2026-08-04), never built.** An earlier
-  model in which a Manager published a YAML template and a Subordinate filled its
-  empty fields and returned a recompiled MSS. Returning a filled document duplicates
-  the member's data into a second copy that drifts; the member now binds
-  **references** and the channel resolves them. See
-  the Network Cooperation Convention (2026-08-04, internal design note).
-
-- **alias / magnet reference** — the member's half of a channel account: a document
-  of references, not values, addressed as
-  `hy.<msn>.<sandbox>.<document>.<version_hash>.<datum_address>`. A magnet reference
-  is a hyphae's header; a hyphae is what resolving it returns. Specified in the
-  cooperation convention; the resolve operation is not yet built.
-
-- **msn_registry** — (future) the DNS-like MSS file the FND portal publishes so
-  portals can discover one another's contact cards without a contract. Specified in
-  [`90-network-contract-architecture.md`](90-network-contract-architecture.md). What is
-  built: the registrar's `registry` (one card per msn) is kept by **declarations** — an
-  instance signs the card projected from its `msn_profile` and sends it to the registrar
-  (`../contracts/contract_formation.md`, *The declaration*) — and published as the
-  `registry` still at `/__mss/public/stills/registry.mss`.
-
-- **flag** — the mechanism by which a compiled-hyphae match against a registered
-  value "raises a flag" that binds a lens or tool. Today binding is approximated by
-  archetype/source_kind widening in
-  `micyte/state_machine/portal_shell/tool_eligibility.py` and by
-  family/value_kind matching in
-  `micyte/state_machine/lens/registry.py`; there is no first-class
-  hyphae-flag primitive yet. The target design is specified in
-  [`60-canonical-datum-and-hyphae-flags.md`](60-canonical-datum-and-hyphae-flags.md).
-
----
-
-## 5. Page-template conventions
-
-The wiki uses three page archetypes. Future contributors should match whichever
-fits the page's intent so the corpus stays consistent. All three open with a
-`> Status:` line and (except this hub) a back-link to this overview.
-
-### As-built pages
-Describe what exists in the code *today*.
-- First line: `> Status: as-built`.
-- Second line: a back-link, e.g. `[← Overview](00-overview-and-glossary.md)`.
-- Every claim about behavior cites real code as `path:line`, read before citing.
-- Call out divergences from the target model rather than smoothing them over;
-  cross-link [`50-delta-map.md`](50-delta-map.md) for the full gap list.
-
-### Design-spec pages
-Describe the model the code is converging on (not necessarily built yet).
-- First line: `> Status: design-spec`.
-- Back-link to this overview.
-- Clearly separate "target" from "as-built today", and link the relevant as-built
-  page so readers can see the gap.
-- Normative `must`/`required` claims belong in `docs/contracts/`; spec pages link
-  to the contract rather than restating it (per
-  [`../standards/documentation_style_guide.md`](../standards/documentation_style_guide.md)).
-
-### How-to pages
-Step-by-step guides for a concrete task (authoring a tool/lens, building a demo).
-- First line: `> Status: how-to`.
-- Back-link to this overview.
-- Ordered steps, each runnable or copy-pasteable; reference real files/endpoints.
-- Point readers at the matching as-built and spec pages for background.
-
-Shared rules for all pages: prefer the canonical terms from
-[`../contracts/portal_vocabulary_glossary.md`](../contracts/portal_vocabulary_glossary.md);
-keep normative content in contracts (this wiki is orientation, per
-[`README.md`](README.md)); links to code files must resolve on disk, while links
-to sibling wiki pages may be forward references.
+Each page starts with a title, a `> Status:` line (see [README](README.md)) and a link back to
+this page. Statements about code name the file they are true of. Something not built is
+stated in one line as not built. Rules belong in `docs/contracts/`; pages link to them.

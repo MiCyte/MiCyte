@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Two lines, the lower one shorter, both from the same edge. It is the band's first
+       button as the operator's mock-ups draw it (2026-12-10): the side bar. Its own stem:
+       the pool's `menu` is three bars alike, and a page's own menu keeps a mark of its own. -->
+  <path stroke-width="1.8" d="M4.6 8.5H19.4M4.6 15.5H15.1"/>
+</svg>

@@ -1,4 +1,4 @@
-"""The AGNET channel — the instance's agricultural network, open to any caller.
+"""The AgNet channel — the instance's agricultural network, open to any caller.
 
 First manifestation of the hosted-channel convention (2026-08-02 §4). OPEN
 access. Named ``produce_market`` until 2026-08-04, after its first data rather
@@ -55,14 +55,15 @@ renderer's job. The fiat marker is DISCOVERED from the channel anchor
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops import field_registry as fr
 from micyte.core.datum_ops.datum_resolve import decode_label
 from micyte.core.datum_ops.fiat_datum import find_fiat_chain
+from micyte.core.datum_ops.row_address import rows_led_by
 from micyte.core.document_naming import parse_canonical_document_id
 from micyte.core.sources import resolve_sources
+from micyte.engine import Engine, as_engine, engine_handed
 
 from . import register
 
@@ -80,19 +81,20 @@ PROJECTION_SUFFIX = "-demand"
 
 # The channel's own cells. The ``agnet`` sandbox speaks the FARM numbering
 # (``field_registry.NAMESPACE_BY_SANDBOX``), so its fields resolve there.
-_TAXON = fr.marker(fr.FARM, "txa_id")
-_TITLE = fr.marker(fr.FARM, "title")
-_PRODUCT = fr.marker(fr.FARM, "lcl_id")
-_NOMINAL = fr.marker(fr.FARM, "nominal")
-_MSN = fr.marker(fr.FARM, "msn_id")
+_TAXON = fr.marker_in(fr.FARM, "txa_id")
+_TITLE = fr.marker_in(fr.FARM, "title")
+_PRODUCT = fr.marker_in(fr.FARM, "lcl_id")
+_NOMINAL = fr.marker_in(fr.FARM, "nominal")
+_MSN = fr.marker_in(fr.FARM, "msn_id")
+_UTC = fr.marker_in(fr.FARM, "utc")
 # The taxonomy-sandbox babelettes the taxonomy_domain tool reads — resolved in the
 # TAXONOMY namespace, because that is the anchor the documents they come from speak.
 # Named here for the same reason the cells above are: this module states the cells
 # it reads.
-_TXA_TAXON = fr.marker(fr.TAXONOMY, "txa_id")
-_TXA_TITLE = fr.marker(fr.TAXONOMY, "title")
-_COMMON = fr.marker(fr.TAXONOMY, "common_name")
-_ICON = fr.marker(fr.TAXONOMY, "icon_ref")
+_TXA_TAXON = fr.marker_in(fr.TAXONOMY, "txa_id")
+_TXA_TITLE = fr.marker_in(fr.TAXONOMY, "title")
+_COMMON = fr.marker_in(fr.TAXONOMY, "common_name")
+_ICON = fr.marker_in(fr.TAXONOMY, "icon_ref")
 #: ``observed_by`` (field_registry, uniform across namespaces): the DOCUMENT-LOCAL
 #: address of the observer row a record came from. Provenance stopped being a filename
 #: on 2026-08-05; this is where it went.
@@ -105,7 +107,13 @@ _LOT_LABEL_RE = re.compile(r"^(?P<observer>[a-z0-9_]+)_lot_(\d{4})(\d{2})(\d{2})
 #: one because the ingest happened to spell it that way.
 _RECORD_RUDI = "market_lots"
 _RUDI_ADDRESS = "0-0-1"
-_OBSERVER_PREFIX = "4-11-"
+# Rows are found by their FIRST cell, never by address (`row_address.rows_led_by`): the
+# address is the tuple count, so a record carrying its optional grade sits a family above
+# one without, and re-addressing a document moves every kind of row at once.
+#   a record          opens with its day stamp (utc), or cites an observer
+#   an observer       opens with the observer key (lcl_id), in a record document
+#   a product profile opens with the product id (lcl_id), in ``product_profiles``
+#   a taxon           opens with its txa id
 
 
 def _pretty(title: str) -> str:
@@ -115,8 +123,15 @@ def _pretty(title: str) -> str:
 
 
 def _lot_rows(document: Any):
+    """A record document's records: the rows that open with a day stamp, and any other
+    row that cites an observer. The second half keeps a row the decoder cannot read
+    COUNTED (``undecodable``) rather than unseen; an observer row cites no one."""
     for row in getattr(document, "rows", ()) or ():
-        if str(row.datum_address).startswith("4-10-"):
+        raw = row.raw
+        head = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], list) else []
+        if len(head) < 3 or not str(head[0]).startswith("4-"):
+            continue
+        if str(head[1]) == _UTC or _OBSERVED_BY in head[1::2]:
             yield row
 
 
@@ -164,11 +179,9 @@ def _observers(document: Any) -> dict[str, dict[str, str]]:
     within 1%. Same sale, two observers. Pooling them would count it twice.
     """
     out: dict[str, dict[str, str]] = {}
-    for row in getattr(document, "rows", ()) or ():
+    for row in rows_led_by(getattr(document, "rows", ()), _PRODUCT):
         address = str(row.datum_address)
-        if not address.startswith(_OBSERVER_PREFIX):
-            continue
-        head = row.raw[0] if isinstance(row.raw, list) and row.raw else []
+        head = row.raw[0]
         titles: list[str] = []
         key = msn = entries = ""
         for i in range(1, len(head) - 1, 2):
@@ -256,10 +269,8 @@ def _product_titles(documents: dict[str, Any]) -> dict[str, dict[str, str]]:
     if document is None:
         return {}
     out: dict[str, dict[str, str]] = {}
-    for row in getattr(document, "rows", ()) or ():
-        if not str(row.datum_address).startswith("4-12-"):
-            continue
-        head = row.raw[0] if isinstance(row.raw, list) and row.raw else []
+    for row in rows_led_by(getattr(document, "rows", ()), _PRODUCT):
+        head = row.raw[0]
         product_id = taxon = title = ""
         for i in range(1, len(head) - 1, 2):
             marker, value = str(head[i]), str(head[i + 1])
@@ -556,10 +567,8 @@ def _taxonomy_section(
                 "missing_documents": missing, "sources": resolution.coverage()}
 
     scientific: dict[str, str] = {}
-    for row in getattr(registry, "rows", ()) or ():
-        if not str(row.datum_address).startswith("4-2-"):
-            continue
-        head = row.raw[0] if isinstance(row.raw, list) and row.raw else []
+    for row in rows_led_by(getattr(registry, "rows", ()), _TXA_TAXON):
+        head = row.raw[0]
         node_id = title = ""
         for i in range(1, len(head) - 1, 2):
             marker, value = str(head[i]), str(head[i + 1])
@@ -572,10 +581,8 @@ def _taxonomy_section(
 
     common: dict[str, str] = {}
     icons: dict[str, str] = {}
-    for row in getattr(source, "rows", ()) or ():
-        if not str(row.datum_address).startswith("4-2-"):
-            continue
-        head = row.raw[0] if isinstance(row.raw, list) and row.raw else []
+    for row in rows_led_by(getattr(source, "rows", ()), _TXA_TAXON):
+        head = row.raw[0]
         node_id = ""
         for i in range(1, len(head) - 1, 2):
             marker, value = str(head[i]), str(head[i + 1])
@@ -664,34 +671,7 @@ def _taxonomy_section(
     }
 
 
-def _live_instance_nodes(authority_db_file: Path | None) -> set[str]:
-    """The msn nodes holding a live install, from this instance's contract records.
-
-    I/O at the edge: the derivation itself is ``references.live_instance_nodes``, the
-    same one the public registry feed uses, so the channel and the feed cannot disagree
-    about who has an instance. A missing contracts directory yields the empty set — the
-    hosting instance is added separately, because an instance serving this session is
-    self-evidently running.
-    """
-    import json
-
-    from micyte.core.references import live_instance_nodes
-
-    if authority_db_file is None:
-        return set()
-    directory = Path(authority_db_file).parent / "contracts"
-    if not directory.is_dir():
-        return set()
-    payloads = []
-    for path in sorted(directory.glob("contract-*.json")):
-        try:
-            payloads.append(json.loads(path.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            continue
-    return live_instance_nodes(payloads)
-
-
-def _published_binary(authority_db_file: Path | None, sandbox: str,
+def _published_binary(engine: Engine, sandbox: str,
                       documents: dict[str, Any], *,
                       artifact: str = "", export_hint: str = "") -> dict[str, Any]:
     """A published artifact of this channel, and whether it still says what the
@@ -717,12 +697,13 @@ def _published_binary(authority_db_file: Path | None, sandbox: str,
     Absent is not an error. A channel that has published nothing says so, exactly as the
     supply tab does — coverage is claimed, never implied.
     """
+    engine = as_engine(engine)
     import json
 
     stem = artifact or sandbox
-    if authority_db_file is None:
+    if not engine.configured:
         return {"published": False, "reason": "no authority store configured"}
-    manifest_path = Path(authority_db_file).parent / "stills" / f"{stem}.manifest.json"
+    manifest_path = engine.directory / "stills" / f"{stem}.manifest.json"
     if not manifest_path.is_file():
         return {"published": False,
                 "reason": export_hint or (
@@ -753,7 +734,7 @@ def _published_binary(authority_db_file: Path | None, sandbox: str,
     # does not proxy the portal), and resolving it against the page is how a citation
     # becomes a 404 on a host that never had the bytes.
     served = False
-    card_path = Path(authority_db_file).parent / "contact_card.json"
+    card_path = engine.directory / "contact_card.json"
     if card_path.is_file():
         try:
             card = json.loads(card_path.read_text(encoding="utf-8"))
@@ -777,72 +758,150 @@ def _published_binary(authority_db_file: Path | None, sandbox: str,
     }
 
 
-def _profiles_section(
-    documents: list[Any], *, live_nodes: set[str], resolution: Any,
-) -> dict[str, Any]:
-    """Legal-entity profiles grouped by entity kind, split by instance vs record.
+#: The groups the operator named first ("producers and hubs and consumers"), then the rest of
+#: the registrar's ``ag_profile`` branch in its own order.
+_GROUP_ORDER = ("producer", "hub", "consumer")
 
-    The split the channel exists to make legible: an entity either has an INSTANCE to
-    reach for its own information, or it is a profile the registrar keeps about it —
-    present and useful, but a record rather than an operator.
 
-    Both halves come from the same registry card document, so nothing here is a second
-    directory. The model is built only from documents the channel's manifest declares:
-    when the manifest stops declaring one, the group it fed disappears from the payload
-    and the coverage block says which source went missing — a stated gap, never a silent
-    one.
+def _roster_msns(documents: dict[str, Any], sandbox: str) -> set[str]:
+    """The msns the channel's own ``accounts`` roster holds a place for: the HOST's half of
+    each account (``docs/contracts/hosted_alias_interface.md``)."""
+    try:
+        marker = fr.marker_in(fr.namespace_for_sandbox(sandbox), "msn_id")
+    except Exception:
+        return set()
+    out: set[str] = set()
+    for row in getattr(documents.get("accounts"), "rows", ()) or ():
+        raw = getattr(row, "raw", None)
+        head = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], list) else []
+        for i in range(1, len(head) - 1, 2):
+            if str(head[i]) == marker and str(head[i + 1] or "").strip():
+                out.add(str(head[i + 1]).strip())
+    return out
 
-    Liveness is never PROBED here. Reachability is a port, and a session builder that
-    opened sockets would make rendering a page depend on the network.
+
+#: The core sandbox an instance keeps its alias documents in.
+_ALIAS_SANDBOX = "system"
+
+
+def _alias_holders(index: Any, *, channel_id: str, host_msn: str) -> set[str]:
+    """The msns whose own instance keeps an alias document for this channel: the MEMBER's
+    half of each account, ``lv.<member>.system.<channel>-<host>.<hash>``
+    (``docs/contracts/hosted_alias_interface.md``).
+
+    Read from the store's document INDEX: whether the document exists, never what it holds.
     """
+    name = f"{channel_id}-{host_msn}"
+    out: set[str] = set()
+    for document in getattr(index, "documents", ()) or ():
+        try:
+            parsed = parse_canonical_document_id(str(getattr(document, "document_id", "")))
+        except Exception:
+            continue
+        if parsed.sandbox == _ALIAS_SANDBOX and parsed.name == name:
+            out.add(parsed.msn_id)
+    return out
+
+
+def _live_members(documents: dict[str, Any], index: Any, *, sandbox: str,
+                  channel_id: str) -> set[str]:
+    """The members whose account is WHOLE: a place on the roster AND the alias document their
+    own instance keeps. A place alone is the channel's record of someone it added; the alias
+    is the member's instance having taken it up, which is what "an initiated interface" is.
+    A write that stopped between the two halves leaves a place and no alias, and that member
+    is still until the second half is written.
+    """
+    host = next((str(parse_canonical_document_id(d.document_id).msn_id)
+                 for d in documents.values() if getattr(d, "document_id", "")), "")
+    if not host:
+        return set()
+    return _roster_msns(documents, sandbox) & _alias_holders(index, channel_id=channel_id,
+                                                              host_msn=host)
+
+
+def _profiles_section(
+    documents: dict[str, Any], declared: list[Any], *, live: set[str], resolution: Any,
+) -> dict[str, Any]:
+    """Every AgNet profile, typed by the ``ag_profile`` branch of the channel's OWN tree,
+    located, and live or still.
+
+    ONE document holds them (``agnet_profiles``, read by its own reader), and each says only
+    what the channel adds: the subject's msn, its type, where it is, its owners, and a name of
+    its own only when the registrar holds none. Everything else on a card here (the name,
+    the website, the region) is the REGISTRAR's, joined by msn from the documents the
+    channel's manifest declares; when the manifest stops declaring one, the coverage block
+    says which source went missing.
+
+    Live or still is the account's fact (``live``, from :func:`_live_members`): a subject whose
+    account with the channel is whole is LIVE (its instance initiated the interface); every
+    other profile is STILL. The interface does not vary by
+    who is looking, so the payload carries every profile and the viewer filters.
+    """
+    from micyte.core.instance_baseline import LOCAL_DOMAIN_NAMES
+    from micyte.domains.registry import agnet_profiles as ap
+    from micyte.domains.registry import agnet_vocabulary as av
     from micyte.domains.registry.directory import build_directory_model
 
-    model = build_directory_model(documents)
+    model = build_directory_model(declared)
+    nodes = {node.msn_id: node for node in model.nodes}
+    # The types are the channel's own (2026-11-30): its tree holds the ag_profile branch, and
+    # the registrar's, read through the manifest, names only who each subject is.
+    tree = next((documents[name] for name in LOCAL_DOMAIN_NAMES if name in documents), None)
+    vocabulary = av.vocabulary_of(tree) if tree is not None else None
+    order = {label: i for i, (_node, label) in enumerate(
+        getattr(vocabulary, "category_labels", ()) or ())}
+
+    def card_title(msn: str) -> str:
+        node = nodes.get(msn)
+        return ap.display_name(decode_label(node.title)) if node is not None and node.title else ""
+
+    entries: list[dict[str, Any]] = []
     groups: dict[str, dict[str, Any]] = {}
-    reachable_total = 0
-    for node in model.nodes:
-        kind = node.entity_kind or ""
-        label = node.entity_kind_label or ("unclassified" if not kind else kind)
-        group = groups.setdefault(kind, {
-            "entity_kind": kind, "entity_kind_label": label,
-            "instances": [], "records": [],
+    for profile in ap.read_profiles(ap.profile_document(documents.values())):
+        path = ap.type_path(profile.entity_kind, vocabulary)
+        group, kind = (path[0], path[-1]) if path else ("unclassified", "unclassified")
+        node = nodes.get(profile.msn_id)
+        point = ap.lonlat(profile.coordinate)
+        entries.append({
+            "msn_id": profile.msn_id,
+            "title": profile.title or card_title(profile.msn_id) or profile.msn_id,
+            "own_title": bool(profile.title),
+            "group": group, "type": kind,
+            "website": (node.website or node.dns) if node is not None else "",
+            "region": node.region_label if node is not None else "",
+            "county": node.county_label if node is not None else "",
+            "lon": round(point[0], 6) if point else None,
+            "lat": round(point[1], 6) if point else None,
+            "owners": [{"msn_id": o, "title": card_title(o) or o} for o in profile.owners],
+            "reach": "live" if profile.msn_id in live else "still",
+            "on_registrar": node is not None,
         })
-        entry = {
-            "msn_id": node.msn_id,
-            "title": decode_label(node.title) if node.title else node.msn_id,
-            "website": node.website or node.dns,
-            "region": node.region_label,
-            "county": node.county_label,
-            "ag_profiles": list(node.ag_profiles),
-        }
-        if node.msn_id in live_nodes:
-            entry["reach"] = "instance"
-            group["instances"].append(entry)
-            reachable_total += 1
-        else:
-            # A record with curated detail is not the same as a bare directory line, and
-            # the difference is derivable — it is whether anything beyond the card says
-            # something about this node.
-            entry["reach"] = "record"
-            entry["curated"] = bool(node.ag_profiles)
-            group["records"].append(entry)
+        entry = groups.setdefault(group, {"group": group, "label": _pretty(group), "count": 0,
+                                          "types": {}})
+        entry["count"] += 1
+        t = entry["types"].setdefault(kind, {"type": kind, "label": _pretty(kind), "count": 0})
+        t["count"] += 1
 
-    for group in groups.values():
-        group["instances"].sort(key=lambda e: e["title"].lower())
-        group["records"].sort(key=lambda e: e["title"].lower())
-        group["node_count"] = len(group["instances"]) + len(group["records"])
+    def group_key(g: dict[str, Any]) -> tuple[int, int, str]:
+        name = g["group"]
+        first = _GROUP_ORDER.index(name) if name in _GROUP_ORDER else len(_GROUP_ORDER)
+        return first, order.get(name, len(order)), name
 
-    ordered = sorted(groups.values(), key=lambda g: (-g["node_count"],
-                                                     g["entity_kind_label"].lower()))
-    total = sum(g["node_count"] for g in ordered)
+    ordered = []
+    for g in sorted(groups.values(), key=group_key):
+        types = sorted(g["types"].values(), key=lambda t: (order.get(t["type"], len(order)), t["type"]))
+        ordered.append({**g, "types": types})
+    entries.sort(key=lambda e: (e["title"].lower(), e["msn_id"]))
+    located = sum(1 for e in entries if e["lon"] is not None)
+    live = sum(1 for e in entries if e["reach"] == "live")
     return {
+        "document": ap.DOCUMENT,
         "groups": ordered,
+        "profiles": entries,
         "totals": {
-            "nodes": total,
-            "instances": reachable_total,
-            "records": total - reachable_total,
-            "kinds": len(ordered),
-            "curated_records": sum(1 for g in ordered for e in g["records"] if e["curated"]),
+            "profiles": len(entries), "live": live, "still": len(entries) - live,
+            "located": located, "unlocated": len(entries) - located, "groups": len(ordered),
+            "not_on_registrar": sum(1 for e in entries if not e["on_registrar"]),
         },
         "missing_documents": list(model.missing_documents),
         "sources": resolution.coverage(),
@@ -858,17 +917,23 @@ class _CatalogOf:
         self.documents = tuple(documents)
 
 
-def _declared_source_documents(store: Any, own: Any, *, sandbox: str) -> tuple[Any, ...]:
+def _document_index(store: Any) -> Any:
+    from micyte.ports.datum_store import AuthoritativeDatumDocumentRequest
+
+    return store.read_document_index(AuthoritativeDatumDocumentRequest(tenant_id="fnd"))
+
+
+def _declared_source_documents(store: Any, own: Any, *, sandbox: str,
+                               index: Any = None) -> tuple[Any, ...]:
     """The documents of every sandbox the channel's `sources` manifest declares —
     read per sandbox, so the session costs its own sandbox plus what it cites."""
     from micyte.core.sources import MANIFEST_DOCUMENT, manifest_rows
-    from micyte.ports.datum_store import AuthoritativeDatumDocumentRequest
 
     manifest = next((d for d in own
                      if parse_canonical_document_id(d.document_id).name == MANIFEST_DOCUMENT), None)
     if manifest is None:
         return ()
-    index = store.read_document_index(AuthoritativeDatumDocumentRequest(tenant_id="fnd"))
+    index = _document_index(store) if index is None else index
     sandboxes = {str(getattr(s, "tool_id", "") or "") for s in index.documents}
     declared = {row.sandbox for row in manifest_rows(manifest, sandboxes=sandboxes)
                 if getattr(row, "sandbox", "") and row.sandbox != sandbox}
@@ -878,25 +943,20 @@ def _declared_source_documents(store: Any, own: Any, *, sandbox: str) -> tuple[A
     return tuple(out)
 
 
-def build_session_payload(
-    authority_db_file: Path | None,
-    *,
-    sandbox: str,
-    channel: AgnetChannel,
-    tab: str = "",
-    day: str = "",
-    product: str = "",
-    market: str = "",
+def build_profiles_session(
+    engine: Engine, *, sandbox: str, channel: AgnetChannel,
 ) -> dict[str, Any]:
-    if authority_db_file is None:
+    """The profiles tab ALONE, as a channel session: what the AgNet app's Profiles tab draws.
+
+    The same section the public session carries, by the same builder and the same renderer,
+    so the operator's tab and the members' page cannot disagree about a profile. Only the
+    market half is left out: a Profiles tab has no use for a day of auction lots.
+    """
+    engine = as_engine(engine)
+    if not engine.configured:
         return {"container": CONTAINER, "schema": SESSION_SCHEMA,
                 "error": "no authority store configured"}
-
-    from micyte.adapters.sql import open_mos_store
-
-    # The channel's own sandbox, then the sandboxes its manifest declares (2026-09-25):
-    # the public channel door read the whole catalog on every session.
-    store = open_mos_store(Path(authority_db_file), cache=True)
+    store = engine.store
     own = tuple(store.read_documents_by_sandbox(tenant_id="fnd", sandbox=sandbox))
     docs: dict[str, Any] = {}
     for document in own:
@@ -906,7 +966,55 @@ def build_session_payload(
             continue
         if parsed.sandbox == sandbox:
             docs[parsed.name] = document
-    catalog = _CatalogOf(own + _declared_source_documents(store, own, sandbox=sandbox))
+    index = _document_index(store)
+    catalog = _CatalogOf(own + _declared_source_documents(store, own, sandbox=sandbox,
+                                                          index=index))
+    resolution = resolve_sources(catalog.documents, sandbox=sandbox)
+    declared = [resolved.document for resolved in resolution.sources
+                if resolved.document is not None]
+    return {
+        "container": CONTAINER, "schema": SESSION_SCHEMA,
+        "channel": {"channel_id": channel.channel_id, "label": channel.label,
+                    "summary": channel.summary, "access": channel.access,
+                    "tabs": ["profiles"]},
+        "active_tab": "profiles",
+        "profiles": _profiles_section(
+            docs, declared, resolution=resolution,
+            live=_live_members(docs, index, sandbox=sandbox, channel_id=channel.channel_id)),
+        "coverage": {"notes": []},
+    }
+
+
+def build_session_payload(
+    engine: Engine,
+    *,
+    sandbox: str,
+    channel: AgnetChannel,
+    tab: str = "",
+    day: str = "",
+    product: str = "",
+    market: str = "",
+) -> dict[str, Any]:
+    engine = as_engine(engine)
+    if not engine.configured:
+        return {"container": CONTAINER, "schema": SESSION_SCHEMA,
+                "error": "no authority store configured"}
+
+    # The channel's own sandbox, then the sandboxes its manifest declares (2026-09-25):
+    # the public channel door read the whole catalog on every session.
+    store = engine.store
+    own = tuple(store.read_documents_by_sandbox(tenant_id="fnd", sandbox=sandbox))
+    docs: dict[str, Any] = {}
+    for document in own:
+        try:
+            parsed = parse_canonical_document_id(document.document_id)
+        except Exception:
+            continue
+        if parsed.sandbox == sandbox:
+            docs[parsed.name] = document
+    index = _document_index(store)
+    catalog = _CatalogOf(own + _declared_source_documents(store, own, sandbox=sandbox,
+                                                          index=index))
 
     notes: list[str] = []
     if "channel_profile" not in docs:
@@ -1037,18 +1145,11 @@ def build_session_payload(
     resolution = resolve_sources(catalog.documents, sandbox=sandbox)
     declared = [resolved.document for resolved in resolution.sources
                 if resolved.document is not None]
-    # The HOSTING instance is live by definition — it is the one serving this session.
-    # Not the SUBJECT entity: County Line is exactly the record-kept case this view
-    # exists to distinguish, and counting it as an instance would invert the point.
-    hosting = ""
-    try:
-        hosting = parse_canonical_document_id(docs["channel_profile"].document_id).msn_id
-    except Exception:
-        hosting = ""
-    live_nodes = _live_instance_nodes(authority_db_file) | ({hosting} if hosting else set())
-    profiles = _profiles_section(declared, live_nodes=live_nodes, resolution=resolution)
+    profiles = _profiles_section(
+        docs, declared, resolution=resolution,
+        live=_live_members(docs, index, sandbox=sandbox, channel_id=channel.channel_id))
 
-    binary = _published_binary(authority_db_file, sandbox, docs)
+    binary = _published_binary(engine, sandbox, docs)
     if binary.get("published") and not binary.get("current"):
         notes.append(
             "the published still is behind the documents: "
@@ -1063,7 +1164,7 @@ def build_session_payload(
     # documents from, this is the derived view a BROWSER holds. Same publication chain,
     # same staleness arithmetic, same held-is-not-served rule.
     projection = _published_binary(
-        authority_db_file, sandbox, docs,
+        engine, sandbox, docs,
         artifact=f"{sandbox}{PROJECTION_SUFFIX}",
         export_hint=(f"no demand projection published for {sandbox!r} — "
                      f"export_channel_projection --sandbox {sandbox}"),
@@ -1155,11 +1256,18 @@ def build_session_payload(
 
 class AgnetChannel:
     channel_id = "agnet"
-    label = "AGNET"
+    label = "AgNet"
     # UI copy: the rail hover, one sentence (the supply side's status is the
     # channel page's own content, not the tooltip's).
     summary = "The open farm-network channel: market demand pricing by product and day."
     access = "open"
+    #: A Community Network (`micyte.channels.types`): one principal profile type, and
+    #: producer / hub / consumer are what tells members apart, not what they are shown.
+    channel_type = "community_network"
+    #: The app that governs it (`micyte.channels.preview`): a host that carries an ``agnet_app``
+    #: app draws this channel as that app's Channel tab. The interface does not vary by
+    #: viewer, so the window shows what every visitor sees.
+    governed_by = ("agnet_app", "")
     sandbox = "agnet"
     # `taxonomy` is the responsibility absorbed from the taxonomy_domain tool: the
     # txa tree the market's products resolve THROUGH, served by the channel that
@@ -1167,11 +1275,20 @@ class AgnetChannel:
     tabs = ("supply", "demand", "taxonomy", "profiles")
     default_tab = "demand"
     wants_surface_query = True
+    #: What a member gives when they take a place on AgNet: the name the roster carries
+    #: for them (the roster row's ``title``). One field, because the roster stores one
+    #: value a member chooses; everything else about a member is a fact their own
+    #: instance already holds.
+    alias_fields = (
+        {"name": "title", "label": "Your name on AgNet", "required": True, "max_length": 64,
+         "hint": "How other members see you. Plain letters, digits and spaces."},
+    )
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -1180,7 +1297,7 @@ class AgnetChannel:
         del sandbox_id, document_id, datum_address  # a channel supplies its own context
         eq = extra_query or {}
         payload = build_session_payload(
-            authority_db_file,
+            engine,
             sandbox=self.sandbox,
             channel=self,
             tab=str(eq.get("channel_tab", "") or ""),

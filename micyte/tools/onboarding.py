@@ -12,9 +12,9 @@ flows (grantee, entity) without new client code — it reuses the shared ``recor
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
@@ -47,8 +47,9 @@ class OnboardingTool:
     def onboarding_fields(self, *, extra_query: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         raise NotImplementedError
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return {

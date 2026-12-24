@@ -35,6 +35,9 @@ PRIVATE_DIR_PREFIXES = (
     "docs/audits/",
     "docs/personal_notes/",
     "docs/plans/",
+    # House process: how this tree's own agents are briefed and how one refactor was
+    # fenced. It left docs/standards on 2026-12-24 so that folder is what its name says.
+    "docs/process/",
 )
 
 # Private FND-domain clusters that live INSIDE the otherwise-public contracts dir.
@@ -165,15 +168,18 @@ def _publish_module():
 def exported_paths(repo: Path) -> list[str]:
     """Every file the public cut would carry, repo-relative.
 
-    The same four things `publish_micyte.export()` copies: `micyte/` minus caches, the
-    public half of `docs/`, the top-level files, and the public scripts. The workflow it
-    writes into the export is generated there and has no counterpart here.
+    The same things `publish_micyte.export()` copies: its `PUBLIC_TREES` (`micyte/` and
+    `native/`) minus caches and build output, the public half of `docs/`, the top-level
+    files, and the public scripts. The workflow it writes into the export is generated there
+    and has no counterpart here.
     """
     publish = _publish_module()
     out: list[str] = []
-    micyte_root = repo / "micyte"
-    if micyte_root.is_dir():
-        for path in sorted(micyte_root.rglob("*")):
+    for tree in publish.PUBLIC_TREES:
+        root = repo / tree
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*")):
             rel = path.relative_to(repo)
             if any(part in publish.EXCLUDED_DIRS for part in rel.parts):
                 continue

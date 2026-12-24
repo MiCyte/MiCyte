@@ -20,8 +20,8 @@ do not replace the workbench with tool chrome.
 The portal `msn_id` bounds the portal; sandbox is the parent datum-document
 grouping inside that boundary. `system.root` is bound to sandbox `system` only.
 Tool surfaces are bound to their named sandbox only. URL route slugs use hyphens
-(`workbench-ui`, `agro-erp`), while canonical sandbox tokens used in document IDs use
-underscores (`workbench_ui`, `agro_erp`). Cross-sandbox datum-file navigation is not a
+(`workbench-ui`), while canonical sandbox tokens used in document IDs use
+underscores (`workbench_ui`). Cross-sandbox datum-file navigation is not a
 supported shell state.
 
 `Workbench UI` remains a SYSTEM tool route but uses a SQL authority lens in the
@@ -33,7 +33,9 @@ First-class surfaces:
 
 - `system.root`
 - `system.tools.workbench_ui`
-- `system.tools.agro_erp`
+
+(The Agro ERP tool surface was retired 2026-10-16: its only route pinned another
+instance by msn.)
 
 That is the whole list. Tool surfaces are enumerated in `TOOL_SURFACE_IDS`; a sandbox
 existing does not make it a surface.
@@ -244,9 +246,22 @@ pins this). `utilities.apps` replaced the `utilities.libraries` / `utilities.vie
 
 - `utilities.apps` — installable tool packages: what ships together, what installing provisions
 - `utilities.contracts` — inter-instance grants, including the authority contact
-- `utilities.published` — Resource Management, the ONLY publish path
+- `utilities.published` — Publishing (formerly Resource Management), the ONLY publish path
 
 `UTILITIES` is section-led rather than focus-depth-led.
+
+- **The root is the marketplace** (2026-10-18, operator brief): `utilities.root`
+  draws `kind: "gadget_marketplace"` ("Find gadgets") — every app, extension, instrument
+  and channel this instance could have, each with what it does, what it needs, its
+  version and its source, filtered by a kind key that is also the page's glossary. What
+  it lists is `package_update_transport.catalogue_reading(private_dir)`: the published
+  catalogue (`micyte.packages.manifest.v1`, pulled from the instance's configured
+  `gadget_catalogue.url` or its publisher, digest-checked, cached) followed by every
+  package this build holds that the catalogue does not name; with nothing cached, this
+  build's registry. `utilities.apps` judges its install ledger against the same reading.
+- **Tabs are named and grouped by intent** — Get apps (Find apps, Install and
+  update, Tool visibility), Connect services (Ports, Key pass wallet, Service
+  status), Work with others (Contracts, Publishing). Routes and surface ids are unchanged.
 
 - **Every Utilities surface carries its own `surface_payload.section_nav`** (2026-08-16):
   one entry per section, the active one marked. It was a control-panel group until the

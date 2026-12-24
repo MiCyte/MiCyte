@@ -13,9 +13,9 @@ no archetype yet" is a fact worth reading and a blank pane is not.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._registry import register
@@ -46,16 +46,17 @@ class ViewscopeView:
     # string and reaches the same read-only endpoint the first render came from.
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
         extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        if authority_db_file is None:
+        if not engine.configured:
             return _empty("authority database not configured")
         target = _as_text(document_id)
         if not target:
@@ -64,7 +65,7 @@ class ViewscopeView:
             # exists to prevent. A viewscope is ABOUT the selection.
             return _empty("select a document to draw it")
         payload = build_viewscope_payload(
-            authority_db_file=Path(authority_db_file),
+            engine=engine,
             tenant_id=self.tenant_id,
             document_id=target,
             space_root=_as_text((extra_query or {}).get("viewscope_root")),

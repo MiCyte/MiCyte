@@ -17,6 +17,7 @@ from micyte.core.datum_ops import field_registry as _field_registry
 from micyte.core.datum_ops.refs import NODE_REF_MARKERS as _NODE_ID_MARKERS
 from micyte.core.instance_scope import active_instance_msn as _active_msn
 from micyte.core.instances import default_farm_sandbox
+from micyte.engine import Engine, as_engine
 
 from ._shared.utilities import as_text as _as_text
 from ._shared.utilities import row_head as _row_head
@@ -30,7 +31,7 @@ from ._shared.utilities import row_head as _row_head
 #: Fixed together with `datum_resolve.resolve_coordinate`, which had the same blindness one
 #: layer down. Widening one alone would have offered four tools against rings they cannot
 #: decode, which is worse than not offering them.
-_HOPS_COORD_MARKER = _field_registry.marker(_field_registry.FARM, "coordinate")
+_HOPS_COORD_MARKER = _field_registry.marker_in(_field_registry.FARM, "coordinate")
 
 
 def _coordinate_markers(sandbox: str) -> set[str]:
@@ -229,28 +230,40 @@ def scoped_to_instance(documents: Any, *, msn_id: str = "") -> list[Any]:
 
 
 #: ONE sandbox's documents, remembered per store version. Keyed on the store's identity
-#: (resolved path + mtime_ns), the tenant, the sandbox and the msn scope the read resolved
-#: under. A write is a new mtime and a new key; the superseded key for the same store and
-#: sandbox is dropped on insert, and so is a key whose store no longer exists — the rule
-#: `_GLOBAL_CATALOG_CACHE` follows. Two entries: the live process asks for `registrar` and,
-#: rarely, one more. The registrar is 566 documents / 46 MB of JSON on the live store;
-#: parsing it per render is ~1.5 s, so the two surfaces that read it (the network map, the
-#: profile's registrar face) share one parse until the store changes. The documents are
-#: dataclasses with tuple rows; readers do not mutate them.
+#: (`_store_identity`: resolved path + the store's `memo_stamp`), the tenant, the sandbox
+#: and the msn token the store resolves for that sandbox (`holder_token`: blank for a
+#: sandbox one instance holds, the scoped msn for one several hold) — so two instances
+#: reading a sandbox that only one of them holds share the one entry, as they share the
+#: store's answer. A write is a new version and a new key; the superseded key for the same
+#: store and sandbox is dropped on insert, and so is a key whose store no longer exists —
+#: the rule `_GLOBAL_CATALOG_CACHE` follows. Two entries: the live process asks for
+#: `registrar` and, rarely, one more. The registrar is 566 documents / 46 MB of JSON on the
+#: live store; parsing it per render is ~1.5 s, so the two surfaces that read it (the
+#: network map, the profile's registrar face) share one parse until the store changes. The
+#: documents are dataclasses with tuple rows; readers do not mutate them.
 _SANDBOX_DOCS_LOCK = threading.Lock()
-_SANDBOX_DOCS: OrderedDict[tuple[str, int, str, str, str], tuple[Any, ...]] = OrderedDict()
+_SANDBOX_DOCS: OrderedDict[
+    tuple[str, tuple[int, int], str, str, str], tuple[Any, ...]] = OrderedDict()
 _SANDBOX_DOCS_MAX = 2
 
 
-def _store_identity(authority_db_file: Any) -> tuple[str, int]:
-    path = Path(str(authority_db_file))
-    try:
-        return (str(path.resolve()), int(path.stat().st_mtime_ns))
-    except OSError:
-        return (str(path), 0)
+def _store_identity(engine: Engine) -> tuple[str, tuple[int, int] | None]:
+    """``(resolved path, version)`` of the authority store: the version is the store's
+    `memo_stamp` (the main file's mtime and the door version every door raises in its own
+    commit), ``None`` when it cannot be read — nothing is then served or remembered.
+
+    The mtime alone was the version until side-2026-11-03-0006, and it is blind to a door
+    write another process made while any other connection held the store open: the
+    commit stays in the WAL and the main file does not move until a checkpoint. Taken
+    BEFORE the read it keys, so a commit in between can only make the memo read again. A
+    reader that consults several of these memos for one answer takes ONE identity and
+    hands it to each (`identity=`)."""
+    return as_engine(engine).identity()
 
 
-def _remember_sandbox_docs(key: tuple[str, int, str, str, str], docs: tuple[Any, ...]) -> None:
+def _remember_sandbox_docs(
+    key: tuple[str, tuple[int, int], str, str, str], docs: tuple[Any, ...],
+) -> None:
     with _SANDBOX_DOCS_LOCK:
         for stale in [k for k in _SANDBOX_DOCS
                       if (k[0] == key[0] and k[2:] == key[2:] and k[1] != key[1])
@@ -262,8 +275,90 @@ def _remember_sandbox_docs(key: tuple[str, int, str, str, str], docs: tuple[Any,
             _SANDBOX_DOCS.popitem(last=False)
 
 
+#: The msns that HOLD a sandbox, per store version — the fact the store's own read rule
+#: turns into a sandbox's msn token (`datum_store._scoped_msn_for`: a sandbox one instance
+#: holds needs no msn and gets none, whatever the scope says; one several hold reads as the
+#: scoped msn). A memo keyed on the request's instance instead of on that token holds the
+#: same answer once per instance and misses once per instance: the Network page's base,
+#: keyed on the active msn, was built again for the client whose profile page links to it,
+#: although `registrar` and `agnet` have one holder and the build under either scope is
+#: byte-identical (measured 2026-10-27; evidence/demo-readiness-director-2026-10-26/streams/
+#: network.md). Remembered per (store path, store version, tenant, sandbox) so the token
+#: costs no query on a memo's hit path; a miss runs the store's own SELECT, read-only.
+_SANDBOX_HOLDERS_LOCK = threading.Lock()
+_SANDBOX_HOLDERS: OrderedDict[
+    tuple[str, tuple[int, int], str, str], frozenset[str]] = OrderedDict()
+_SANDBOX_HOLDERS_MAX = 8
+
+
+def sandbox_holders(
+    engine: Engine, *, tenant_id: str, sandbox: str,
+    identity: tuple[str, tuple[int, int] | None] | None = None,
+) -> frozenset[str] | None:
+    """The msns holding documents in ``sandbox`` at the store's current version — or
+    ``None`` when the store could not say (no file, not a store, no documents table).
+    ``identity`` is the caller's `_store_identity`, when it already took one."""
+    engine = as_engine(engine)
+    store_path, version = identity if identity is not None else engine.identity()
+    key = (store_path, version, _as_text(tenant_id), _as_text(sandbox))
+    if version is not None:
+        with _SANDBOX_HOLDERS_LOCK:
+            hit = _SANDBOX_HOLDERS.get(key)
+            if hit is not None:
+                _SANDBOX_HOLDERS.move_to_end(key)
+                return hit
+    try:
+        found = engine.store.sandbox_holders(tenant_id=key[2], sandbox=key[3])
+    except Exception:
+        return None
+    # Kept under the version taken before the read: a commit in between can only make the
+    # next read miss. A version that could not be read keeps nothing.
+    if version is not None:
+        with _SANDBOX_HOLDERS_LOCK:
+            for stale in [k for k in _SANDBOX_HOLDERS
+                          if (k[0] == key[0] and k[2:] == key[2:] and k[1] != key[1])
+                          or not Path(k[0]).exists()]:
+                _SANDBOX_HOLDERS.pop(stale, None)
+            _SANDBOX_HOLDERS[key] = found
+            _SANDBOX_HOLDERS.move_to_end(key)
+            while len(_SANDBOX_HOLDERS) > _SANDBOX_HOLDERS_MAX:
+                _SANDBOX_HOLDERS.popitem(last=False)
+    return found
+
+
+def holder_token(
+    engine: Engine, *, tenant_id: str, sandboxes: Any,
+    identity: tuple[str, tuple[int, int] | None] | None = None,
+) -> str:
+    """The msn token the store's read rule resolves for ``sandboxes`` under the current
+    scope: ``""`` while each has at most one holder, the scoped msn once any has several.
+
+    A memo keyed on this rather than on the request's instance is keyed on what its content
+    depends on. A store that cannot say its holders keeps the scope in the key: a key too
+    narrow costs a miss, one too wide would serve one instance another's documents. Several
+    holders and NO scope resolve to ``""`` too — the store then refuses the read itself
+    (`AmbiguousSandboxError`), so nothing is remembered under that token; what a caller
+    outside a request can meet is a base held under ``""`` from before the second holder
+    arrived, served while every rebuild behind it is refused and logged. ``identity`` is
+    the caller's `_store_identity`, when it already took one: one version for the token
+    and whatever the caller keys on it.
+    """
+    engine = as_engine(engine)
+    scoped = _active_msn()
+    sandboxes = list(sandboxes)
+    if identity is None and sandboxes:
+        identity = engine.identity()
+    for sandbox in sandboxes:
+        holders = sandbox_holders(
+            engine, tenant_id=tenant_id, sandbox=_as_text(sandbox),
+            identity=identity)
+        if holders is None or len(holders) > 1:
+            return scoped
+    return ""
+
+
 def read_sandbox_catalog(
-    authority_db_file: Any, *, tenant_id: str = "fnd", msn_id: str = "", sandbox: str = ""
+    engine: Engine, *, tenant_id: str = "fnd", msn_id: str = "", sandbox: str = ""
 ) -> tuple[list[Any], str]:
     """Open the authority store and return ``(documents, error)``.
 
@@ -282,16 +377,16 @@ def read_sandbox_catalog(
     the profile's registrar face) names it and pays for that sandbox alone, once per store
     version (``_SANDBOX_DOCS``). Without it, the read is what it always was.
     """
-    if authority_db_file is None:
+    engine = as_engine(engine)
+    if not engine.configured:
         return [], "authority database not configured"
     if _as_text(sandbox):
-        return _read_one_sandbox(authority_db_file, tenant_id=tenant_id, msn_id=msn_id,
+        return _read_one_sandbox(engine, tenant_id=tenant_id, msn_id=msn_id,
                                  sandbox=_as_text(sandbox))
     try:
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
         from micyte.ports.datum_store import AuthoritativeDatumDocumentRequest
 
-        store = SqliteSystemDatumStoreAdapter(authority_db_file)
+        store = engine.store
         catalog = store.read_authoritative_datum_documents(
             AuthoritativeDatumDocumentRequest(tenant_id=tenant_id)
         )
@@ -300,24 +395,55 @@ def read_sandbox_catalog(
     return scoped_to_instance(getattr(catalog, "documents", ()) or (), msn_id=msn_id), ""
 
 
+def read_named_document(
+    engine: Engine, *, sandbox: str, name: str, tenant_id: str = "fnd", msn_id: str = "",
+) -> Any | None:
+    """ONE document by ``(sandbox, name)``, through the per-document door, or ``None``.
+
+    For a reader that needs one document of a sandbox whose others are heavy: AgNet's
+    profiles sit beside 47,000 rows of market lots, and a directory that wants an entity's
+    ag type should not read the auctions to get it. ``msn_id`` disambiguates and never
+    narrows (`document_id_for`), so a shared sandbox answers every instance.
+    """
+    engine = as_engine(engine)
+    if not engine.configured or not _as_text(sandbox) or not _as_text(name):
+        return None
+    try:
+        store = engine.store
+        document_id = store.document_id_for(tenant_id=tenant_id, sandbox=_as_text(sandbox),
+                                            name=_as_text(name), msn_id=_as_text(msn_id))
+        if not document_id:
+            return None
+        return store.read_authoritative_document(
+            tenant_id=tenant_id, document_id=document_id, allow_catalog_fallback=False)
+    except Exception:  # pragma: no cover - an unreadable store is no document, said by None
+        return None
+
+
 def read_sandboxes_catalog(
-    authority_db_file: Any, *, tenant_id: str = "fnd", msn_id: str = "", sandboxes: Any = (),
+    engine: Engine, *, tenant_id: str = "fnd", msn_id: str = "", sandboxes: Any = (),
 ) -> tuple[list[Any], str]:
     """``(documents, error)`` for a NAMED set of sandboxes — each through the per-sandbox
     door and its memo — for a tool that reads its own sandbox and one shared one (a farm's
     products beside the taxonomy). A blank name in the set means the whole catalog, as
     :func:`read_sandbox_catalog` with no sandbox does."""
+    engine = as_engine(engine)
     names = [_as_text(n) for n in (sandboxes or ())]
     if not names or not all(names):
-        return read_sandbox_catalog(authority_db_file, tenant_id=tenant_id, msn_id=msn_id)
+        return read_sandbox_catalog(engine, tenant_id=tenant_id, msn_id=msn_id)
+    if not engine.configured:
+        return [], "authority database not configured"
+    # One version of the store for every sandbox named: one read of it.
+    identity = engine.identity()
     out: list[Any] = []
     seen: set[str] = set()
     for name in names:
         if name in seen:
             continue
         seen.add(name)
-        documents, error = read_sandbox_catalog(
-            authority_db_file, tenant_id=tenant_id, msn_id=msn_id, sandbox=name)
+        documents, error = _read_one_sandbox(
+            engine, tenant_id=tenant_id, msn_id=msn_id, sandbox=name,
+            identity=identity)
         if error:
             return [], error
         out.extend(documents)
@@ -325,28 +451,37 @@ def read_sandboxes_catalog(
 
 
 def _read_one_sandbox(
-    authority_db_file: Any, *, tenant_id: str, msn_id: str, sandbox: str
+    engine: Engine, *, tenant_id: str, msn_id: str, sandbox: str,
+    identity: tuple[str, tuple[int, int] | None] | None = None,
 ) -> tuple[list[Any], str]:
-    scope = _as_text(msn_id) or _active_msn()
-    store_path, store_mtime = _store_identity(authority_db_file)
-    key = (store_path, store_mtime, _as_text(tenant_id), sandbox, scope)
-    with _SANDBOX_DOCS_LOCK:
-        hit = _SANDBOX_DOCS.get(key)
-        if hit is not None:
-            _SANDBOX_DOCS.move_to_end(key)
+    # ONE version of the store for the token and the key, taken before the read.
+    engine = as_engine(engine)
+    if identity is None:
+        identity = engine.identity()
+    # An explicit msn wins; else the token the store resolves for THIS sandbox, which is
+    # the scope only when several instances hold it (`holder_token`).
+    scope = _as_text(msn_id) or holder_token(
+        engine, tenant_id=tenant_id, sandboxes=(sandbox,), identity=identity)
+    store_path, version = identity
+    key = (store_path, version, _as_text(tenant_id), sandbox, scope)
+    hit = None
+    if version is not None:
+        with _SANDBOX_DOCS_LOCK:
+            hit = _SANDBOX_DOCS.get(key)
+            if hit is not None:
+                _SANDBOX_DOCS.move_to_end(key)
     if hit is not None:
         return list(hit), ""
     try:
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(authority_db_file)
+        store = engine.store
         docs = tuple(store.read_documents_by_sandbox(
             tenant_id=tenant_id, sandbox=sandbox, msn_id=msn_id))
     except Exception as exc:  # pragma: no cover — defensive
         return [], f"datum store unavailable: {exc}"
-    # Remember only what the store still IS — a write between the stat and the read would
-    # park the new content under the old version.
-    if _store_identity(authority_db_file) == (store_path, store_mtime):
+    # Kept under the version taken before the read: a commit in between can only make the
+    # next read miss (it moved the version). A version that could not be read keeps nothing.
+    if version is not None:
         _remember_sandbox_docs(key, docs)
     return list(docs), ""
 

@@ -17,7 +17,12 @@ from .canonicalization import (
     canonicalize_iteration_addresses,
     canonicalize_value_group_ordering,
 )
-from .datum_identity import compute_mss_hash, derive_hyphae_chain
+from .datum_identity import (
+    compute_mss_hash,
+    content_addressed,
+    derive_hyphae_chain,
+    held_under,
+)
 from .document_adapter import (
     CatalogEntry,
     DocumentScopedIndex,
@@ -120,6 +125,7 @@ __all__ = [
     "canonicalize_iteration_addresses",
     "canonicalize_value_group_ordering",
     "compute_mss_hash",
+    "content_addressed",
     "datum_closure_to_mss",
     "decode_document",
     "decode_envelope",
@@ -134,6 +140,7 @@ __all__ = [
     "encode_hyphae",
     "encode_magnitude",
     "encode_still",
+    "held_under",
     "hyphae_to_datums",
     "hyphae_tokens",
     "mss_document_hash",

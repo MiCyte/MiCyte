@@ -21,9 +21,9 @@ declared here so the register knows who owns the write, and the agro route dispa
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -58,14 +58,15 @@ class ConventionSurface:
         DeclaredWrite(document_kind="lcl_type", action="apply_convention"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None = None, sandbox_id: str = "",
+        self, *, engine: Engine = None, sandbox_id: str = "",
         document_id: str = "", datum_address: str = "",
         extra_query: dict[str, Any] | None = None, **_ignored: Any,
     ) -> dict[str, Any]:
         from micyte.core import archetypes as arc
 
-        if authority_db_file is None:
+        if not engine.configured:
             return {"schema": _SCHEMA, "container": "record_table", "title": "Convention",
                     "columns": ["tree"], "rows": [], "row_count": 0,
                     "empty_text": "authority database not configured"}
@@ -73,22 +74,23 @@ class ConventionSurface:
         # `renderComposite` draws and every other composite (contacts, canvass) posts.
         panes = [
             {"label": "", "panel_payload": self._editor(
-                authority_db_file, document_id=document_id, datum_address=datum_address,
+                engine, document_id=document_id, datum_address=datum_address,
                 query=dict(extra_query or {}))},
-            {"label": "", "panel_payload": self._standing(authority_db_file)},
+            {"label": "", "panel_payload": self._standing(engine)},
         ]
         return {"schema": _SCHEMA, "container": "composite", "direction": "column",
                 "title": "Convention", "sandbox_id": arc.ARCHETYPE_SANDBOX, "panes": panes}
 
     @staticmethod
-    def _editor(db: Path, *, document_id: str, datum_address: str,
+    def _editor(engine: Engine, *, document_id: str, datum_address: str,
                 query: dict[str, Any]) -> dict[str, Any]:
+        engine = as_engine(engine)
         from micyte.core import archetypes as arc
         from micyte.tools.lcl_editor import LclEditorViewer
 
         try:
             payload = LclEditorViewer().build_panel_payload(
-                authority_db_file=db, sandbox_id=arc.ARCHETYPE_SANDBOX,
+                engine=engine, sandbox_id=arc.ARCHETYPE_SANDBOX,
                 document_id=document_id, datum_address=datum_address, extra_query=query)
         except Exception as exc:
             return {"schema": _SCHEMA, "container": "record_table", "title": "The convention",
@@ -101,10 +103,11 @@ class ConventionSurface:
         return payload
 
     @staticmethod
-    def _standing(db: Path) -> dict[str, Any]:
+    def _standing(engine: Engine) -> dict[str, Any]:
+        engine = as_engine(engine)
         from micyte.core.datum_ops.convention_standing import convention_status
 
-        status = convention_status(db)
+        status = convention_status(engine)
         if not status.get("ok"):
             return {"schema": _SCHEMA, "container": "record_table", "title": "Trees",
                     "columns": ["tree"], "rows": [], "row_count": 0,

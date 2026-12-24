@@ -152,6 +152,150 @@ def samras_magnitude_addr(anchor: Any, name: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
+# Grounding: the rows an anchor needs before it can hold a local domain at all
+# --------------------------------------------------------------------------- #
+#: The unit every SAMRAS magnitude is counted in. Found by this label, never assumed at
+#: ``0-0-5``: the address is where the unit sits in the anchors measured so far, and the
+#: label is what makes a row that unit.
+SAMRAS_UNIT_LABEL = "nominal-ordinal-position"
+LCL_STRUCTURE = "lcl"
+LCL_SPACE_LABEL = "SAMRAS-space-lcl"
+LCL_BABELETTE_LABEL = "SAMRAS-babelette-lcl_id"
+MSN_SPACE_LABEL = "SAMRAS-space-msn"
+HASH_BABELETTE_LABEL = "mss_source_binary-babelette"
+
+
+def _row_labelled(anchor: Any, label: str) -> Any:
+    for row in getattr(anchor, "rows", ()) or ():
+        if _tail_label(row) == label:
+            return row
+    return None
+
+
+def _next_free(rows: list[Any], family: str) -> str:
+    """The first address after every row of ``family`` (``1-1`` → ``1-1-<max+1>``)."""
+    prefix = family + "-"
+    taken = [0]
+    for row in rows:
+        address = str(getattr(row, "datum_address", ""))
+        if address.startswith(prefix) and address[len(prefix):].isdigit():
+            taken.append(int(address[len(prefix):]))
+    return f"{prefix}{max(taken) + 1}"
+
+
+def grounded_anchor_rows(anchor: Any, *, namespace: str) -> tuple[list[Any], tuple[str, ...]]:
+    """``(rows, added)``: the anchor's rows with the LOCAL DOMAIN chain it lacks.
+
+    A local domain needs four things of its anchor, and every anchor that holds one
+    carries them in one shape (measured across a whole store, 2026-11-20):
+
+        1-1-N   [N, <unit>, <bitstream>]   lcl-SAMRAS               the magnitude
+        2-0-N   [N, ~, <magnitude>]        SAMRAS-space-lcl         the space it spans
+        3-1-N   [N, <space>, 0]            SAMRAS-babelette-lcl_id  the field a node is
+        3-1-N   [N, <msn space>, 0]        mss_source_binary-…      the field a pin holds
+
+    An anchor numbered in the ``system`` namespace carries the msn structure and none of
+    these, so it had no magnitude to recompile and the provisioning door refused it
+    ("anchor carries no lcl-SAMRAS magnitude row to recompile"). That refusal described
+    a missing row as if it were a property of the sandbox. This is the write it lacked.
+
+    EVERY ROW IS FOUND BY ITS LABEL and every new address is discovered: the magnitude
+    takes the next free ``1-1-N`` and the space the next free ``2-0-N``, because
+    ``lcl-SAMRAS`` sits at ``1-1-5`` in a farm anchor and ``1-1-6`` in the registrar's and
+    a fixed address once overwrote a chronological magnitude. The two babelettes are the
+    exception and have to be: a field's address IS its marker, so they go where the
+    registry says this namespace's ``lcl_id`` and ``mss_source_binary`` are, and an
+    address already held by a row with another label is REFUSED rather than relabelled.
+
+    Idempotent: a row already present under its label is left exactly as it is, and
+    ``added`` names only what this call added (``"1-1-10 lcl-SAMRAS"``), so a second run
+    returns the same rows and an empty tuple. The new magnitude denotes nothing; the
+    caller recompiles it over the node set it seeds (:func:`recompiled_anchor_rows`).
+
+    The hash babelette is added only when the namespace names the field AND the anchor
+    carries the msn space it is typed by. Without either the pin's hash stays a borrow,
+    as it is on an anchor that carries no msn space, and that is reported by its absence
+    from ``added``.
+
+    Raises ``InvalidSamrasStructure`` when the anchor has no unit to count in, when a
+    namespace names no ``lcl_id``, or when one of the two field addresses is taken.
+    """
+    from micyte.core.datum_documents import AuthoritativeDatumDocumentRow
+
+    from . import field_registry as fr
+
+    rows = list(getattr(anchor, "rows", ()) or ())
+    added: list[str] = []
+
+    def held(address: str) -> Any:
+        for row in rows:
+            if str(getattr(row, "datum_address", "")) == address:
+                return row
+        return None
+
+    def add(address: str, ref: str, value: str, label: str) -> None:
+        row = AuthoritativeDatumDocumentRow(
+            datum_address=address, raw=[[address, ref, value], [label]])
+        key = _addr_key(address)
+        at = next((i for i, other in enumerate(rows)
+                   if _addr_key(str(getattr(other, "datum_address", ""))) > key), len(rows))
+        rows.insert(at, row)
+        added.append(f"{address} {label}")
+
+    def field(name: str) -> str:
+        try:
+            return fr.address_in(namespace, name)
+        except KeyError:
+            return ""
+
+    lcl_addr = field("lcl_id")
+    if not lcl_addr:
+        raise InvalidSamrasStructure(
+            f"the {str(namespace) or '?'} namespace names no lcl_id, so its anchor cannot "
+            "be grounded for a local domain")
+
+    magnitude = _row_labelled(anchor, LCL_STRUCTURE + SAMRAS_LABEL_SUFFIX)
+    if magnitude is None:
+        unit = _row_labelled(anchor, SAMRAS_UNIT_LABEL)
+        if unit is None:
+            raise InvalidSamrasStructure(
+                f"anchor carries no {SAMRAS_UNIT_LABEL} unit to count a magnitude in")
+        magnitude_addr = _next_free(rows, "1-1")
+        add(magnitude_addr, str(unit.datum_address), build_magnitude_bitstream(set()),
+            LCL_STRUCTURE + SAMRAS_LABEL_SUFFIX)
+    else:
+        magnitude_addr = str(magnitude.datum_address)
+
+    space = _row_labelled(anchor, LCL_SPACE_LABEL)
+    if space is None:
+        space_addr = _next_free(rows, "2-0")
+        add(space_addr, "~", magnitude_addr, LCL_SPACE_LABEL)
+    else:
+        space_addr = str(space.datum_address)
+        spans = _head(space)
+        if len(spans) < 3 or str(spans[2]) != magnitude_addr:
+            raise InvalidSamrasStructure(
+                f"{LCL_SPACE_LABEL} at {space_addr} does not span the lcl magnitude at "
+                f"{magnitude_addr}")
+
+    def babelette(address: str, ref: str, label: str) -> None:
+        present = held(address)
+        if present is None:
+            add(address, ref, "0", label)
+        elif _tail_label(present) != label:
+            raise InvalidSamrasStructure(
+                f"{address} is where the {namespace} namespace keeps {label}, and "
+                f"this anchor holds {_tail_label(present) or 'an unlabelled row'} there")
+
+    babelette(lcl_addr, space_addr, LCL_BABELETTE_LABEL)
+    hash_addr = field("mss_source_binary")
+    msn_space = _row_labelled(anchor, MSN_SPACE_LABEL)
+    if hash_addr and msn_space is not None:
+        babelette(hash_addr, str(msn_space.datum_address), HASH_BABELETTE_LABEL)
+    return rows, tuple(added)
+
+
+# --------------------------------------------------------------------------- #
 # Denotation coherence
 # --------------------------------------------------------------------------- #
 #: A magnitude that no longer matches its node set, or will not decode. Both are

@@ -57,21 +57,11 @@ def _known_sandboxes(store: Any, *, tenant_id: str) -> set[str]:
     own, which is the arrangement `resolve_sources` documents at length ("both farms'
     manifests deliberately pin documents in FND's registrar and taxonomy sandboxes").
     """
-    with store._connect() as connection:
-        rows = connection.execute(
-            "SELECT DISTINCT sandbox FROM documents WHERE tenant_id=? AND sandbox IS NOT NULL",
-            (tenant_id,),
-        ).fetchall()
-    return {as_text(row["sandbox"]) for row in rows if as_text(row["sandbox"])}
+    return set(store.sandbox_names(tenant_id=tenant_id))
 
 
 def _holders(store: Any, *, tenant_id: str, sandbox: str, name: str) -> list[str]:
-    with store._connect() as connection:
-        rows = connection.execute(
-            "SELECT DISTINCT msn_id FROM documents WHERE tenant_id=? AND sandbox=? AND name=?",
-            (tenant_id, sandbox, name),
-        ).fetchall()
-    return [as_text(row["msn_id"]) for row in rows if as_text(row["msn_id"])]
+    return sorted(store.sandbox_holders(tenant_id=tenant_id, sandbox=sandbox, name=name))
 
 
 def _namespace_of(sandbox: str, msn: str) -> str:

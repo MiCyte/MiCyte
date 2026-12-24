@@ -29,7 +29,6 @@ day somebody corrected one.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
@@ -37,6 +36,7 @@ from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
 from micyte.core.instance_baseline import is_local_domain
 from micyte.domains.registry import levels as lv
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -98,20 +98,10 @@ def _document_named(
     from micyte.core.instance_scope import resolve_msn
 
     msn = resolve_msn(msn_id)
-    anchor_wanted = name in ANCHOR_DOCUMENT_NAMES
-    clause = "is_anchor = 1" if anchor_wanted else "name = ?"
-    params: list = [tenant_id, sandbox]
-    if not anchor_wanted:
-        params.append(name)
-    if msn:
-        params.append(msn)
-    with store._connect() as connection:
-        row = connection.execute(
-            f"SELECT document_id FROM documents WHERE tenant_id=? AND sandbox=? AND {clause}"
-            + (" AND msn_id=?" if msn else ""),
-            tuple(params),
-        ).fetchone()
-    return row["document_id"] if row else ""
+    if name in ANCHOR_DOCUMENT_NAMES:
+        return store.anchor_document_id(tenant_id=tenant_id, sandbox=sandbox, msn_id=msn)
+    return store.document_ids_by_name(
+        tenant_id=tenant_id, sandbox=sandbox, names=(name,), msn_id=msn).get(name, "")
 
 
 def _options(space: Any, names: Any, root: str) -> list[dict[str, str]]:
@@ -339,8 +329,8 @@ def job_document_form(
             "empty_text": (
                 "This sandbox defines no trades yet, so there is nothing to bill a "
                 "service against. A trade is a node the instance mints for itself in the "
-                "Domain editor (LCL); add one there and it appears here and in the table "
-                "above, with no code at all."),
+                "Domain editor (LCL); add one there and it appears here and in the jobs "
+                "table, with no code at all."),
         }
     # Real trades from THIS sandbox, so the example is one the operator can retype. The
     # second line shows the EMPTY counter on purpose: 40 of the 57 leaflets being restored
@@ -863,16 +853,20 @@ class JobManager:
         # document for; `job_event` above is untouched and still serves an instance that
         # books single-trade work.
         DeclaredWrite(document_kind="job", action="save_job_document"),
+        # Whether a job still waits on its customer (2026-11-30): its header's `open`
+        # cell. A write of its own, so a grant can allow booking work without it.
+        DeclaredWrite(document_kind="job", action="set_job_open"),
         # Minting an address is a SEPARATE declared write. Booking a job is an entry in
         # one instance's books; naming a place the world did not have adds a node every
         # instance's browser shows forever, and the two should not share an authorization.
         DeclaredWrite(document_kind="record", action="create_site"),
     )
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -893,10 +887,10 @@ class JobManager:
         """
         del document_id
         table = self.build_table(
-            authority_db_file=authority_db_file, sandbox_id=sandbox_id,
+            engine=engine, sandbox_id=sandbox_id,
             datum_address=datum_address, extra_query=extra_query)
         pane = self._services_pane(
-            authority_db_file=authority_db_file, sandbox_id=sandbox_id, table=table)
+            engine=engine, sandbox_id=sandbox_id, table=table)
         if pane is None:
             return table
         return {
@@ -905,9 +899,22 @@ class JobManager:
         }
 
     def _services_pane(
-        self, *, authority_db_file: Path | None, sandbox_id: str, table: dict[str, Any],
+        self, *, engine: Engine, sandbox_id: str, table: dict[str, Any],
     ) -> dict[str, Any] | None:
-        """The several-services form, or ``None`` when there is nothing to build it from.
+        """The several-services form, or ``None`` when there is nothing to build it from."""
+        found = self.pickers(engine=engine, sandbox_id=sandbox_id, table=table)
+        if found is None:
+            return None
+        return job_document_form(
+            sandbox=as_text(sandbox_id), trades=found["trades"], states=found["states"],
+            cities=found["cities"], pick=found["pick"])
+
+    def pickers(
+        self, *, engine: Engine, sandbox_id: str, table: dict[str, Any] | None = None,
+    ) -> dict[str, list[Any]] | None:
+        """What the booking form offers — ``{trades, states, cities, pick}`` — or ``None``
+        when there is nothing to read them from. Public because a page that stands the
+        booking form beside the contact form (the CRM's Home) hands both the same pickers.
 
         The pickers come off the TABLE'S OWN PAYLOAD when it built one, so the two panes
         cannot offer different trades or different towns out of two reads of one store —
@@ -915,16 +922,17 @@ class JobManager:
         table refused, they are read here instead, because the refusal it carries
         ("no job log yet") says nothing about whether this instance has trades.
         """
+        engine = as_engine(engine)
         sandbox = as_text(sandbox_id)
-        if authority_db_file is None or not sandbox:
+        table = table or {}
+        if not engine.configured or not sandbox:
             return None
         trades = table.get("trade_options")
         states = table.get("state_options")
         cities = table.get("city_options")
         if trades is None or states is None or cities is None:
-            from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-            store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+            store = engine.store
             registry = arc.registry_for(store.read_documents_by_sandbox(
                 tenant_id=self.tenant_id, sandbox=arc.ARCHETYPE_SANDBOX))
             names = nn.name_index_for(
@@ -935,24 +943,21 @@ class JobManager:
             cities = city_options(space, names)
         # The pick off the tree, read ONCE here; the table's trade select above read the
         # same branch through `_lcl_options`, so the two cannot offer different jobs.
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter as _Store
-
         from ._services import offered_services
 
         try:
             pick, _log = offered_services(
-                _Store(Path(authority_db_file)), tenant_id=self.tenant_id, sandbox=sandbox,
+                engine.store, tenant_id=self.tenant_id, sandbox=sandbox,
                 msn_id=as_text(table.get("msn_id")))
         except Exception:
             pick = []
-        return job_document_form(
-            sandbox=sandbox, trades=list(trades), states=list(states),
-            cities=list(cities), pick=pick)
+        return {"trades": list(trades), "states": list(states), "cities": list(cities),
+                "pick": list(pick)}
 
     def build_table(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         datum_address: str = "",
         extra_query: dict[str, Any] | None = None,
@@ -985,7 +990,8 @@ class JobManager:
         meaningful with ``seed_new``; a row already open for EDIT is never overwritten by
         it, because the record on file outranks a prefill.
         """
-        if authority_db_file is None:
+        engine = as_engine(engine)
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
@@ -993,11 +999,10 @@ class JobManager:
             # write in — the rule `_editable_table` states and `save_invoice` follows.
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         log_id = _job_log_id(store, tenant_id=self.tenant_id, sandbox=sandbox)
         if not log_id:
             return editable_table_error(

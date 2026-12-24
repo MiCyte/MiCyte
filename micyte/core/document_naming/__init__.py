@@ -139,6 +139,30 @@ def parse_canonical_document_id(text: str) -> ParsedDocumentId:
     raise CanonicalNameError(f"not a canonical document id: {raw!r}")
 
 
+def with_version_hash(document_id: str, version_hash: str) -> str:
+    """The same canonical id carrying ``version_hash`` (``sha256:`` or bare) as its last
+    segment.
+
+    Content decides identity, so a write that changes a document's rows moves its id. Rebuilt
+    by replacing the last segment rather than by reassembling from parts: the parts are
+    already in the id, and a reassembly is a second place for the naming rule to live. An id
+    with no segment to replace is returned as it came.
+    """
+    text = str(document_id or "").strip()
+    head, _, _ = text.rpartition(".")
+    return f"{head}.{_strip_sha256_prefix(str(version_hash or '').strip())}" if head else text
+
+
+def address_key(document_id: str) -> tuple[str, str, str | None, str] | None:
+    """``(prefix, msn, sandbox, name)``: what a canonical id ADDRESSES, every version alike.
+    ``None`` for an id that is not canonical, which names no address."""
+    try:
+        parsed = parse_canonical_document_id(str(document_id or "").strip())
+    except CanonicalNameError:
+        return None
+    return (parsed.prefix, parsed.msn_id, parsed.sandbox, parsed.name)
+
+
 def is_canonical_document_id(text: str) -> bool:
     """Boolean form of ``parse_canonical_document_id``."""
 
@@ -413,10 +437,12 @@ __all__ = [
     "CanonicalNameError",
     "MalformedSourceNameError",
     "ParsedDocumentId",
+    "address_key",
     "derive_canonical_id_from_legacy",
     "document_in_sandbox",
     "extract_semantic_name_from_sc_stem",
     "format_canonical_document_id",
     "is_canonical_document_id",
     "parse_canonical_document_id",
+    "with_version_hash",
 ]

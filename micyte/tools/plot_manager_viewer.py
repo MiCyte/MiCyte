@@ -17,41 +17,62 @@ Keeps ``tool_id = "plot_manager"`` so the existing wiring/registration is unchan
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
-from micyte.core.datum_ops import field_registry as _fr
 from micyte.core.document_naming import parse_canonical_document_id
 from micyte.core.sources import resolve_sources
-from micyte.core.structures.hops import decode_hops_coordinate_token
+from micyte.domains.registry import agnet_profiles as _agnet
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
 
-from ._archetype import read_sandboxes_catalog, resolve_tool_sandbox
+from ._archetype import read_named_document, read_sandboxes_catalog, resolve_tool_sandbox
 from ._registry import register
 from ._requirements import FARM
 from ._shared.utilities import as_text as _as_text
-from ._shared.utilities import row_head as _row_head
 from .geospatial_projection_viewer import build_geospatial_payload, resolve_farm_scene
 from .plot_overview_viewer import _DAY_PARAM, parse_day
 
 _SCHEMA = "mycite.v2.portal.workbench.tool.plot_manager.v1"
 _TENANT_DEFAULT = "fnd"
-# The registrar's own literal markers (NOT the agro_erp RF_* set): rf.3-1-2 is the entity msn node,
-# rf.3-1-1 the HOPS coordinate.
-_REGISTRAR = "registrar"
-# Moved to the channel by phase 3b: profiles OF members are not registrar resources.
-_REG_PROFILES = "member_ag_profiles"
-_REG_PROFILES_SANDBOX = "agnet"
-_REG_MSN = _fr.marker(_fr.REGISTRAR, "msn_id")        # rf.3-1-2 — entity msn node
-_REG_COORD = _fr.marker(_fr.REGISTRAR, "coordinate")  # rf.3-1-1 — HOPS coordinate
 # The frame an empty farm opens on, in metres across — big enough to place a field inside.
 _BOOTSTRAP_SPAN_M = 600.0
 
+#: THE TRACING AID (2026-11-02). The operator: "giving them a satellite view where they can
+#: zoom in on their farm and they can trace the polygons on top of the satellite view, after
+#: which the satellite view isn't necessary." Until now the drawing surface was a blank
+#: projection, so tracing a boundary was guesswork.
+#:
+#: USDA NAIP through The National Map's ArcGIS ImageServer: public domain, no key, no
+#: account, no per-load billing, 0.6–1 m. Esri World Imagery and Mapbox both bill per load
+#: or restrict commercial use, and a farm tracing session is hundreds of requests.
+#:
+#: `exportImage` rather than a tile pyramid, because this editor is NOT a web-mercator tile
+#: map: `renderClusterEditor` fits a lon/lat box to a fixed 460x320 frame, and one
+#: georeferenced image for exactly that box drops straight in behind the geometry. A tile
+#: layer would need a second projection and a second set of bugs.
+#:
+#: THE BROWSER FETCHES IT. The portal neither proxies nor caches a tile: a server-side
+#: image cache would be a second store of somebody else's data, and the saved artifact here
+#: is the polygon — never the picture it was traced from.
+NAIP_IMAGE_URL = (
+    "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/"
+    "exportImage?bbox={bbox}&bboxSR=4326&size={w},{h}&imageSR=4326&format=jpg&f=image"
+)
+#: NAIP is the National Agriculture Imagery Program: the United States only. Said in the
+#: payload rather than discovered by a client outside it, who would otherwise be shown an
+#: empty grid and left to guess whether the feature was broken.
+NAIP_COVERAGE = "us"
+NAIP_CREDIT = "Imagery: USDA NAIP via USGS The National Map (public domain)"
+#: Asked for larger than the 460x320 frame so it stays legible a few steps into a zoom —
+#: pan and zoom ride a transform on the viewport group, and a frame-sized image would blur
+#: at exactly the magnification somebody traces a boundary at. One request, bounded.
+NAIP_PIXELS = (1380, 960)
 
-def _farm_center(authority_db_file: Path | None, doc: Any) -> tuple[float, float] | None:
+
+def _farm_center(engine: Engine, doc: Any) -> tuple[float, float] | None:
     """The farm's own (lon, lat) from its registrar ag-profile row, or None.
 
     A farm_profile's document id is ``lv.<msn>.<sandbox>.<name>.<hash>`` — the farm's registrar msn
@@ -71,36 +92,28 @@ def _farm_center(authority_db_file: Path | None, doc: Any) -> tuple[float, float
     registrar profile, and the empty-farm path is designed for it. Verification is skipped:
     locating a map centre does not need the pin checked, and this is a per-request path.
     """
+    engine = as_engine(engine)
     parts = _as_text(getattr(doc, "document_id", "")).split(".")
     if len(parts) < 2 or not parts[1]:
         return None
     msn = parts[1]
     farm_sandbox = _as_text(getattr(parse_canonical_document_id(
         _as_text(getattr(doc, "document_id", ""))), "sandbox", ""))
-    # Two sandboxes, not the tenant: the farm's own (its manifest) and the one the
-    # profile document lives in. This read every document in the store to find one row.
+    # The farm's own sandbox (its manifest) and AgNet's profile document alone: the
+    # channel's sandbox also holds 47,000 rows of market lots this never needed.
     docs, err = read_sandboxes_catalog(
-        authority_db_file, tenant_id=_TENANT_DEFAULT,
-        sandboxes=(farm_sandbox, _REG_PROFILES_SANDBOX))
+        engine, tenant_id=_TENANT_DEFAULT, sandboxes=(farm_sandbox,))
     if err:
         return None
-    # The ag profiles live in AGNET since the 2026-08-05 channel consolidation.
-    # This asked for f"{_REGISTRAR}_{_REG_PROFILES}" — a name no manifest declares
-    # (the manifests still said registrar_fnd_ag_profiles, the document's OLD home)
-    # — so the resolver missed and the farm-center fallback silently returned None.
-    profiles = resolve_sources(docs, sandbox=farm_sandbox).document(
-        f"{_REG_PROFILES_SANDBOX}_{_REG_PROFILES}")
-    for row in getattr(profiles, "rows", ()) or ():
-        head = _row_head(row)
-        pairs = {_as_text(head[i]).lower(): _as_text(head[i + 1])
-                 for i in range(1, len(head) - 1, 2)}
-        if pairs.get(_REG_MSN) != msn or not pairs.get(_REG_COORD):
-            continue
-        try:
-            d = decode_hops_coordinate_token(pairs[_REG_COORD])
-            return float(d["longitude"]["value"]), float(d["latitude"]["value"])
-        except Exception:
-            return None
+    profiles_doc = read_named_document(engine, sandbox=_agnet.SANDBOX, name=_agnet.DOCUMENT)
+    if profiles_doc is not None:
+        docs = [*docs, profiles_doc]
+    # Through the farm's manifest, by the name it declares (`agnet_agnet_profiles` since
+    # 2026-11-12), and read in AgNet's numbering by AgNet's reader.
+    profiles = resolve_sources(docs, sandbox=farm_sandbox).document(_agnet.DECLARED_NAME)
+    for profile in _agnet.read_profiles(profiles):
+        if profile.msn_id == msn:
+            return _agnet.lonlat(profile.coordinate)
     return None
 
 
@@ -128,11 +141,12 @@ class PlotManagerViewer:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        doc, authority, err = resolve_farm_scene(authority_db_file, sandbox_id, document_id, tool=self)
+        doc, authority, err = resolve_farm_scene(engine, sandbox_id, document_id, tool=self)
         if err:
             return {**err, "schema": _SCHEMA}
         # The authoring surface edits the geometry in force on the PLAN tab's viewing day, the same
@@ -147,13 +161,23 @@ class PlotManagerViewer:
         # mode, whose whole job is to draw the first field, had no surface to draw on. Fall back to
         # the farm's own registrar coordinate so the operator can start from somewhere real.
         if not geo["feature_count"]:
-            center = _farm_center(authority_db_file, doc)
+            center = _farm_center(engine, doc)
             if center:
                 extra["default_center"] = list(center)
                 extra["default_span_m"] = _BOOTSTRAP_SPAN_M
         return {
             "schema": _SCHEMA,
             "sandbox_id": resolve_tool_sandbox(sandbox_id, doc=doc),
+            # ON when there is nothing drawn yet, OFF once there is: the operator's own
+            # "after which the satellite view isn't necessary". A farm with geometry opens
+            # on its own shapes and turns the photograph on when it wants another field.
+            "basemap": {
+                "url": NAIP_IMAGE_URL,
+                "pixels": list(NAIP_PIXELS),
+                "coverage": NAIP_COVERAGE,
+                "credit": NAIP_CREDIT,
+                "default_on": not geo["feature_count"],
+            },
             "document_id": _as_text(doc.document_id),
             "day": day.isoformat(),
             "day_param": _DAY_PARAM,

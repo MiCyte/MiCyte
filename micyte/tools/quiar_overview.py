@@ -40,13 +40,13 @@ something that is not a month.
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text
 from micyte.core.datum_ops.fiat_datum import format_cents
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._hops_dates import chrono_authority, hops_token_to_date
@@ -196,12 +196,13 @@ class QuiarOverview:
     # declaring `save_job` here would be a second owner of one action and `_write_owners`
     # raises on exactly that.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return {"schema": self.schema, "container": self.container, "panes": [],
                     "error": "authority database not configured"}
         sandbox = as_text(sandbox_id)
@@ -209,9 +210,8 @@ class QuiarOverview:
             return {"schema": self.schema, "container": self.container, "panes": [],
                     "error": "no sandbox selected"}
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         today = date.today()
         figures = job_figures(
             store, tenant_id=self.tenant_id, sandbox=sandbox, today=today)
@@ -256,7 +256,7 @@ class QuiarOverview:
             )
 
         upcoming = JobManager().build_table(
-            authority_db_file=authority_db_file,
+            engine=engine,
             sandbox_id=sandbox,
             datum_address=as_text(datum_address),
             extra_query=extra_query,

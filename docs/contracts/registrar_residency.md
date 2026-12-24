@@ -1,7 +1,8 @@
 # What lives in the registrar sandbox
 
 **Status:** adopted 2026-08-09 (phase 1), audited and amended by phase 5,
-event logs decided 2026-08-10 (phase 4).
+event logs decided 2026-08-10 (phase 4), **reversed 2026-11-30: every piece of farm material
+moves to AgNet** (below).
 Enforced by `fnd_app/tests/architecture/test_registrar_residency.py`, which fails when a
 registrar document is unclassified and when the pending-move list goes stale.
 
@@ -11,6 +12,35 @@ Phase 3b landed 2026-08-09: both **Moves** documents are now
 farm. With the registrar no longer holding one, `is_farm` dropped its
 `not is_directory_keeper` clause — the workaround disappeared, which is the check this rule
 set itself.
+
+## Amendment, 2026-11-30: farm material lives only in AgNet
+
+The operator, 2026-11-30:
+
+> "There is a ton of leftover farm-related material in the register. That should only exist
+> in Agnet, similar to how the profile made for handywork are further expressed there."
+
+This reverses the 2026-08-10 decision that kept `qc_log`/`hc_log` here. The HandyWork pattern
+is the rule now: a business keeps its registrar **identity** (its msn node, its `registry`
+card, its `legal_entity` row) and is *further expressed* in its channel's sandbox. For a farm
+that channel is AgNet, which takes:
+
+| what | from the registrar | to AgNet |
+|---|---|---|
+| market hours, CSA pickups, off seasons | `qc_log`, `hc_log`, `lc_log` | `agnet/qc_log`, `hc_log`, `lc_log`, in AgNet's (farm) numbering |
+| ag types, event classes and kinds, cadence, chronology structures, time units | the five branches under `lcl_domain`'s `mycelium_classification` (`ag_profile` … `time_unit`) | AgNet's own tree, same labels, glyphs and leaf ordinals |
+| the manifest rows declaring AgNet's profiles and those logs | `network_sources` | none: the map reads AgNet's documents by name |
+
+The 2026-08-10 reason does not survive the move, because AgNet is an **open** channel (a
+`channels` row): a public page reading AgNet's logs depends on nobody engaging anything, and
+"when is the Hudson farmers market" is still answered without an engagement. What stays here
+is the entity classes (`entity_class`) every channel reads, and `lcl_domain` itself.
+
+The code reads AgNet's tree and logs alone, with no fallback to the registrar's; the store
+moves in one window (`fnd_app/scripts/move_farm_material_to_agnet.py`: backup, rehearsal,
+the operator's go). It ran 2026-12-02, and the audit's `PENDING_MOVE` is empty.
+
+---
 
 The registrar abstracts **resources**. It says what an address IS, what it is called, where
 its boundary runs, and which entities are defined — and nothing about what any party is
@@ -47,10 +77,13 @@ the task's evidence (`registrar-channel-separation/phase1/residency.json` under 
 | `msn_registry` | `record` | 2 | name table |
 | `administrative_entity` | `administrative_entity_profile` | 53 | the admin entity profiles |
 | `legal_entity` | `legal_entity_profile` | 163 | entity **definition** entry |
-| `natural_entity` | `natural_entity_profile` | 26 | entity **definition** entry |
-| `lcl_domain`, `lc_log` | `class_record` | 78 | the registrar's own classification space (renamed from `lcl` 2026-08-20) |
+| `natural_entity` | `natural_entity_profile` | 26 | entity **definition** entry; since 2026-12-02 its name parts, email, phone and voter id are codes, the values in `addressed_values` |
+| `lcl_domain` | `class_record` | 78 | the registrar's own classification space (renamed from `lcl` 2026-08-20); since 2026-11-30 its entity classes, the farm branches gone to AgNet |
+| `lc_log` | `event_log_entry` | — | **moved to AgNet 2026-12-02** (amendment above) |
 | `anchor` | — | 83 | the sandbox's abstraction rows |
-| `qc_log`, `hc_log` | `event_log_entry` | 191 | **the events the public calendar reads** — see below |
+| `default_contract` | `text_note` | 3 | **added 2026-12-02.** The host's default contract: the resources every hosted instance holds with no contract of its own, one note naming each (`rc.<host>.<sandbox>`). A resource the registrar publishes for every instance to read, written by `fnd_app/scripts/seed_default_contract.py` |
+| `addressed_values` | `addressed_value` | 64 | **added 2026-12-02.** A person's values addressed to the hidden address: each row one value of one `natural_entity` row, sealed under the registrar's key, its code the cell the profile holds (`micyte.domains.registry.addressing`). The registrar's custody of what it keeps for people, opened only by its own key, so it lives nowhere else. Written by the registrar's door and `fnd_app/scripts/address_natural_values.py` |
+| `qc_log`, `hc_log` | `event_log_entry` | 191 | the events the public calendar reads — **moved to AgNet 2026-12-02** (amendment above) |
 | 467 boundary documents | `geospatial_polygon` | 1,995 | boundary geometry — a resource, each NAMED for the node it outlines |
 
 `legal_entity` and `natural_entity` stay **as definitions**. Rule 3 is what keeps them: a
@@ -77,6 +110,7 @@ that clause. The exception exists to compensate for a mislocated document, so mo
 document is what makes it stop being load-bearing. That is the check on this rule: if the
 move is right, a workaround disappears.
 
+**Superseded 2026-11-30** (amendment above); kept as the record of the earlier reasoning.
 **`qc_log` and `hc_log` stay — decided 2026-08-10.** Rule 2 says a party's activity moves,
 and a recurring farm stand looks like activity. It is not, and the deciding evidence is what
 already reads them: `micyte.com/js/calendar.js` joins every event to its host's msn contact

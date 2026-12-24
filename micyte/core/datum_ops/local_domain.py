@@ -62,6 +62,7 @@ from typing import Any
 from micyte.core.structures.samras.structure import as_text
 
 from .datum_resolve import NODE_KIND_TYPE, decode_label, kind_of_marker
+from .lens_transforms import text, words
 from .node_addrs import parent_of
 from .refs import _head, _is_definition_head, is_node_addr_reference, is_node_ref_marker
 
@@ -92,6 +93,18 @@ CLASS_BRANCH_LABEL = "classes"
 CLASS_BRANCH_ORDINAL = 2
 OBJECT_BRANCH_LABEL = "objects"
 OBJECT_BRANCH_ORDINAL = 3
+#: THE SYSTEM TREE's one branch more (``docs/standards/mpi/system-tree.md`` §1). An
+#: instance's own tree is the local domain of its ``system`` sandbox, and its other
+#: sandboxes are nodes beneath this branch: ``1-4-s`` a sandbox, ``1-4-s-r`` a source of it,
+#: ``1-4-s-r-v`` a version of that source.
+#:
+#: Found by its PLACE AND its label, where every other branch is found by label alone: its
+#: ordinal is written into every address beneath it, so it is the root's fourth child or it
+#: is not this branch. The place alone is not enough either. Measured 2026-12-11 on a copy
+#: of a hosted store: one tree of 33 already holds a fourth child of its root, a vocabulary
+#: three scripts wrote there, and it is nobody's sandboxes.
+SANDBOX_BRANCH_LABEL = "sandboxes"
+SANDBOX_BRANCH_ORDINAL = 4
 #: The three vocabularies under `classes`, in ordinal order: 'type' denotations the
 #: interface offers when a datum document is created (archetypes), the babelette chains
 #: an anchor declares (datum_types), and the kinds of dated thing the calendar draws.
@@ -123,11 +136,55 @@ CANONICAL_GLYPHS: tuple[str, ...] = (
 #: What the STRUCTURAL nodes wear, by role. Fixed rather than chosen: a structural node is
 #: the same thing in every sandbox, so it looks the same in every sandbox.
 STRUCTURAL_GLYPHS: dict[str, str] = {
-    ROOT_LABEL: "ring", META_LABEL: "folder", "glyphs": "dot", "documents": "document",
+    # The glyph mark since 2026-11-30 (the operator's mock-up: "the new symbol for glyphs ...
+    # for the meta node but also the resource offered up and also the sandbox from which
+    # that resource is made" — the glyph sandbox's own face is `SANDBOX_GLYPHS`).
+    ROOT_LABEL: "ring", META_LABEL: "folder", "glyphs": "glyph mark", "documents": "document",
+    # The tag and the honeycomb since 2026-11-26 (the operator: "a hexagon and three hexagons
+    # ... for artifact child nodes and the binary artifact parent node respectively"; "for the
+    # class parent node, `1-2`, ... a glyph of a tag"). The books on `sources` since
+    # 2026-11-30 ("a new icon for sources overall"); the silcrow it wore from 11-26 stays on
+    # every pin under it (`MEMBER_GLYPHS`). A file wears its artifact kind's mark
+    # (`convention_standing.member_dress`) without being listed here, and a pin naming an
+    # ARCHETYPE wears the type it defines (2026-11-29). The kinds' hexagon gave way to a mark each.
+    "sources": "books", "artifacts": "three hexagons", CLASS_BRANCH_LABEL: "tag",
+    # The cube since 2026-11-22: the operator's sketch of a local domain (2026-11-19) draws
+    # the objects branch as one, its kinds of object beneath. A unit is measured, an event
+    # is a time; until then both kinds wore their branch's mark and said nothing.
+    OBJECT_BRANCH_LABEL: "cube", "anchor": "anchor mark",
+    # A GLYPH PER TYPE (2026-11-29, the operator: "each datum doc type to have a glyph
+    # defined", "the artifact glyphs each need their own type representation"). The slot
+    # holding the tree document wears the local domain log's type, the joined nodes; each
+    # artifact kind its own medium, and a file filed under it wears its kind's.
+    "local_domain_slot": "node tree",
+    "image": "picture", "record": "record button", "video": "play", "memo": "waveform",
+    "archetypes": "code brackets", "datum_types": "ruler", "events": "clock",
+}
+
+#: What a sandbox's OWN node (`SANDBOX_IDENTITY_ORDINAL`) wears until somebody dresses it: the
+#: sandbox mark, a ring carrying six dots (2026-11-29, the operator: "a sandbox defines its
+#: glyph under meta, so for system we can keep it a default glyph"). Not a structural role —
+#: a structural node is re-dressed by every apply, and this one is the tree's to choose.
+SANDBOX_GLYPH = "sandbox"
+#: The sandboxes with a mark of their own, which their own node wears in place of the sandbox
+#: mark (2026-11-30, the operator's mock-up drew the registrar, the glyph library and AgNet):
+#: the face a resource is drawn with when it is offered up (`lcl_editor.sandbox_faces`). Not a
+#: structural role either; a face somebody chose on the node stays.
+SANDBOX_GLYPHS: dict[str, str] = {"registrar": "scroll", "glyph": "glyph mark", "agnet": "barn"}
+#: What a node FILED under a structural branch wears where that is not the branch's own mark:
+#: a source pin keeps the silcrow (2026-11-26, "used across all local domains for source
+#: nodes") now the branch wears the books. A branch not named here lends its members its own.
+MEMBER_GLYPHS: dict[str, str] = {"sources": "silcrow"}
+
+#: What a structural node wears while the convention's own glyph cannot be drawn — one of the
+#: canonical eleven every tree holds, and what each wore before 2026-11-22 — so a store whose
+#: glyph library lacks the cube shows the objects branch as it always did, not as a blank.
+STRUCTURAL_FALLBACK: dict[str, str] = {
+    OBJECT_BRANCH_LABEL: "disc", "datum_types": "code brackets", "events": "log",
     "sources": "link", "artifacts": "square", CLASS_BRANCH_LABEL: "code brackets",
-    OBJECT_BRANCH_LABEL: "disc", "anchor": "anchor mark", "local_domain_slot": "log",
     "image": "square", "record": "document", "video": "square", "memo": "document",
-    "archetypes": "code brackets", "datum_types": "code brackets", "events": "log",
+    "glyphs": "dot",
+    "local_domain_slot": "log",
 }
 
 #: The meta root's THREE branches, found by label exactly as the meta root itself is.
@@ -161,6 +218,25 @@ SOURCE_BRANCH_ORDINAL = 3
 #: 4 under the canonical meta (`1-1-4`). It was ordinal 3 under the legacy meta from
 #: 2026-08-23 to 2026-09-08 and no live tree ever minted it, which is what let it move.
 ARTIFACT_BRANCH_ORDINAL = 4
+
+#: THE TREE'S OWN NAME AND FACE (2026-11-24). The operator: "have a 5th node for the
+#: sandbox, denoting a datum with the sandbox's title, glyph, `1-1-5`. Make that canonical
+#: so that less code is needed to build things 'One-Off' and are more deterministic by
+#: looking for expected conventions of datum structure like this. Similarly have `1-1-6`
+#: be the node for a channel, if applicable."
+#:
+#: So meta's fifth child IS the sandbox — its label the sandbox's title, the glyph it wears
+#: the sandbox's glyph — and its sixth, on a sandbox that publishes a channel, is the
+#: channel. A surface that shows a sandbox or its channel reads them here, rather than
+#: carrying a title or a sprite of its own; changing either is renaming a node or choosing
+#: its glyph, which the tree already does.
+#:
+#: Found by ORDINAL, unlike the four branches beside them, because the label IS the title:
+#: the one thing a reader cannot know before it reads. Measured before choosing: on
+#: 2026-11-24 all 31 live trees held exactly the four branches, so 5 and 6 were free in
+#: every one of them.
+SANDBOX_IDENTITY_ORDINAL = 5
+CHANNEL_IDENTITY_ORDINAL = 6
 
 #: The three families a definition row can live in. Stated here rather than spelled at each
 #: reader, because they are one fact — a row's arity — written three ways.
@@ -233,6 +309,140 @@ DOCUMENT_KINDS: dict[str, tuple[str, str]] = {
     "contacts": ("natural_entity_profile", "Contacts"),
     "event_log": ("event_log_entry", "Event log"),
 }
+
+#: The kinds whose document OPENS WITH A HEAD ROW naming a node of the tree as its own —
+#: ``token -> (archetype, label)``. A blank document is a valid instance of the three kinds
+#: above: their rows arrive later, one per thing recorded. A headed kind is one subject, and
+#: its first row says which node of the tree stands for it, so it cannot be created
+#: unassigned: it is created ON a node, or UNDER a group, where its node is minted with it.
+#:
+#: Offered only where the sandbox's own ``classes/archetypes`` vocabulary holds the archetype
+#: (see :func:`document_kinds`), so a sandbox seeded before a kind existed neither offers it
+#: nor accepts it.
+HEADED_DOCUMENT_KINDS: dict[str, tuple[str, str]] = {
+    # A business's profile and its people (2026-11-29); a person's profile and a business's
+    # (`natural_entity`, `legal_entity`) from 2026-11-26, and `trade_profile` before that.
+    "workmen_profile": ("workmen_profile", "Workmen profile"),
+    "personnel_profile": ("personnel_profile", "Personnel profile"),
+}
+
+#: The one exception to the leaf rule, as data: a headed document whose node may be minted
+#: UNDER a node that already holds a document, by the kind created -> the kinds of the
+#: document that node holds. A business's people are filed under the business's own node
+#: (the operator, 2026-11-29: `<business>` at ``1-3-#-1``, `<person>` at ``1-3-#-1-1``), so
+#: who belongs to whom is the tree's to say. Asked of the DECLARED archetype of the document
+#: the node holds, which the caller reads; the log alone cannot say it.
+MEMBER_KINDS: dict[str, tuple[str, ...]] = {
+    "personnel_profile": ("workmen_profile",),
+}
+
+#: What kind of registrar entry a headed document's SUBJECT must be, where its archetype
+#: says: only a legal entity claims a workmen profile (the operator, 2026-11-29: "only legal
+#: entities can claim a profile"). The registrar's own word for it (``legal``/``natural``).
+HEADED_SUBJECT_KINDS: dict[str, str] = {
+    "workmen_profile": "legal",
+}
+
+#: The glyph a headed document's NODE wears when it is minted, by archetype. A new profile is
+#: drawn as a person until a business's registration is disclosed (`trade_profile.figure`),
+#: and its save re-dresses the node when the figure changes; a tree without the glyph mints
+#: the node with the default, as before.
+HEADED_DOCUMENT_GLYPHS: dict[str, str] = {
+    "workmen_profile": "natural entity profile",
+    "personnel_profile": "natural entity profile",
+}
+
+#: The archetypes whose documents are WRITTEN AGAINST THE TREE THEY ARE FILED ON. Each is
+#: created through a door that mints a slot on this log, names the document by that slot, and
+#: checks every node the document cites against this same log. So a citation in one of them
+#: is known to point INTO this tree — which is what lets it FOLLOW when the tree is
+#: re-addressed. Nothing weaker would do: a marker names a field, not which tree its value
+#: is in, and a cell that merely looks like one of this tree's addresses may be a node of
+#: another sandbox's. A document outside this set is never rewritten; an edit that would
+#: re-address a node it cites is refused with the row named instead.
+TREE_WRITTEN_ARCHETYPES: frozenset[str] = frozenset({
+    "project_profile", "job", "workmen_profile", "personnel_profile",
+    # A person's and a business's heads (2026-11-26 to 2026-11-29), until the window
+    # re-points them as workmen profiles.
+    "natural_entity", "legal_entity",
+    # Every profile's head until 2026-11-26; still written against its tree while a store
+    # holds one, until the window re-points it.
+    "trade_profile"})
+
+#: The fields whose cell is a node of the sandbox's OWN tree, whatever numbering spells
+#: them: the node a row is about, and the two a job keeps beside it (where it sits in the
+#: pipeline, how the work arrived), and the kinds of work a business's person does
+#: (``service_type``, nodes of the ``job`` class, 2026-11-29). A row address
+#: (``project_ref``) is not one.
+LOCAL_CITATION_FIELDS: tuple[str, ...] = ("lcl_id", "status_ref", "lead_ref", "tag_ref",
+                                          "service_type")
+
+
+def follows_the_tree(log: Any, name: str, metadata: Any) -> bool:
+    """Whether the document ``name`` is one whose citations follow a re-key of ``log``.
+
+    Both halves are needed. The NAME must be a slot of this log — the document is filed on
+    this tree, by the address the tree gave it. And its recorded archetype must be one of
+    :data:`TREE_WRITTEN_ARCHETYPES` — a document whose writer checked each cited node
+    against this tree. A table that happens to sit in the sandbox answers False.
+    """
+    if log is None:
+        return False
+    archetype = as_text(metadata.get("archetype")) if hasattr(metadata, "get") else ""
+    return archetype in TREE_WRITTEN_ARCHETYPES and as_text(name) in log.slots()
+
+
+def document_kinds(log: Any) -> dict[str, tuple[str, str]]:
+    """What a document created in THIS sandbox can be — ``token -> (archetype, label)``.
+
+    The one list: the surface builds its picker from it and the writer checks against it,
+    both for the same log, so a kind one offers is a kind the other accepts.
+    """
+    kinds = dict(DOCUMENT_KINDS)
+    if log is None:
+        return kinds
+    held: set[str] = set()
+    for node, entry in log.class_kinds().items():
+        if entry.label.strip().lower() == "archetypes":
+            held = {as_text(child.label) for child in log.children_of(node).values()}
+    for token, (archetype, label) in HEADED_DOCUMENT_KINDS.items():
+        if archetype in held:
+            kinds[token] = (archetype, label)
+    return kinds
+
+
+def grouping_refusal(log: Any, node: str, *, kind: str = "", holds: str = "") -> str:
+    """``""`` when a document's node may be minted UNDER ``node``, else why it may not.
+
+    The leaf rule from the group's side — a node that holds a document groups nothing —
+    and the meta branch is the sandbox's own inventory (its glyphs, documents, sources and
+    files), so a subject's node never goes there. Stated once: the surface reads it to
+    decide what to offer and the writer reads it to decide what to refuse.
+
+    ``kind`` is the archetype of the document being created and ``holds`` the declared
+    archetype of the document ``node`` holds, if any: the pair :data:`MEMBER_KINDS` names
+    is the one exception (a business's people under the business).
+
+    Says nothing about the node's KIND; that is a fact of its definition row, which the
+    caller holds and the log does not.
+    """
+    meta = as_text(getattr(log, "meta_root", ""))
+    if meta and (node == meta or node.startswith(meta + "-")):
+        return (f"{node} is on the {META_LABEL} branch, which lists what the sandbox "
+                "holds. Create the document under a class or an object instead.")
+    minted = getattr(log, "is_minted", None)
+    if minted is not None and minted(node):
+        return (f"{node} is on this instance's {SANDBOX_BRANCH_LABEL} branch, where a node "
+                "is a sandbox, a source or a version. A document is created in the sandbox "
+                "it belongs to, under a class or an object there.")
+    slot = as_text(log.slot_of(node))
+    if slot:
+        if as_text(holds) and as_text(holds) in MEMBER_KINDS.get(as_text(kind), ()):
+            return ""
+        return (f"{node} denotes {slot}, and a node that holds a document groups "
+                "nothing. Create this one beside it, under its parent.")
+    return ""
+
 
 #: A title is one title babelette: 64 characters of printable ASCII. Longer is refused with
 #: the overage named rather than truncated — a document whose title is silently cut is one
@@ -365,16 +575,37 @@ def domain_markers(namespace: str) -> tuple[str, str]:
     ``mint_child`` wrote folds to ``L4:coordinate,msn_id``. It broke nothing while nothing
     read the fold; it breaks the moment an ARCHETYPE has to recognise these rows.
 
-    A namespace in which no candidate reads as a type is REFUSED by name — ``system`` is
-    such a namespace, which is why a local domain cannot live in an FND-numbered sandbox.
+    A namespace in which no candidate reads as a type is REFUSED by name. Every namespace
+    the registry declares answers today: ``system`` did not until 2026-11-20, because it
+    named no ``lcl_id`` at all — its ``rf.3-1-1`` is ``utc`` — and so the one sandbox
+    numbered that way was the one sandbox without a tree. It now borrows the registrar's
+    ``lcl_id`` address (``field_registry.EXTRA_FIELDS``), which is the fix this refusal
+    was pointing at: give the namespace a type marker, never write the row without one.
+
+    ``namespace`` is taken as the registry's by-name lookups take it, "a numbering's name or
+    a sandbox token": with an instance in scope, that instance answers first for its sandbox
+    of the name. That is the door for a caller that holds a SANDBOX. One that has settled
+    which numbering it means asks :func:`domain_markers_in`.
     """
     from . import field_registry as fr
 
+    return _domain_markers(namespace, fr.marker)
+
+
+def domain_markers_in(numbering: str) -> tuple[str, str]:
+    """:func:`domain_markers`, for the numbering NAMED ``numbering``, read exactly: no scope
+    is consulted, and a name that is no numbering is refused as one with no type marker is."""
+    from . import field_registry as fr
+
+    return _domain_markers(numbering, fr.marker_in)
+
+
+def _domain_markers(namespace: str, marker: Any) -> tuple[str, str]:
     tried: list[str] = []
     for field in ("txa_id", "lcl_id"):
         try:
-            node_marker = fr.marker(namespace, field)
-            title_marker = fr.marker(namespace, "title")
+            node_marker = marker(namespace, field)
+            title_marker = marker(namespace, "title")
         except KeyError:
             tried.append(field)
             continue
@@ -482,6 +713,24 @@ class LocalDomainLog:
     source_root: str = ""
     class_root: str = ""
     object_root: str = ""
+    #: Meta's fifth and sixth children, when the tree defines them (`SANDBOX_IDENTITY_ORDINAL`).
+    sandbox_node: str = ""
+    channel_node: str = ""
+    #: The root's fourth child when it is labelled `sandboxes` (`SANDBOX_BRANCH_ORDINAL`):
+    #: the branch a SYSTEM tree holds its instance's sandboxes under. ``""`` on every other
+    #: tree, a tree whose fourth child is something else included.
+    sandbox_root: str = ""
+
+    def identity(self, *, channel: bool = False) -> Entry | None:
+        """The node that names this sandbox: its title is the label, its glyph the glyph it
+        wears. Asked for the CHANNEL, the channel's node — or the sandbox's, when the sandbox
+        names no channel of its own, since a channel published by a sandbox is that sandbox
+        until it is told otherwise. ``None`` on a tree that names neither."""
+        node = (self.channel_node if channel else "") or self.sandbox_node
+        return self.entries.get(node) if node else None
+
+    def is_identity(self, node: str) -> bool:
+        return bool(as_text(node)) and as_text(node) in (self.sandbox_node, self.channel_node)
 
     @property
     def canonical(self) -> bool:
@@ -501,11 +750,17 @@ class LocalDomainLog:
 
     def glyph_slot(self, title: str) -> str:
         """The slot of the glyph titled ``title`` (case-insensitive), or ``""``."""
-        wanted = as_text(title).strip().lower()
+        wanted = title_key(title)
         for slot, entry in self.icons().items():
-            if entry.label.strip().lower() == wanted:
+            if title_key(entry.label) == wanted:
                 return slot
         return ""
+
+    def child_labelled(self, parent: str, label: str) -> str:
+        """The child of ``parent`` labelled ``label`` (case-insensitive), or ``""``."""
+        wanted = title_key(label)
+        return next((node for node, entry in self.children_of(parent).items()
+                     if title_key(entry.label) == wanted), "")
 
     def default_glyph(self) -> str:
         """The slot every ordinary node wears until somebody chooses: `circle`, or the
@@ -521,7 +776,7 @@ class LocalDomainLog:
             return {}
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(node) == self.source_root
         }
 
@@ -535,7 +790,7 @@ class LocalDomainLog:
             return {}
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(node) == self.artifact_root
             and entry.label.strip().lower() in ARTIFACT_KINDS
         }
@@ -546,7 +801,7 @@ class LocalDomainLog:
             return {}
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(node) == self.class_root
             and entry.label.strip().lower() in CLASS_KINDS
         }
@@ -566,6 +821,13 @@ class LocalDomainLog:
         entry = self.entries.get(as_text(node))
         return entry.slot if entry else ""
 
+    def denotation_of(self, node: str) -> str:
+        """The ONE thing ``node`` denotes — a document slot, a filed artifact or a source pin
+        — or ``""``. `slot_of` answers the document reading only; a rewrite of the node's
+        definition row that carried `slot_of` alone erased a file or a pin the node held."""
+        entry = self.entries.get(as_text(node))
+        return (entry.slot or entry.artifact or entry.source) if entry else ""
+
     def label_of(self, node: str) -> str:
         entry = self.entries.get(as_text(node))
         return entry.label if entry else ""
@@ -583,7 +845,7 @@ class LocalDomainLog:
             return {}
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(node) == root
         }
 
@@ -627,7 +889,7 @@ class LocalDomainLog:
         kinds = set(self.artifact_kinds())
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if (parent_of(node) == root and node not in kinds)
             or parent_of(node) in kinds
         }
@@ -644,7 +906,7 @@ class LocalDomainLog:
         """``{node: entry}`` for the direct children of ``node``, in address order.
 
         The tree walk every grouping surface needs, written once here rather than in each
-        of them. A caller that re-derived it from `entries` would have to know `_order` and
+        of them. A caller that re-derived it from `entries` would have to know `node_order` and
         `parent_of`, which is how two surfaces come to disagree about what a tree is.
         """
         parent = as_text(node)
@@ -652,7 +914,7 @@ class LocalDomainLog:
             return {}
         return {
             child: entry
-            for child, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for child, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(child) == parent
         }
 
@@ -703,7 +965,7 @@ class LocalDomainLog:
             return {}
         return {
             node: entry
-            for node, entry in sorted(self.entries.items(), key=lambda kv: _order(kv[0]))
+            for node, entry in sorted(self.entries.items(), key=lambda kv: node_order(kv[0]))
             if parent_of(node) == self.icon_root
         }
 
@@ -747,14 +1009,118 @@ class LocalDomainLog:
         None of them may be moved, deleted, or given a document. They are where every
         document in the sandbox is filed, and filing them under a topic would put them all
         inside one. The `objects` branch is structural; its CHILDREN are the operator's.
+
+        The IDENTITY nodes are here too: a sandbox's name moved under a topic, or deleted,
+        is a sandbox no surface can name. They are the one structural node a person
+        DRESSES — renamed to retitle the sandbox, given a glyph to change its face — which
+        is why the node card asks `is_identity` before refusing a glyph to structure.
         """
         fixed = (self.root, self.meta_root, self.icon_root, self.document_root,
-                 self.source_root, self.artifact_root, self.class_root, self.object_root)
+                 self.source_root, self.artifact_root, self.class_root, self.object_root,
+                 self.sandbox_node, self.channel_node, self.sandbox_root)
         return frozenset(node for node in fixed if node) | frozenset(
             self.artifact_kinds()) | frozenset(self.class_kinds())
 
+    def named_structure(self) -> frozenset[str]:
+        """The nodes the structure is FOUND at by what they are called: the root, meta,
+        each branch, each fixed kind, a system tree's sandboxes branch.
+
+        A reader finds every one of them by its label (:func:`read_log`). Renamed, the
+        tree has no such branch; and a tree whose root is not called ``local_domain`` has
+        no structure at all, so every rule that protects one stops applying to it. They
+        are not renamed. The identity nodes are found by their place, and are the ones a
+        person retitles."""
+        return self.branch_roots() - {self.sandbox_node, self.channel_node}
+
+    def keeps_its_name(self, node: str) -> bool:
+        """Whether no verb of the tree retitles ``node``: a part of the named structure, a
+        node the instance minted, or a reserved slot (the anchor, the log).
+
+        The rule the card reads to draw a name that cannot be typed over. ``rename_node``
+        refuses the same three, each with its own sentence
+        (``micyte.engine.local_domain.write.retitled_tree``); a test holds the two together
+        for every node of a tree."""
+        token = as_text(node)
+        if self.is_minted(token) or token in self.named_structure():
+            return True
+        return ((self.is_document_node(token) or self.is_identity(token))
+                and self.is_reserved(token))
+
+    def takes_no_group_above(self, node: str) -> bool:
+        """Whether no group is inserted above ``node``: the root, a part of the structure,
+        a node the instance minted, or an entry of a listing (a glyph, a document, a pin,
+        a file, a kind of class or of file), which is a list and not a tree.
+
+        The rule the card reads to offer **Above**. ``insert_node`` refuses the same nodes,
+        each with its own sentence (``micyte.engine.local_domain.write.insert_node``); a
+        test holds the two together for every node of a tree."""
+        token = as_text(node)
+        parent = token.rpartition("-")[0]
+        if not parent or self.is_structural(token):
+            return True
+        listings = {self.glyph_root, self.document_root, self.source_root, self.artifact_root,
+                    self.class_root, *self.artifact_kinds(), *self.class_kinds()} - {""}
+        return parent in listings
+
+    def is_minted(self, node: str) -> bool:
+        """Whether ``node`` is the sandboxes branch of a system tree, or beneath it.
+
+        There the INSTANCE mints, by rules no other part of a tree keeps: an ordinal is
+        allocated, never reused, and a node that is no longer used is retired and stays
+        (``docs/standards/mpi/system-tree.md`` §4). An address there is one that other
+        parties hold, so no verb of the tree inserts above such a node, moves it, deletes
+        it, renames it, dresses it, or hangs anything on it."""
+        token = as_text(node)
+        return bool(self.sandbox_root) and (
+            token == self.sandbox_root or token.startswith(f"{self.sandbox_root}-"))
+
     def is_structural(self, node: str) -> bool:
-        return as_text(node) in self.branch_roots()
+        return as_text(node) in self.branch_roots() or self.is_minted(node)
+
+    def takes_no_child(self, node: str) -> str:
+        """``""`` when a child may be DEFINED under ``node``, else why not, naming where
+        such a child goes instead.
+
+        A child is read by where it hangs. Under the root it would be a branch beside the
+        structure, and the fourth of them sits where a system tree keeps its sandboxes;
+        under meta it would be read as one of the six things a sandbox keeps about itself
+        (the sixth is its channel's name); in a listing of meta it would be read as a
+        glyph, a document, a pin or a file that nothing drew, wrote, pinned or filed; and
+        beneath the sandboxes branch it would be a sandbox no store holds. So the verbs
+        that define a child, and the card that offers one, ask here. ``classes`` and
+        ``objects`` take children, as does any branch a tree's owner made for itself. A
+        tree with no canonical root is not judged: it has no structure to protect."""
+        token = as_text(node)
+        if not self.root or not token:
+            return ""
+
+        def within(branch: str) -> bool:
+            return bool(branch) and (token == branch or token.startswith(f"{branch}-"))
+
+        own = self.object_root or "its objects branch"
+        if token == self.root:
+            return (f"{token} is the root of this tree and holds its structure; a branch of "
+                    f"your own is a child of {OBJECT_BRANCH_LABEL} ({own})")
+        if self.is_minted(token):
+            return (f"{token} is on this instance's {SANDBOX_BRANCH_LABEL} branch "
+                    f"({self.sandbox_root}), where the instance mints a node for a sandbox, "
+                    "a source or a version and nothing else is defined")
+        if token in (self.sandbox_node, self.channel_node):
+            return (f"{token} names the sandbox itself and holds nothing beneath it; a node "
+                    f"of your own is a child of {OBJECT_BRANCH_LABEL} ({own})")
+        for branch, filled in ((self.icon_root, "a glyph is brought from the library"),
+                               (self.document_root, "a document is created or attached"),
+                               (self.source_root, "a source is pinned"),
+                               (self.artifact_root, "a file is filed")):
+            if within(branch):
+                return (f"{token} is on the {self.label_of(branch)} listing ({branch}), which "
+                        f"is filled by its own verb ({filled}); a child defined here would "
+                        "be read as an entry nothing made")
+        if within(self.meta_root):
+            return (f"{token} is {META_LABEL}, which keeps what the sandbox says about itself "
+                    "at fixed places; a child here would be read as one of them. A node of "
+                    f"your own is a child of {OBJECT_BRANCH_LABEL} ({own})")
+        return ""
 
     # -- the reserved pair ----------------------------------------------------
     def reserved_slots(self) -> dict[str, int]:
@@ -823,8 +1189,41 @@ class LocalDomainLog:
         return token
 
 
-def _order(node: str) -> tuple[int, ...]:
+def node_order(node: str) -> tuple[int, ...]:
+    """The sort key of a tree address: ``1-2-10`` after ``1-2-9``. Every surface that lists
+    nodes in the tree's own order sorts by this, so no two of them disagree about it."""
     return tuple(int(part) for part in as_text(node).split("-") if part.isdigit())
+
+
+def title_key(title: object) -> str:
+    """How two labels are compared, a glyph's title above all: ``"Gear"`` and ``" gear"``
+    are one glyph. Every comparison of a title a person typed goes through this."""
+    return as_text(title).strip().lower()
+
+
+def sandbox_glyph(sandbox: object, drawable: Any) -> str:
+    """The face ``sandbox``'s own node is born in, of the glyph titles ``drawable`` names: its
+    own mark (`SANDBOX_GLYPHS`), else the sandbox mark, else the default."""
+    can_draw = {title_key(title) for title in drawable}
+    for title in (SANDBOX_GLYPHS.get(as_text(sandbox).strip(), ""), SANDBOX_GLYPH):
+        if title and title_key(title) in can_draw:
+            return title
+    return DEFAULT_GLYPH
+
+
+def lens(label: object) -> str:
+    """How a label READS: ``lawn_care`` -> ``Lawn Care``, ``HVAC`` -> ``HVAC``.
+
+    The operator (2026-11-24): "the hover should show a lens of the nominal human-readable
+    snake text by simply showing the same text but eliminating underscores for spaces and
+    capitalizing each word. This way the code can be more simple and rely on the convention
+    of datums." So a label is written once, in snake case, and every surface derives the
+    words from it; no display title is stored beside it to drift. Only each word's FIRST
+    letter is raised, so a label written in capitals keeps them. It is the ``label`` lens
+    (``micyte/state_machine/lens/lenses.json``); the browser runs the same declaration
+    (``MyCiteLens`` in ``v2_portal_lens.js``), held to the same answers.
+    """
+    return words(text(label))
 
 
 def trailing_refs(head: Any) -> tuple[str, ...]:
@@ -889,7 +1288,7 @@ def read_log(document: Any | None) -> LocalDomainLog:
         )
         refs[node] = trailing_refs(head)
 
-    ordered = sorted(entries.items(), key=lambda kv: _order(kv[0]))
+    ordered = sorted(entries.items(), key=lambda kv: node_order(kv[0]))
 
     def child_labelled(parent: str, label: str) -> str:
         wanted = label.lower()
@@ -968,11 +1367,24 @@ def read_log(document: Any | None) -> LocalDomainLog:
         if index + 1 < len(head):
             entries[node] = replace(entry, hash=as_text(head[index + 1]))
 
+    def identity_node(ordinal: int) -> str:
+        node = f"{meta}-{ordinal}" if meta else ""
+        return node if node in entries else ""
+
+    # The sandboxes branch of a system tree: the root's fourth child AND so labelled.
+    fourth = f"{root}-{SANDBOX_BRANCH_ORDINAL}" if root else ""
+    sandbox_root = fourth if (
+        fourth in entries
+        and entries[fourth].label.strip().lower() == SANDBOX_BRANCH_LABEL) else ""
+
     return LocalDomainLog(entries=entries, meta_root=meta,
                           document_root=document_root, icon_root=icon_root,
                           artifact_root=artifact_root, root=root,
                           source_root=source_root, class_root=class_root,
-                          object_root=object_root)
+                          object_root=object_root,
+                          sandbox_node=identity_node(SANDBOX_IDENTITY_ORDINAL),
+                          channel_node=identity_node(CHANNEL_IDENTITY_ORDINAL),
+                          sandbox_root=sandbox_root)
 
 
 def filed_documents(
@@ -1008,6 +1420,7 @@ __all__ = [
     "ARTIFACT_BRANCH_ORDINAL",
     "ARTIFACT_KINDS",
     "CANONICAL_GLYPHS",
+    "CHANNEL_IDENTITY_ORDINAL",
     "CLASS_BRANCH_LABEL",
     "CLASS_BRANCH_ORDINAL",
     "CLASS_KINDS",
@@ -1022,10 +1435,16 @@ __all__ = [
     "FULL_FAMILY",
     "GLYPH_BRANCH_LABEL",
     "GLYPH_BRANCH_ORDINAL",
+    "HEADED_DOCUMENT_GLYPHS",
+    "HEADED_DOCUMENT_KINDS",
+    "HEADED_SUBJECT_KINDS",
     "ICON_BRANCH_LABEL",
     "ICON_BRANCH_ORDINAL",
     "LEGACY_RESERVED_SLOT_TITLES",
+    "LOCAL_CITATION_FIELDS",
     "LOG_SLOT_ORDINAL",
+    "MEMBER_GLYPHS",
+    "MEMBER_KINDS",
     "META_LABEL",
     "META_ORDINAL",
     "NODE_FAMILY",
@@ -1035,22 +1454,34 @@ __all__ = [
     "REF_FAMILY",
     "RESERVED_SLOT_TITLES",
     "ROOT_LABEL",
+    "SANDBOX_GLYPH",
+    "SANDBOX_GLYPHS",
+    "SANDBOX_IDENTITY_ORDINAL",
     "SOURCE_BRANCH_LABEL",
     "SOURCE_BRANCH_ORDINAL",
     "STRUCTURAL_GLYPHS",
     "TITLE_CHARS",
+    "TREE_WRITTEN_ARCHETYPES",
     "Entry",
     "LocalDomainLog",
     "checked_title",
+    "document_kinds",
     "domain_markers",
+    "domain_markers_in",
     "filed_documents",
+    "follows_the_tree",
+    "grouping_refusal",
     "is_definition_address",
     "is_definition_row",
     "is_node_address",
+    "lens",
+    "node_order",
     "option_slug",
     "parse_slot_title",
     "pointer_of",
     "read_log",
+    "sandbox_glyph",
     "slot_title",
+    "title_key",
     "trailing_refs",
 ]

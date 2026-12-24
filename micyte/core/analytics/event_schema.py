@@ -75,6 +75,23 @@ MAX_PROPERTIES_BYTES = 4 * 1024
 # Bound user-agent / referrer text the same way.
 MAX_TEXT_FIELD_BYTES = 2 * 1024
 
+#: The campaign token the portal's own live-site preview (PIM's Site tab) loads the
+#: client's site under. The site collector pins ``?fnd_c=<token>`` to its session and
+#: sends it on EVERY event of that visit — including pages reached by clicking around
+#: inside the frame — so the ingest can recognise the portal looking at the site and
+#: record nothing. Without it each open of the tab was a "visitor" in the client's own
+#: analytics (spam audit 2026-10-16). Shared by the tool that builds the frame URL and
+#: the route that drops the events, so the two cannot disagree on the spelling.
+PORTAL_PREVIEW_CAMPAIGN_PARAM = "fnd_c"
+PORTAL_PREVIEW_CAMPAIGN_TOKEN = "fnd-portal-preview"
+
+
+def is_portal_preview_event(body: Any) -> bool:
+    """True when a raw collector body came from the portal's own site preview."""
+    if not isinstance(body, dict):
+        return False
+    return _as_text(body.get("campaign_token")) == PORTAL_PREVIEW_CAMPAIGN_TOKEN
+
 
 def _as_text(value: Any) -> str:
     if value is None:

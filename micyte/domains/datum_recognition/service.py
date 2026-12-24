@@ -15,7 +15,9 @@ from micyte.ports.datum_store import (
 
 _RF_TOKEN_RE = re.compile(r"^rf\.([0-9]+-[0-9]+-[0-9]+)$")
 _DATUM_ADDRESS_RE = re.compile(r"^[0-9]+-[0-9]+-[0-9]+$")
-_NUMERIC_HYPHEN_RE = re.compile(r"^[0-9]+(?:-[0-9]+)+$")
+#: Decimal segments joined by single hyphens. How FEW segments a magnitude may have is its
+#: family's to say (``_FEWEST_SEGMENTS``), not this shape's.
+_NUMERIC_HYPHEN_RE = re.compile(r"^[0-9]+(?:-[0-9]+)*$")
 _BINARY_RE = re.compile(r"^[01]+$")
 _DIAGNOSTIC_STATES = frozenset(
     {
@@ -45,9 +47,27 @@ _OVERLAY_KINDS = frozenset(
         "hops_babelette",
         "binary_overlay",
         "fiat_babelette",
+        "color_babelette",
+        "monogram_babelette",
         "raw_only",
     }
 )
+#: The fewest segments a ``numeric_hyphen`` magnitude may have, by family. SAMRAS and HOPS
+#: share that value kind because one lens draws both, but each family decides what it
+#: accepts.
+#:
+#: * A SAMRAS magnitude is a node address. An address IS its path, so a root has ONE
+#:   segment. The registrar's msn space has eight roots, the hemispheres ``1``..``8``. The
+#:   msn convention (``docs/contracts/msn_address_convention.md``, "Positions, by segment
+#:   count") calls a one-segment msn a hemisphere, and
+#:   ``micyte.domains.registry.levels.KIND_AT_DEPTH[0]`` is the same rule in code. SAMRAS
+#:   counts ordinals from 1, so ``0`` is not a root.
+#: * A HOPS coordinate has at least two segments. Its classifier refuses a token with no
+#:   hyphen (``micyte.core.structures.hops.classify_hops_coordinate_token``).
+#:
+#: A value that no family claims keeps two (``_default_value_kind``). A lone integer is as
+#: likely to be a count or a price as a root, and nothing on its row says which.
+_FEWEST_SEGMENTS = {"samras": 1, "samras_babelette": 1, "hops": 2, "hops_babelette": 2}
 
 
 def _as_text(value: object) -> str:
@@ -84,8 +104,20 @@ def _normalize_reference_token(value: object) -> str:
     return f"rf.{match.group(1)}"
 
 
-def _is_numeric_hyphen(value: object) -> bool:
-    return bool(_NUMERIC_HYPHEN_RE.fullmatch(_as_text(value)))
+def _is_numeric_hyphen(value: object, *, family: str = "") -> bool:
+    """Is ``value`` a numeric-hyphen magnitude, as ``family`` reads one?
+
+    With no family (the default), it must have two segments or more. A one-segment
+    magnitude is a SAMRAS root, and a root is an ordinal: ``3`` is a root and ``0`` is not.
+    Only a root's value is checked here; a deeper address's segments are not.
+    """
+    token = _as_text(value)
+    if not _NUMERIC_HYPHEN_RE.fullmatch(token):
+        return False
+    segments = token.count("-") + 1
+    if segments < _FEWEST_SEGMENTS.get(family, 2):
+        return False
+    return segments > 1 or bool(token.lstrip("0"))
 
 
 def _is_binary_string(value: object) -> bool:
@@ -131,9 +163,49 @@ def _primary_value_token(tokens: tuple[str, ...]) -> str:
     return _as_text(tokens[-1])
 
 
+#: A colour field's contract (`micyte.core.datum_ops.color_field`): 24 binary digits, read
+#: by the colour lens. Recognised by what the field's babelette is BACKED by, the
+#: ``nominal-256-3`` baciloid found by its label, never by the field's own label: a colour
+#: field is named for what it is (``brand_color``), not for its type.
+_COLOR_CONTRACT = ("color_babelette", "binary_string", "color_babelette")
+#: The label of the baciloid a colour babelette is backed by. Spelled here, not imported:
+#: this domain reaches nothing outside itself (the architecture test that holds it), and
+#: `micyte/tests/unit/test_a_colour_is_three_nominal_digits.py` holds the two spellings equal.
+_COLOR_PARENT_LABEL = "nominal-256-3"
+#: A monogram field's (`micyte.core.datum_ops.monogram_field`, 2026-11-30): three digits of
+#: the same radix read as characters, so a baciloid of its own, and recognised the same way.
+_MONOGRAM_CONTRACT = ("monogram_babelette", "binary_string", "monogram_babelette")
+_MONOGRAM_PARENT_LABEL = "niu-baciloid-256-3"
+
+
+def _color_addresses(document: AuthoritativeDatumDocument) -> frozenset[str]:
+    """The anchor addresses of the babelettes backed by ``nominal-256-3``."""
+    return _backed_by(document, _COLOR_PARENT_LABEL)
+
+
+def _monogram_addresses(document: AuthoritativeDatumDocument) -> frozenset[str]:
+    """The anchor addresses of the babelettes backed by ``niu-baciloid-256-3``."""
+    return _backed_by(document, _MONOGRAM_PARENT_LABEL)
+
+
+def _backed_by(document: AuthoritativeDatumDocument, parent_label: str) -> frozenset[str]:
+    """The anchor addresses of the babelettes whose parent row is labelled ``parent_label``."""
+    rows = tuple(document.anchor_rows)
+    parent = next((row.datum_address for row in rows
+                   if _first_label(_extract_labels(row.raw)) == parent_label), "")
+    if not parent:
+        return frozenset()
+    return frozenset(
+        row.datum_address for row in rows
+        if isinstance(row.raw, list) and row.raw and isinstance(row.raw[0], list)
+        and len(row.raw[0]) > 1 and _as_text(row.raw[0][1]) == parent)
+
+
 def _family_contract(anchor_label: object) -> tuple[str, str, str]:
     label = _as_lower(anchor_label)
-    if "title-babelette" in label or "title-babellette" in label:
+    # A bio (`micyte.core.datum_ops.bio_field`, 2026-12-02) is lines typed as a title is, so
+    # each line reads as one.
+    if "title-babelette" in label or "title-babellette" in label or label == "bio-babelette":
         return "nominal_babelette", "binary_string", "title_babelette"
     if ("ipv4" in label or "ipv6" in label or "dns" in label) and (
         "babelette" in label or "babellette" in label
@@ -491,6 +563,8 @@ def _build_reference_bindings(
     *,
     raw_tokens: tuple[str, ...],
     anchor_labels: dict[str, str],
+    color_addresses: frozenset[str] = frozenset(),
+    monogram_addresses: frozenset[str] = frozenset(),
 ) -> tuple[
     tuple[DatumRecognitionReferenceBinding, ...],
     tuple[str, ...],
@@ -542,7 +616,10 @@ def _build_reference_bindings(
             bindings.append(binding)
             continue
 
-        family, binding_expected_value_kind, binding_overlay_kind = _family_contract(anchor_label)
+        family, binding_expected_value_kind, binding_overlay_kind = (
+            _COLOR_CONTRACT if anchor_address in color_addresses
+            else _MONOGRAM_CONTRACT if anchor_address in monogram_addresses
+            else _family_contract(anchor_label))
         if not family:
             diagnostics.append("unrecognized_family")
         elif not recognized_family:
@@ -555,7 +632,7 @@ def _build_reference_bindings(
             diagnostics.append("illegal_magnitude_literal")
         if binding_expected_value_kind == "binary_string" and next_token and not _is_binary_string(next_token):
             diagnostics.append("family_magnitude_mismatch")
-        if binding_expected_value_kind == "numeric_hyphen" and next_token and not _is_numeric_hyphen(next_token):
+        if binding_expected_value_kind == "numeric_hyphen" and next_token and not _is_numeric_hyphen(next_token, family=family):
             diagnostics.append("family_magnitude_mismatch")
 
         bindings.append(
@@ -586,6 +663,8 @@ def _build_reference_bindings(
 
 def _recognize_document(document: AuthoritativeDatumDocument) -> DatumRecognitionDocument:
     anchor_labels = _anchor_label_map(document)
+    color_addresses = _color_addresses(document)
+    monogram_addresses = _monogram_addresses(document)
     irregular_addresses = _detect_address_irregularities(document)
     rows: list[DatumRecognitionRow] = []
     for row in document.rows:
@@ -593,6 +672,8 @@ def _recognize_document(document: AuthoritativeDatumDocument) -> DatumRecognitio
         reference_bindings, reference_diagnostics, recognized_family, recognized_anchor, base_render_hints = _build_reference_bindings(
             raw_tokens=raw_tokens,
             anchor_labels=anchor_labels,
+            color_addresses=color_addresses,
+            monogram_addresses=monogram_addresses,
         )
         diagnostics = list(reference_diagnostics)
         if row.datum_address in irregular_addresses:

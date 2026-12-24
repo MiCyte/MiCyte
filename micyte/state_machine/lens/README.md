@@ -6,34 +6,29 @@ Authority: stateless codec layer used at the staging boundary.
 
 ## Contract
 
-Every lens provides:
+Every lens provides (`base.Lens`):
 
 - `decode(canonical_value)` -> display value
 - `encode(display_value)` -> canonical value
 - `validate_display(display_value)` -> validation issue list
 
-## Built-in Baselines
+## Lenses are declarations
 
-- `IdentityLens`
-  - pass-through codec
-- `TrimmedStringLens`
-  - trims surrounding whitespace before staging canonical value
-- `NumericHyphenLens`
-  - validates and preserves numeric-hyphen magnitudes used by SAMRAS/HOPS-family datums
-- `BinaryTextLens`
-  - decodes printable binary-string magnitudes into human-readable text for read-only presentation
-- `SamrasTitleLens`
-  - normalizes CTS-GIS/SAMRAS title display values to uppercase ASCII canonical values
-- `EmailAddressLens`
-  - normalizes AWS-CSM operator/user email display values to lowercase canonical values
-- `SecretReferenceLens`
-  - validates AWS-CSM secret references without exposing secret material
+There is no class per lens. `lenses.json` declares every lens as steps from the closed set in
+`micyte/core/datum_ops/lens_transforms.py`; `declared.DeclaredLens` runs one, and
+`declared.lenses_of` refuses a declaration that names a step outside the set. The browser runs
+the same declarations (`micyte/ui/static/v2_portal_lens.js`, `MyCiteLens`), held to the same
+answers. Writing a lens: `docs/wiki/81-lens-authoring-guide.md`.
+
+Declared: `identity` (the fallback), `trimmed_string`, `numeric_hyphen`, `binary_text`,
+`samras_title`, `email_address`, `secret_reference`, `fiat_cents`, `label`.
 
 ## Datum Lens Resolution
 
-- `registry.py` provides a bounded `DatumLensRegistry` for family/value-kind dispatch.
+- `registry.py` builds a bounded `DatumLensRegistry` from the declarations' `bindings`.
 - The registry prefers:
-  - recognized datum family
+  - a lens named by a hyphae flag
+  - then recognized datum family
   - then overlay kind
   - then generic primary value kind
 - This keeps human-readable workbench projection modular without changing canonical row identity or mutation semantics.

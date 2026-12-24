@@ -39,9 +39,9 @@ anything; the setup email is the button below it.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._registry import register
@@ -215,7 +215,8 @@ def _table(rows: list[dict[str, str]], *, domain: str, open_address: str) -> dic
         "schema": _SCHEMA, "container": "record_table", "title": f"Addresses on {domain}",
         "columns": ["address", "forwards to", "role", "send-as"],
         "rows": drawn, "row_count": len(drawn),
-        "count_label": (f"{len(drawn)} address(es) · {verified} verified"
+        "count_label": (f"{len(drawn):,} {'address' if len(drawn) == 1 else 'addresses'}"
+                        f" · {verified:,} verified"
                         if drawn else "no addresses"),
         "notice": SENDS_MAIL_NOTE,
         "empty_text": (
@@ -334,6 +335,9 @@ def _address_forms(row: dict[str, str], *, domain: str,
         "submit_label": f"SEND AN EMAIL to {recipient}",
         "submit_action": {
             "route": f"{ROUTE}/{ACTION_VERIFY_REQUEST}", "sandbox_id": sandbox, "icon": "mail",
+            # It mails a real person: the open address's one primary act (the reminder is
+            # its quieter sibling, the forwarding change is danger-styled).
+            "primary": True,
             "success_label": "Sent", "fixed": dict(fixed),
             "confirm": {
                 "expect": address, "key": "confirm",
@@ -426,14 +430,15 @@ class MailboxAdmin:
     # store and a Lambda's forward map, through a port, governed by an external-call grant
     # rather than by `datum_write_policy`.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None = None, sandbox_id: str = "",
+        self, *, engine: Engine = None, sandbox_id: str = "",
         document_id: str = "", datum_address: str = "",
         extra_query: dict[str, Any] | None = None,
         host_context: dict[str, Any] | None = None,
         **_ignored: Any,
     ) -> dict[str, Any]:
-        del authority_db_file, document_id, datum_address
+        del engine, document_id, datum_address
         query = dict(extra_query or {})
         sandbox = _as_text(sandbox_id)
         port, why_not = mail_port(host_context)

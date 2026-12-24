@@ -30,3 +30,33 @@ jobs:
           python-version: "3.13"
       - run: pip install -e . "pytest>=9.0.0" "pytest-subtests>=0.14.0"
       - run: pytest micyte/tests -q
+  native:
+    name: native (the Rust core)
+    # The MSS core in native/: formatted, linted, tested, and built for WebAssembly. The
+    # toolchain is the one native/rust-toolchain.toml pins, and --locked builds what
+    # Cargo.lock says. Python 3.13 is for PyO3's build script, which reads the interpreter.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build -p mss-wasm --target wasm32-unknown-unknown --release --locked
+      - name: the Python binding returns what the reference returns
+        # The wheel is built from this checkout and installed beside the package; the
+        # differential test is told the core must be there, so a build that lost it fails
+        # instead of skipping the comparison.
+        working-directory: .
+        run: |
+          pip install -e . "maturin==1.16.0" "pytest>=9.0.0" "pytest-subtests>=0.14.0"
+          maturin build --release --locked -m native/mss-python/Cargo.toml --out dist
+          pip install --no-deps dist/micyte_native-*.whl
+          MICYTE_NATIVE_REQUIRED=1 python -m pytest -q micyte/tests/unit/test_the_native_codec_agrees_with_the_reference.py

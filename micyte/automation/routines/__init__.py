@@ -9,6 +9,7 @@ would do, and waits is exactly what makes that call a decision rather than a dis
 
 from .._registry import register
 from .email_triage import EmailTriageRoutine
+from .email_verification_sync import EmailVerificationSyncRoutine
 from .site_analytics_refresh import SiteAnalyticsRefreshRoutine
 
 # Self-registered on import, the way a workbench tool is. Registering is not scheduling:
@@ -16,5 +17,6 @@ from .site_analytics_refresh import SiteAnalyticsRefreshRoutine
 # read, and it ships REFUSED like every other unattended caller.
 register(EmailTriageRoutine())
 register(SiteAnalyticsRefreshRoutine())
+register(EmailVerificationSyncRoutine())
 
-__all__ = ["EmailTriageRoutine", "SiteAnalyticsRefreshRoutine"]
+__all__ = ["EmailTriageRoutine", "EmailVerificationSyncRoutine", "SiteAnalyticsRefreshRoutine"]

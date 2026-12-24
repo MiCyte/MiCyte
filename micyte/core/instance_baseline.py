@@ -147,6 +147,9 @@ def seeded_local_domain_rows(
     sources: tuple[tuple[str, str], ...] = (),
     classes: dict[str, tuple[str, ...]] | None = None,
     convention: Any = None,
+    wear_from: Any = None,
+    identity: tuple[str, str] = (),
+    channel: tuple[str, str] = (),
 ) -> tuple:
     """THE BASE STRUCTURE every local domain starts with, every row wearing a glyph.
 
@@ -178,13 +181,22 @@ def seeded_local_domain_rows(
     with no hash rather than refused, because the glyph library's own namespace is one
     such and it is a real sandbox.
 
+    ``identity`` is ``(title, glyph title)`` for the SANDBOX's own node, meta's fifth child
+    (`local_domain.SANDBOX_IDENTITY_ORDINAL`, 2026-11-24): the provisioner passes the
+    sandbox's title, and every surface that names the sandbox reads it back from there.
+    ``channel`` is the same for meta's sixth, given only for a sandbox that publishes a
+    channel. Both are seeded after every other row, so a tree seeded with them numbers its
+    rows exactly as one seeded without. A glyph the seed cannot dress them in falls back to
+    the default, as every node's does.
+
     ``label`` is accepted for the callers that pass one and no longer titles anything:
     the operator's tree is the `objects` branch's CHILDREN, and `objects` is what that
     branch is called everywhere.
 
     The rows are read back through :func:`node_kind_index` before they ship, as the
     seed always has been, and a namespace in which no marker reads as a type is REFUSED
-    by name (`system`, which has no lcl vocabulary at all).
+    by name. None of the six declared namespaces is one today: `system` was until
+    2026-11-20, when it borrowed the registrar's `lcl_id` address.
     """
     from micyte.core.datum_documents import AuthoritativeDatumDocumentRow
     from micyte.core.datum_ops import local_domain as ld
@@ -192,9 +204,9 @@ def seeded_local_domain_rows(
     from micyte.core.datum_ops.labels import encode_label_bits
 
     ns = str(namespace or "").strip()
-    node_marker, title_marker = ld.domain_markers(ns)  # raises ValueError by name
+    node_marker, title_marker = ld.domain_markers_in(ns)  # raises ValueError by name
     try:
-        hash_marker = _fr.marker(ns, "mss_source_binary")
+        hash_marker = _fr.marker_in(ns, "mss_source_binary")
     except KeyError:
         hash_marker = ""
     from micyte.core.datum_ops import local_domain_convention as ldc
@@ -206,6 +218,43 @@ def seeded_local_domain_rows(
     kinds = {kind: (tuple((classes or {}).get(kind, ())) if kind in ld.CLASS_KINDS
                     else tuple(spec.vocabularies.get(kind, ())))
              for kind in spec.class_kinds}
+    # WHAT THE TREE IS DRESSED IN (2026-11-22). The convention dresses the structural nodes
+    # and the classes in glyphs beyond the listed ones (the objects branch's cube, a unit's
+    # ruler, an archetype's own). Each one ``wear_from`` can draw — the library's titles,
+    # passed by the caller that read it — is seeded after the listed glyphs, in the order
+    # first worn, so a new tree is born as `apply_convention` would bring an old one up. A
+    # glyph nobody can draw is not seeded at all: its node wears its fallback, and an empty
+    # slot would be a picture promised and never delivered (the glyph library's own seed
+    # passes nothing, so its tree holds exactly the drawings its seeder files).
+    def own(kind: str, child: str) -> str:
+        """The glyph a class word wears of its own: an ARCHETYPE word its type's
+        (`local_domain_convention.class_glyph`'s rule), any other the convention's."""
+        if kind == ld.CLASS_KINDS[0]:
+            return ldc.own_type_glyph(child, spec)
+        return spec.class_glyphs.get(child, "")
+
+    def pin_type(title: str) -> str:
+        """The type a pin to the archetype library names — what it is born wearing."""
+        named = ldc.pinned_archetype(title)
+        return ldc.type_glyph(named, spec) if named else ""
+
+    if wear_from is not None:
+        drawable = {ld.title_key(title) for title in wear_from}
+        worn = [spec.structural_glyphs.get(role, "") for role in ldc.STRUCTURAL_ROLES]
+        worn += [str(pair[1]) for pair in (identity, channel) if len(pair) > 1]
+        worn += [pin_type(str(title)) or spec.member_glyphs.get("sources", "")
+                 for title, _digest in sources]
+        for kind in spec.class_kinds:
+            worn.append(spec.class_glyphs.get(kind, ""))
+            worn.extend(own(kind, str(child)) for child in kinds.get(kind, ()))
+        added = [t for t in dict.fromkeys(worn)
+                 if t and t not in glyph_titles and ld.title_key(t) in drawable]
+        # A SEQUENCE is the library's order: the seed numbers the glyphs it adds as
+        # `apply_convention` brings them, so a new tree and one brought up agree.
+        if isinstance(wear_from, (list, tuple)):
+            rank = {ld.title_key(t): i for i, t in enumerate(wear_from)}
+            added.sort(key=lambda t: rank.get(ld.title_key(t), len(rank)))
+        glyph_titles = (*glyph_titles, *added)
 
     root = DOMAIN_ROOT_NODE
     meta = f"{root}-{ld.META_ORDINAL}"
@@ -220,11 +269,12 @@ def seeded_local_domain_rows(
                   for index, title in enumerate(glyph_titles, start=1)}
 
     def wear(role: str) -> str:
-        """The slot a structural node wears, falling back to the default glyph and then
-        to the first glyph seeded — a structural node never goes bare."""
+        """The slot a structural node wears, falling back to its canonical stand-in
+        (`STRUCTURAL_FALLBACK`), the default glyph and then the first glyph seeded — a
+        structural node never goes bare."""
         title = spec.structural_glyphs.get(role) or spec.default_glyph
-        return (glyph_slot.get(title) or glyph_slot.get(spec.default_glyph)
-                or next(iter(glyph_slot.values()), ""))
+        return (glyph_slot.get(title) or glyph_slot.get(ld.STRUCTURAL_FALLBACK.get(role, ""))
+                or glyph_slot.get(spec.default_glyph) or next(iter(glyph_slot.values()), ""))
 
     # (node, label, glyph slot it wears, trailing literal or "") — labels and glyphs are
     # the CONVENTION's; the ordinals are the seed's.
@@ -244,17 +294,37 @@ def seeded_local_domain_rows(
     ]
     for index, (title, digest) in enumerate(sources, start=1):
         literal = (hash_marker, str(digest)) if hash_marker and digest else None
-        heads.append((f"{source_branch}-{index}", str(title), wear("sources"), literal))
+        # A pin wears the type it names, else the member mark (the silcrow under the books).
+        heads.append((f"{source_branch}-{index}", str(title),
+                      glyph_slot.get(pin_type(str(title)))
+                      or glyph_slot.get(spec.member_glyphs.get("sources", ""))
+                      or wear("sources"), literal))
     heads.append((artifact_branch, spec.label("artifacts"), wear("artifacts"), None))
     for index, kind in enumerate(spec.artifact_kinds, start=1):
         heads.append((f"{artifact_branch}-{index}", spec.label(kind), wear(kind), None))
     heads.append((class_branch, spec.label(ld.CLASS_BRANCH_LABEL), wear(ld.CLASS_BRANCH_LABEL), None))
     for index, kind in enumerate(spec.class_kinds, start=1):
         kind_node = f"{class_branch}-{index}"
-        heads.append((kind_node, spec.label(kind), wear(kind), None))
+        # A class wears its OWN glyph where the convention gives it one, else its kind's
+        # (`local_domain_convention.class_glyph`, the rule `apply_convention` dresses by).
+        kind_wears = glyph_slot.get(spec.class_glyphs.get(kind, "")) or wear(kind)
+        heads.append((kind_node, spec.label(kind), kind_wears, None))
         for child_index, child in enumerate(kinds.get(kind, ()), start=1):
-            heads.append((f"{kind_node}-{child_index}", str(child), wear(kind), None))
+            heads.append((f"{kind_node}-{child_index}", str(child),
+                          glyph_slot.get(own(kind, str(child))) or kind_wears, None))
     heads.append((object_branch, spec.label(ld.OBJECT_BRANCH_LABEL), wear(ld.OBJECT_BRANCH_LABEL), None))
+    # THE SANDBOX'S NAME AND FACE, then its channel's — last, so no row above moves. A
+    # channel's node with no sandbox's beside it would sit at ordinal 6 over an empty 5.
+    titled = [(ordinal, str(pair[0]).strip(), str(pair[1]) if len(pair) > 1 else "")
+              for ordinal, pair in ((ld.SANDBOX_IDENTITY_ORDINAL, identity),
+                                    (ld.CHANNEL_IDENTITY_ORDINAL, channel))
+              if pair and str(pair[0]).strip()]
+    if titled and titled[0][0] != ld.SANDBOX_IDENTITY_ORDINAL:
+        raise ValueError("a channel's identity node needs the sandbox's beside it")
+    for ordinal, title, glyph in titled:
+        heads.append((f"{meta}-{ordinal}", title,
+                      glyph_slot.get(glyph) or glyph_slot.get(spec.default_glyph)
+                      or next(iter(glyph_slot.values()), ""), None))
 
     # THE ADDRESS IS THE ARITY: a glyph-wearing row is `4-3`, one that also carries a
     # literal is `4-4`. Each family numbers its own iterations.
@@ -395,13 +465,17 @@ def provisionable(
     provisioner either crash or seed a row nothing can read.
 
     The case that forced this apart, measured on the live store 2026-08-24: FND's own
-    ``system`` sandbox is the one instance of four whose baseline ``missing_baseline``
-    reports as incomplete, and the missing document is ``lcl_domain`` — which
-    :func:`seeded_local_domain_rows` REFUSES for the ``system`` namespace, by design and
-    with a good reason ("no lcl-node vocabulary at all"). ``system`` is the only one of the
-    six namespaces with neither ``txa_id`` nor ``lcl_id``. So the gap is not a gap: it is a
-    fact about the namespace, and a report that calls it missing invites somebody to fill
-    it.
+    ``system`` sandbox was the one instance of four whose baseline ``missing_baseline``
+    reported as incomplete, and the missing document was ``lcl_domain`` — which
+    :func:`seeded_local_domain_rows` refused for the ``system`` namespace, the only one
+    of the six with neither ``txa_id`` nor ``lcl_id``.
+
+    That refusal was recorded here as "a fact about the namespace", and it was not one:
+    it was a field the registry had not declared. The design gives every sandbox a
+    local domain, System included, so ``system`` now borrows the registrar's ``lcl_id``
+    address and this answers True for it. What stays is the
+    distinction itself — absent is not unprovisionable — and the second refusal below,
+    which is about a document's FIELDS and is a different question.
 
     Decided by ATTEMPTING the seed rather than by re-deriving the condition, so this and
     :func:`seeded_local_domain_rows` cannot come to different answers. A predicate that
@@ -427,7 +501,7 @@ def provisionable(
     if not token:
         return True, ""
     try:
-        writable = _fr.writable_fields(token)
+        writable = _fr.writable_fields_in(token)
     except KeyError:
         # An unclassified namespace is NOT KNOWN to refuse. Reporting it as
         # unprovisionable would hide a baseline document on every sandbox nobody has

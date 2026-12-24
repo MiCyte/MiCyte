@@ -16,11 +16,11 @@ Pure payload builder (``container:"taxa_product_table"``); read-only across the 
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import cached_index
 from micyte.core.datum_ops.node_addrs import parent_of
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._archetype import (
@@ -94,14 +94,15 @@ class TaxaProductTable:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         # The farm's own sandbox beside the taxonomy's (2026-09-25); the whole catalog only
         # for a blank request the resolver answers with the first farm by shape.
         docs, err = read_sandboxes_catalog(
-            authority_db_file, tenant_id=_TENANT_DEFAULT, sandboxes=(_as_text(sandbox_id), _TAXONOMY_SANDBOX))
+            engine, tenant_id=_TENANT_DEFAULT, sandboxes=(_as_text(sandbox_id), _TAXONOMY_SANDBOX))
         if err:
             return _notice(err)
         # Honor the selected farm (agronomics FARM selector); a farm without a product_profiles

@@ -37,8 +37,8 @@ built from its own field list exactly as a built-in one does.
 
 from __future__ import annotations
 
-import functools
-from pathlib import Path
+import threading
+from collections.abc import Collection
 from typing import Any
 from urllib.parse import quote
 
@@ -56,10 +56,13 @@ from micyte.core.datum_ops.record_spec import (
     specs_for,
 )
 from micyte.core.instance_baseline import LCL_DOCUMENT
+from micyte.core.instance_scope import active_instance_msn
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
+    sandbox_display_name,
 )
 
 from . import _domain_reading as _domain
@@ -100,7 +103,7 @@ ROUTES = {
 }
 
 
-def _writings(db: Path | None, sandbox: str) -> tuple[dict[str, Any], Any, str]:
+def _writings(engine: Engine, sandbox: str) -> tuple[dict[str, Any], Any, str]:
     """``(writings, log, anchor name)`` — this sandbox's documents on its tree, and how.
 
     The one read, through the one read model. An empty answer for a missing store is the
@@ -112,14 +115,14 @@ def _writings(db: Path | None, sandbox: str) -> tuple[dict[str, Any], Any, str]:
     them. A sandbox with no meta branch answers with an empty log, and every caller below
     treats that as "this tree names its documents the old way" rather than as an error.
     """
+    engine = as_engine(engine)
     empty: dict[str, Any] = {"by_node": {}, "options": {}, "unassigned": []}
     blank = _ld.LocalDomainLog(entries={}, meta_root="")
-    if db is None or not sandbox:
+    if not engine.configured or not sandbox:
         return empty, blank, ""
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
     from micyte.core import archetypes as arc
 
-    store = SqliteSystemDatumStoreAdapter(Path(db))
+    store = engine.store
     log = _ld.read_log(_lcl_document(store, sandbox))
     library = store.read_documents_by_sandbox(
         tenant_id="fnd", sandbox=arc.ARCHETYPE_SANDBOX)
@@ -132,8 +135,40 @@ def _writings(db: Path | None, sandbox: str) -> tuple[dict[str, Any], Any, str]:
     )
 
 
-def _icon_faces(db: Path | None, sandbox: str, log: Any) -> dict[str, dict[str, Any]]:
+def _tree_owner(store: Any, sandbox: str) -> str:
+    """The msn whose tree of ``sandbox`` this surface draws.
+
+    The tree itself is found through `local_domain_document_id`, which has already applied the
+    store's rule for a name several instances hold (DISAMBIGUATE, never narrow): the request's
+    scope decides only when the name is ambiguous, and a shared sandbox (registrar, glyph,
+    archetype) answers with its owner under any scope. Every other read for the same paint —
+    the glyph faces, the placed objects — must name the instance THAT read named, or a
+    non-owner scope draws the owner's nodes with no faces and no objects. The scope is the
+    fallback only when no tree is found.
+    """
+    from micyte.core.document_naming import parse_canonical_document_id
+
+    document_id = local_domain_document_id(store, tenant_id="fnd", sandbox=sandbox)
+    try:
+        owner = parse_canonical_document_id(document_id).msn_id if document_id else ""
+    except Exception:
+        owner = ""
+    return _as_text(owner) or active_instance_msn()
+
+
+def icon_faces(engine: Engine, sandbox: str, log: Any, *, msn: str = "",
+                only: Collection[str] | None = None) -> dict[str, dict[str, Any]]:
     """``{icon slot: {title, paths}}`` — every glyph this sandbox holds, DECODED.
+
+    ``only`` names the slots a caller will draw (a profile's one glyph, a channel's worn
+    ones); the others are neither read nor decoded.
+
+    Read in ONE INSTANCE's sandbox: ``msn``, else the owner of the tree being drawn
+    (`_tree_owner`). Every instance
+    keeps a sandbox called ``system``, and a slot's drawing is that tree's own — once trees
+    bring glyphs from the library in their own order, ``1-1-1-26`` is a calendar in one
+    `system` and a person in the next. Read by the sandbox's name alone (until 2026-11-22),
+    a node was drawn with whichever instance's row the index returned last.
 
     Read here rather than by the client, for the reason every other denotation on this
     surface is: the rows are the drawing, and a client that decoded them would be a second
@@ -141,59 +176,302 @@ def _icon_faces(db: Path | None, sandbox: str, log: Any) -> dict[str, dict[str, 
     against.
 
     A glyph whose rows do not decode is SKIPPED and its slot simply has no face. The tree
-    then draws that node with no icon, which is true, rather than with a broken one.
+    then draws that node with no icon, which is true, rather than with a broken one. So is a
+    glyph the index lists but the store holds no rows for (:func:`_read_face`).
     """
+    engine = as_engine(engine)
     faces: dict[str, dict[str, Any]] = {}
     slots = getattr(log, "icons", lambda: {})()
-    if db is None or not sandbox or not slots:
+    if only is not None:
+        slots = {slot: entry for slot, entry in slots.items() if slot in only}
+    if not engine.configured or not sandbox or not slots:
         return faces
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
+    from micyte.adapters.sql.datum_store import AmbiguousSandboxError
     from micyte.core.datum_ops import glyph as _glyph
 
-    store = SqliteSystemDatumStoreAdapter(Path(db))
+    store = engine.store
+    owner = _as_text(msn) or _tree_owner(store, sandbox)
     # TARGETED reads, by name, one per icon. `read_documents_by_sandbox` was the first cut
     # and it is the wrong tool here: the registrar holds 482 documents and this needs one
     # of them, so the domain surface paid for the whole sandbox on every paint. Measured
     # after: the first navigation went from 44 s to under a second.
-    with store._connect() as connection:
-        rows = connection.execute(
-            "SELECT name, document_id FROM documents WHERE tenant_id=? AND sandbox=? "
-            f"AND name IN ({','.join('?' * len(slots))})",
-            ("fnd", sandbox, *sorted(slots)),
-        ).fetchall()
-    ids = {row["name"]: row["document_id"] for row in rows}
+    # Each id comes with the version hash the store recorded for its rows, the one the
+    # per-sandbox door stamps a document with, so `_face_paths` answers a glyph only for the
+    # rows it decoded.
+    try:
+        held = store.document_versions_by_name(tenant_id="fnd", sandbox=sandbox,
+                                               names=slots, msn_id=owner)
+    except AmbiguousSandboxError:       # no tree and no scope to say whose: no faces
+        return faces
     for slot, entry in slots.items():
-        document_id = ids.get(slot)
-        if document_id is None:
+        listed = held.get(slot)
+        if listed is None:
             continue
-        paths = _face_paths(str(db), str(document_id))
+        paths = _face_paths(engine, *listed)
         if paths is None:
             continue
         faces[slot] = {"title": entry.label, "view_box": _glyph.VIEW_BOX, "paths": list(paths)}
     return faces
 
 
-@functools.lru_cache(maxsize=512)
-def _face_paths(db: str, document_id: str) -> tuple[dict[str, Any], ...] | None:
-    """The decoded paths of one glyph document, cached BY DOCUMENT ID.
+#: ``{local domain document id: (title, glyph slot, glyph title) or None}`` — what a sandbox's
+#: own node SAYS, read once per version of its tree (the id carries the tree's hash). Only the
+#: tree's reading is kept: the drawing is the glyph copy's, a document of its own that a
+#: library redraw rewrites without touching the tree, so it is read per ITS version
+#: (`icon_faces`, `_face_paths`). A tree that does not read is kept as ``None`` too, so a
+#: broken one is not re-read on every navigation.
+_FACE_MEMO: dict[str, tuple[str, str, str] | None] = {}
+_FACE_MEMO_LOCK = threading.Lock()
+_FACE_MEMO_MAX = 512
 
-    The operator's "loaded or cached as SVGs" (2026-09-08). A canonical id embeds the
-    document's content hash, so a hit is exact and a republished drawing is a miss by
-    construction — no invalidation to get wrong. Every sandbox now holds the eleven
-    canonical drawings as its OWN documents, so without this the same eleven paths were
-    decoded once per sandbox per paint; with it they are decoded once per process per
-    document. ``None`` for a document that is missing or does not decode, which the
-    caller reads as "no face" — true, rather than a broken one.
+
+def sandbox_faces(engine: Engine, sandboxes: Collection[tuple[str, str]] | Collection[str], *,
+                  trees: dict[str, str] | None = None) -> dict[str, dict[str, Any] | None]:
+    """``{sandbox: its face}`` — the glyph each sandbox's OWN node wears (meta's fifth child,
+    `local_domain.SANDBOX_IDENTITY_ORDINAL`), decoded, with the node's title as ``label``.
+
+    The operator (2026-11-29): "a sandbox defines its glyph under meta ... I want sources to
+    carry that glyph when they are offered up and used in other instances or sandbox's". So a
+    surface that names a sandbox draws the face its OWNER gave it, read from the owner's tree:
+    ``sandboxes`` may pair each name with the msn that holds it — a pin names another
+    instance's sandbox as often as its own — and a bare name is read in the request's scope.
+    ``trees`` maps a sandbox to its tree's document id when the caller already holds it (the
+    shelf's own catalog does), which spares the lookup.
+
+    ``None`` for a sandbox with no tree, no such node, a tree that does not read, or one still
+    in the default circle: the default says nothing, and the caller draws the sandbox mark it
+    always drew. One sandbox that cannot be read leaves the others' faces standing.
+
+    Keyed by the sandbox's NAME, so one call answers one owner per name: a caller holding two
+    instances' `system` asks twice.
     """
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
+    engine = as_engine(engine)
+    out: dict[str, dict[str, Any] | None] = {}
+    if not engine.configured:
+        return out
+    known = trees or {}
+    for item in sandboxes:
+        sandbox, msn = (item, "") if isinstance(item, str) else (_as_text(item[0]), _as_text(item[1]))
+        if not sandbox or sandbox in out:
+            continue
+        try:
+            document_id = known.get(sandbox) or local_domain_document_id(
+                engine.store, tenant_id="fnd", sandbox=sandbox, msn_id=msn)
+            out[sandbox] = _sandbox_face(engine, sandbox, document_id) if document_id else None
+        except Exception:
+            out[sandbox] = None
+    return out
+
+
+def _sandbox_face(engine: Engine, sandbox: str, document_id: str) -> dict[str, Any] | None:
+    from types import SimpleNamespace
+
+    from micyte.core.datum_ops.glyph_library import title_key
+    from micyte.core.document_naming import parse_canonical_document_id
+
+    with _FACE_MEMO_LOCK:
+        known = document_id in _FACE_MEMO
+        said = _FACE_MEMO.get(document_id)
+    if not known:
+        said = _identity_of(engine, document_id)
+        with _FACE_MEMO_LOCK:
+            if len(_FACE_MEMO) >= _FACE_MEMO_MAX:
+                _FACE_MEMO.clear()
+            _FACE_MEMO[document_id] = said
+    if said is None:
+        return None
+    label, slot, title = said
+    if title_key(title) == title_key(_ld.DEFAULT_GLYPH):
+        return None
+    owner = _as_text(parse_canonical_document_id(document_id).msn_id)
+    worn = SimpleNamespace(icons=lambda: {slot: SimpleNamespace(label=title)})
+    face = icon_faces(engine, sandbox, worn, msn=owner, only={slot}).get(slot)
+    return {**face, "label": label} if face else None
+
+
+def _identity_of(engine: Engine, document_id: str) -> tuple[str, str, str] | None:
+    """``(title, glyph slot, glyph title)`` of the sandbox's own node in the tree
+    ``document_id``, or ``None`` when the tree is absent, does not read, or names nothing."""
+    from ._viewscope import read_document
+
+    try:
+        document = read_document(engine.store, tenant_id="fnd", document_id=document_id)
+        if document is None:
+            return None
+        log = _ld.read_log(document)
+        named = log.identity()
+        if named is None or not named.icon:
+            return None
+        worn = log.icons().get(named.icon)
+        return (_as_text(named.label), named.icon, _as_text(worn.label)) if worn else None
+    except Exception:
+        return None
+
+
+def _pin_source(log: Any, node: str, known: set[str]) -> dict[str, Any]:
+    """Where a source pin's document lives — ``{msn, sandbox, label, archetype}`` — read off the
+    pin's title (``<msn>.<sandbox>_<name>``, `micyte.core.sources`). ``{}`` for any other node."""
+    from micyte.core.datum_ops import local_domain_convention as ldc
+    from micyte.core.sources import split_declared_name
+
+    if log is None or not log.is_source_node(node):
+        return {}
+    title = _as_text(log.label_of(node))
+    owner, _dot, declared = title.partition(".")
+    if not declared:
+        owner, declared = "", title
+    sandbox, _name = split_declared_name(declared, known)
+    archetype = ldc.pinned_archetype(title)
+    if archetype and not sandbox:
+        sandbox = ldc.ARCHETYPE_LIBRARY_SANDBOX
+    return {"msn": owner, "sandbox": sandbox, "archetype": archetype,
+            "label": sandbox_display_name(sandbox) if sandbox else ""}
+
+
+def _pin_sandboxes(engine: Engine, log: Any) -> set[str]:
+    """Every sandbox name the store holds — what splits a pin's title — read only for a tree
+    that has pins to split (`micyte.tools._sources._known_sandboxes`' rule: the whole store,
+    since a pin names another instance's sandbox as often as its own)."""
+    if log is None or not log.sources() or not engine.configured:
+        return set()
+    try:
+        return set(engine.store.sandbox_names(tenant_id="fnd"))
+    except Exception:
+        return set()
+
+
+def _library_faces(engine: Engine, log: Any) -> dict[str, dict[str, Any]]:
+    """``{title: {title, paths}}`` — the glyph LIBRARY's drawings this sandbox does not hold.
+
+    The node card offers them beside the sandbox's own glyphs, and choosing one imports it
+    (the ``set_node_icon`` door's ``library``): the operator's "glyph library selection"
+    (2026-11-20). Read through the library's one reader, so the picker offers exactly what
+    the door can import; decoded here for the reason :func:`icon_faces` gives. A title the
+    sandbox already holds is left out, so no glyph is offered twice.
+
+    Every card that may set an icon asks this, so the library is LISTED from the index
+    (`library_drawings`) and each drawing decoded through :func:`_face_paths`, whose memo
+    keeps it per version: its rows are read once per process per version, not per card.
+    """
+    engine = as_engine(engine)
+    if not engine.configured or log is None or not getattr(log, "icon_root", ""):
+        return {}
+    from micyte.core.datum_ops import glyph as _glyph
+    from micyte.core.datum_ops.glyph_library import library_drawings, title_key
+
+    held = {title_key(entry.label) for entry in log.icons().values()}
+    faces: dict[str, dict[str, Any]] = {}
+    for title, listed in library_drawings(engine.store).items():
+        paths = None if title in held else _face_paths(engine, *listed)
+        if paths:
+            faces[title] = {"title": title, "view_box": _glyph.VIEW_BOX, "paths": list(paths)}
+    return faces
+
+
+#: The memo of :func:`_face_paths`, for the process's lifetime: ``(db, document_id) ->
+#: (version, paths)``. An entry answers only the version of the glyph's rows its paths were
+#: decoded from (the hash the store recorded for them, :func:`_read_face`). A glyph of another
+#: version is decoded again and replaces its id's entry in place, so the memo holds one version
+#: of an id. Every version kept is a hash the store recorded, so unlike
+#: ``datum_resolve.cached_index`` the key needs no stamped flag: an unversioned read keeps nothing.
+#: Bounded: an id nothing asks for again (a glyph deleted, or re-minted under a new id) would
+#: otherwise stay for the portal's lifetime. FIFO eviction of the oldest entry (dicts preserve
+#: insertion order), the bound the ``lru_cache`` it replaced had.
+_FACE_CACHE: dict[tuple[str, str], tuple[str, tuple[dict[str, Any], ...] | None]] = {}
+_FACE_CACHE_MAX = 512
+#: Held while a miss checks the bound, evicts and inserts; never on a hit. Unlocked, two
+#: callers that missed at once could remove one victim twice (KeyError), take from an iterator
+#: over a memo another changed (RuntimeError) or both insert past the bound: the discipline
+#: ``datum_resolve.cached_index`` keeps (6825dece).
+_FACE_CACHE_LOCK = threading.Lock()
+
+
+def _face_paths(engine: Engine, document_id: str, version: str) -> tuple[dict[str, Any], ...] | None:
+    """The decoded paths of one glyph document, memoized on its id and answered only for the
+    version of its rows they were decoded from.
+
+    The operator's "loaded or cached as SVGs" (2026-09-08). Every sandbox holds the eleven
+    canonical drawings as its OWN documents, so without the memo the same eleven paths were
+    decoded once per sandbox per paint; with it each is decoded once per process per version
+    of its rows.
+
+    ``version`` is the hash the store recorded for the glyph's rows, as the caller listed it
+    beside the id (``""`` when the store records none). The id alone is no version: a
+    canonical id's last segment is the hash it was minted with, and
+    ``replace_authoritative_document`` keeps a document's id while its rows change, which was
+    how the datum workbench's DOV save wrote a glyph's row until 2026-11-20 (it now leaves the
+    glyph under the id its rows give it; the same-id door remains). Keyed on ``(db, document_id)``,
+    this drew a glyph's drawing from before such a save until an eviction or a restart
+    (side-2026-11-03-0052; 0024 found the same in three other memos). So an entry is answered
+    only when the listed version is the one its paths were decoded from: the version
+    ``datum_resolve.document_version`` answers for a document the store's per-sandbox door
+    stamped. A miss keeps what it decoded under the version its rows carry, and a glyph the
+    store records no version for is decoded each time and not kept, which is why its read
+    never takes the store's whole-catalog fallback.
+
+    ``None`` for a document that is missing or does not decode, which the caller reads as
+    "no face" — true, rather than a broken one.
+    """
+    engine = as_engine(engine)
+    key = (engine.key, document_id)
+    entry = _FACE_CACHE.get(key)
+    # A kept version is never "", so a glyph listed with no version always misses.
+    if entry is not None and entry[0] == version:
+        return entry[1]
+    built, paths = _read_face(engine, document_id)
+    if built:
+        with _FACE_CACHE_LOCK:
+            # A key already held needs no room made: another caller stored it while this one
+            # read, or it holds another version of the glyph, which this one replaces.
+            if key not in _FACE_CACHE and len(_FACE_CACHE) >= _FACE_CACHE_MAX:
+                _FACE_CACHE.pop(next(iter(_FACE_CACHE)))
+            _FACE_CACHE[key] = (built, paths)
+    return paths
+
+
+def _read_face(engine: Engine, document_id: str) -> tuple[str, tuple[dict[str, Any], ...] | None]:
+    """``(version, paths)`` of one glyph document: the hash the store recorded for its rows,
+    and the paths those rows draw.
+
+    Both come from ONE statement (``read_document_version_identity``: the document's semantics
+    row, whose payload and hash are also what the per-sandbox door stamps a document from), so
+    the version names exactly the rows decoded. A save that lands between the caller's listing
+    and this read is then kept under the version its rows carry, never the listed one, which a
+    later write may make current again. A document whose id has no semantics row has no
+    version: it is read through the append delta that may carry its rows
+    (``read_authoritative_document`` without the whole-catalog fallback) and answered with
+    ``""``, which nothing keeps; with no rows there either it is ``None``, no face.
+    """
+    engine = as_engine(engine)
+
+    store = engine.store
+    identity = store.read_document_version_identity(tenant_id="fnd", document_id=document_id)
+    if identity is None:
+        # No semantics row, so no version. The rows may still be a delta on a base id (the
+        # shape an older build's append left), which the one-document read resolves. Never
+        # its WHOLE-catalog fallback: that catalog is assembled from the same semantics table,
+        # so it holds no rows for this id either (only a store whose tables hold no catalog
+        # document at all reads the pre-2026-09-21 blob). Nothing is kept for an unversioned
+        # glyph, so every paint would pay the fallback and log "missed the semantics table",
+        # and the first paint after any write would assemble the tenant's whole catalog
+        # again (4.2 s, 666 MB peak on the live corpus, measured 2026-09-22). An id with no
+        # rows is no face, as a missing glyph is (side-2026-11-03-0052).
+        document = store.read_authoritative_document(
+            tenant_id="fnd", document_id=document_id, allow_catalog_fallback=False)
+        if document is None:
+            return "", None
+        return "", _drawn(getattr(document, "rows", ()) or ())
+    payload = identity.get("canonical_payload") or {}
+    return (_as_text(identity.get("version_hash")),
+            _drawn([item.get("raw") for item in payload.get("rows", ())]))
+
+
+def _drawn(rows: Any) -> tuple[dict[str, Any], ...] | None:
+    """The paths ``rows`` draw, or ``None`` for rows that do not decode as a glyph."""
     from micyte.core.datum_ops import glyph as _glyph
 
-    document = SqliteSystemDatumStoreAdapter(Path(db)).read_authoritative_document(
-        tenant_id="fnd", document_id=document_id)
-    if document is None:
-        return None
     try:
-        drawing = _glyph.glyph_of(getattr(document, "rows", ()) or ())
+        drawing = _glyph.glyph_of(rows)
     except _glyph.GlyphError:
         return None
     return tuple({"d": path.to_text(), "fill": bool(path.fill)} for path in drawing.paths)
@@ -467,7 +745,7 @@ def _delete_instance_form(sandbox: str, node: str, label: str, spec: Any,
     }
 
 
-def _object_pane(db: Path | None, sandbox: str, node: str, label: str) -> dict[str, Any] | None:
+def _object_pane(engine: Engine, sandbox: str, node: str, label: str) -> dict[str, Any] | None:
     """A typed object's profile, a note naming its editor, and the delete — or ``None``.
 
     An object's node is an INSTANCE marked exactly like a record's; what differs is where its
@@ -480,7 +758,8 @@ def _object_pane(db: Path | None, sandbox: str, node: str, label: str) -> dict[s
     and a second editor for that shape is how two writers of one document drift apart. Delete is
     different: it is one verb over one node, already generic, already gated.
     """
-    profile = _object_profile(db, sandbox, node)
+    engine = as_engine(engine)
+    profile = _object_profile(engine, sandbox, node)
     if profile is None:
         return None
     attrs = profile.get("attrs") or {}
@@ -512,17 +791,18 @@ def _object_pane(db: Path | None, sandbox: str, node: str, label: str) -> dict[s
     ]}
 
 
-def _object_profile(db: Path | None, sandbox: str, node: str) -> dict[str, Any] | None:
+def _object_profile(engine: Engine, sandbox: str, node: str) -> dict[str, Any] | None:
     """This node's ``object_profiles`` row, read through the reader every object surface uses.
 
     `build_object_rows` is what the Objects panel and the micyte.com export both read, and what
     `delete_object` now agrees with about an object's displayed name — so the text this pane asks
     the operator to type is the text the server will expect.
     """
+    engine = as_engine(engine)
     from ._archetype import find_named_document, read_sandbox_catalog
     from .object_profiles_view import build_object_rows
 
-    docs, err = read_sandbox_catalog(db, sandbox=sandbox)
+    docs, err = read_sandbox_catalog(engine, sandbox=sandbox)
     if err:
         return None
     document = find_named_document(docs, sandbox=sandbox, name="object_profiles")
@@ -532,11 +812,12 @@ def _object_profile(db: Path | None, sandbox: str, node: str) -> dict[str, Any] 
                  if _as_text(row.get("node")) == node), None)
 
 
-def _instance_pane(db: Path | None, sandbox: str, node: str, label: str,
+def _instance_pane(engine: Engine, sandbox: str, node: str, label: str,
                    views: dict[str, str]) -> dict[str, Any]:
     """A record's own row, plus the form that edits it when this surface may write it."""
+    engine = as_engine(engine)
     view = views.get(parent_of(node), "")
-    table = build_record_view(view, authority_db_file=db, sandbox_id=sandbox) if view else None
+    table = build_record_view(view, engine=engine, sandbox_id=sandbox) if view else None
     if table is None:
         # A view a bespoke route owns says so even with no table to show — the ledger
         # tokens lost their bespoke tables in the old-model pane cleanup, and the
@@ -547,7 +828,7 @@ def _instance_pane(db: Path | None, sandbox: str, node: str, label: str,
                            f"Records of the {view} view are written by {owned}, "
                            "not from the tree.")
         # No record table — but an object is an instance too, and its content is elsewhere.
-        objects = _object_pane(db, sandbox, node, label)
+        objects = _object_pane(engine, sandbox, node, label)
         if objects is not None:
             return objects
         return _notice(label or node,
@@ -571,8 +852,8 @@ def _instance_pane(db: Path | None, sandbox: str, node: str, label: str,
             {"panel_payload": _notice(f"{view} records",
                                       f"Records of this view are edited by {owner}, not here.")},
         ]}
-    spec = _spec_for_view(db, sandbox, view)
-    found = _read_record(db, sandbox, spec, node) if spec is not None else None
+    spec = _spec_for_view(engine, sandbox, view)
+    found = _read_record(engine, sandbox, spec, node) if spec is not None else None
     if found is None:
         return shown
     return {"schema": _SCHEMA, "container": "composite", "direction": "column", "panes": [
@@ -582,40 +863,42 @@ def _instance_pane(db: Path | None, sandbox: str, node: str, label: str,
     ]}
 
 
-def _read_record(db: Path | None, sandbox: str, spec: Any, node: str) -> Any:
+def _read_record(engine: Engine, sandbox: str, spec: Any, node: str) -> Any:
     """This record's stored values, read through the SAME parser the writer inverts.
 
     Prefilling from the rendered table would work today and break the moment a normalizer
     renamed a column; the row format has one reader, and this is it.
     """
+    engine = as_engine(engine)
     from ._archetype import find_named_document, read_sandbox_catalog
 
-    docs, err = read_sandbox_catalog(db, sandbox=sandbox)
+    docs, err = read_sandbox_catalog(engine, sandbox=sandbox)
     if err:
         return None
     return read_record(find_named_document(docs, sandbox=sandbox, name=spec.document), spec, node)
 
 
-def _spec_for_view(db: Path | None, sandbox: str, view: str) -> Any:
+def _spec_for_view(engine: Engine, sandbox: str, view: str) -> Any:
     """The record shape behind a VIEW token — built in, or declared by this sandbox's data.
 
     Read only when a selected node actually carries a view, so an unselected tree never pays
     for the catalog read.
     """
+    engine = as_engine(engine)
     builtin = spec_for(view)
     if builtin is not None:
         return builtin
     from ._archetype import find_named_document, read_sandbox_catalog
 
-    docs, err = read_sandbox_catalog(db, sandbox=sandbox)
+    docs, err = read_sandbox_catalog(engine, sandbox=sandbox)
     if err:
         return None
     spec_doc = find_named_document(docs, sandbox=sandbox, name=SPEC_DOCUMENT)
     return specs_for({SPEC_DOCUMENT: spec_doc}, sandbox_id=sandbox).get(view)
 
 
-def _record_panes(db: Path | None, sandbox: str, node: str, tree: dict[str, Any],
-                  noted: Any = ()) -> list[dict[str, Any]]:
+def _record_panes(engine: Engine, sandbox: str, node: str, tree: dict[str, Any],
+                  noted: Any = (), childless: bool = False) -> list[dict[str, Any]]:
     """The RECORD half of a selection — the table, the create form, the declaration.
 
     Everything a node offers because of what it CONTAINS rather than because of where it
@@ -626,6 +909,7 @@ def _record_panes(db: Path | None, sandbox: str, node: str, tree: dict[str, Any]
     Returned as a list so an empty one costs nothing: a note tree — every Oveure sandbox
     — never pays for a record pane it has no records for.
     """
+    engine = as_engine(engine)
     by_slug = {_as_text(n.get("full_slug")): n for n in tree.get("nodes", ())}
     selected = by_slug.get(node)
     if selected is None:
@@ -636,7 +920,7 @@ def _record_panes(db: Path | None, sandbox: str, node: str, tree: dict[str, Any]
              for n in tree.get("nodes", ()) if _as_text(n.get("record_view"))}
 
     if kind == NODE_KIND_INSTANCE:
-        inner = _instance_pane(db, sandbox, node, label, views)
+        inner = _instance_pane(engine, sandbox, node, label, views)
         if inner.get("container") == "composite":
             return list(inner.get("panes") or ())
         return [{"panel_payload": inner}]
@@ -658,14 +942,16 @@ def _record_panes(db: Path | None, sandbox: str, node: str, tree: dict[str, Any]
         #
         # Not offered on a node that holds a writing: the declaration MINTS a child, and a
         # node with a writing takes none. Offering it there would be a form the write path
-        # refuses — the affordance must not promise what the gate declines.
-        if node in noted:
+        # refuses — the affordance must not promise what the gate declines. The same holds
+        # wherever the tree takes no child (`LocalDomainLog.takes_no_child`): its root, the
+        # listings of meta, and a system tree's sandboxes branch.
+        if node in noted or childless:
             return []
         return [{"panel_payload": _define_record_type_form(sandbox, node, label)}]
     if view:
         owner = owner_of(view)
-        spec = _spec_for_view(db, sandbox, view)
-        table = build_record_view(view, authority_db_file=db, sandbox_id=sandbox)
+        spec = _spec_for_view(engine, sandbox, view)
+        table = build_record_view(view, engine=engine, sandbox_id=sandbox)
         if table is not None:
             record_ids = {_as_text(r.get("lcl_id")) for r in table.get("rows", ())}
             panes.append({"label": f"{label or node} records", "panel_payload": table})
@@ -741,8 +1027,12 @@ def _ledger(log: Any, writings: dict[str, Any]) -> dict[str, Any]:
     ]
     return {
         "root": root,
-        "kinds": [{"value": token, "label": label}
-                  for token, (_archetype, label) in sorted(_ld.DOCUMENT_KINDS.items())],
+        # What a document created HERE can be: the one list the writer checks against,
+        # asked of this sandbox's log. A HEADED kind names its own node in its first row,
+        # so the surface offers it only where a node is in hand.
+        "kinds": [{"value": token, "label": label,
+                   "headed": token in _ld.HEADED_DOCUMENT_KINDS}
+                  for token, (_archetype, label) in sorted(_ld.document_kinds(log).items())],
         "slots": slots,
         "sources": sources,
         "artifacts": artifacts,
@@ -760,8 +1050,29 @@ def _every(writings: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _opening(log: Any) -> tuple[list[str], list[str]]:
+    """``(collapse, expand)`` — how EVERY host opens this tree on its first paint.
+
+    The operator's default (2026-11-20, superseding 2026-10-26's two levels): "most of the
+    meta nodes should be collapsed on default, only showing the convention of object
+    organization". The graph draws every branch closed but the root's, so what this says
+    is what OPENS: ``objects``, one level — its types on the screen, each closed, which is
+    the convention a reader learns the tree by. META is still named as the fold, because
+    a host that opens more than the graph does (and Enchir, which extends the list with
+    `classes`) keeps it folded beneath its own choices.
+
+    Found off the log already in memory, never by address: the meta root is `1-1` in the
+    seed and was `2` on six live trees before 2026-09-09. Both lists are hints for the
+    first paint only — every toggle after it is the person's — and the selection's
+    ancestors always open over them.
+    """
+    meta = _as_text(getattr(log, "meta_root", ""))
+    objects = _as_text(getattr(log, "object_root", ""))
+    return ([meta] if meta else []), ([objects] if objects else [])
+
+
 def _card(
-    db: Path | None, sandbox: str, node: str, tree: dict[str, Any],
+    engine: Engine, sandbox: str, node: str, tree: dict[str, Any],
     writings: dict[str, Any], actions: dict[str, str], log: Any = None,
     anchor_name: str = "",
 ) -> dict[str, Any]:
@@ -776,6 +1087,7 @@ def _card(
     Built only for the selection — a tree of seventy nodes ships one card, the rule the
     split pane established and the reason an unselected tree costs exactly the tree.
     """
+    engine = as_engine(engine)
     by_slug = {_as_text(n.get("full_slug")): n for n in tree.get("nodes", ())}
     selected = by_slug.get(node)
     if selected is None:
@@ -816,6 +1128,9 @@ def _card(
     # and every reader that spelled it as `parent == meta_root` went silently blind.
     meta_root = _as_text(getattr(log, "meta_root", ""))
     structural = log.branch_roots() if log is not None else frozenset()
+    # At or beneath a system tree's sandboxes branch the instance mints, and the card
+    # offers none of the tree's verbs (`LocalDomainLog.is_minted`).
+    minted = bool(log is not None and log.is_minted(node))
     on_branch = log is not None and log.is_document_node(node)
     # Two nodes are offered NOWHERE, and for the same reason `move_node` refuses them:
     #
@@ -824,9 +1139,14 @@ def _card(
     #   document sat there perfectly intact;
     # * the BRANCH itself is where every document in the sandbox is filed. Filing it under
     #   a topic would put them all inside one.
+    # "(top level)" is where `move_node` files a node named to no parent: the top of
+    # `objects` on a canonical tree (2026-09-08), beside the roots on any other. A node
+    # already there is not offered it, as no node is offered the parent it has.
+    top = log.object_root if log is not None and log.canonical else ""
     parents: list[dict[str, str]] = []
-    if not on_branch and node not in structural:
-        parents = [{"value": "", "label": "(top level)"}] if parent else []
+    if not on_branch and node not in structural and not minted:
+        parents = ([{"value": "", "label": "(top level)"}]
+                   if parent and parent != top else [])
         for slug, entry in sorted(by_slug.items()):
             if slug == node or slug.startswith(node + "-") or slug == parent:
                 continue
@@ -834,7 +1154,8 @@ def _card(
                 continue
             if slug in writings["by_node"]:
                 continue
-            if slug in structural or (log is not None and log.is_document_node(slug)):
+            if slug in structural or (log is not None and (
+                    log.is_document_node(slug) or log.is_minted(slug))):
                 continue
             parents.append({"value": slug,
                             "label": f"{slug}  {_as_text(entry.get('label')) or slug}"})
@@ -847,6 +1168,18 @@ def _card(
         if slug in writings["by_node"]:
             doomed.append(writings["by_node"][slug]["name"])
         doomed += [entry["name"] for entry in writings["options"].get(slug, ())]
+    # And the FILES: a file's slot deleted with the branch takes its bytes with it.
+    doomed_files = ([log.label_of(slot) or slot for slot in log.artifacts()
+                     if slot == node or slot in subtree]
+                    if log is not None else [])
+
+    # The ONE document this node addresses — its own slot, or the one it denotes —
+    # resolved once and carried two ways: as the Compendium address it OPENS at, and
+    # as the canonical id the card can ask a FACE for.
+    reserved = bool(on_branch and getattr(log, "is_reserved", lambda _s: False)(node))
+    document_id = _document_id_of(
+        _document_of(node, on_branch, log, anchor_name),
+        {_as_text(entry.get("name")): entry for entry in _every(writings)})
 
     return {
         "node": node,
@@ -857,7 +1190,10 @@ def _card(
         "parents": parents,
         "children": children,
         "subtree": len(subtree),
-        "note": _writing_block(own, sandbox, node, log),
+        # ...and a node the instance minted takes no writing: nothing on the card saves one
+        # there, because the writer would refuse it.
+        "note": ({**_writing_block(own, sandbox, node, log), "save": {}}
+                 if minted and not own else _writing_block(own, sandbox, node, log)),
         "options": [
             {**_writing_block(entry, sandbox, node, log), **entry,
              "action": _domain.resolve_action(entry["text"], actions),
@@ -874,31 +1210,61 @@ def _card(
         # on the tree opens it at the Compendium's document level rather than in a second
         # inline reader here — that level already has the raw datum tab and the crumbs
         # back out to this tree.
-        "open": _document_href(sandbox, _document_id_of(
-            _document_of(node, on_branch, log, anchor_name),
-            {_as_text(entry.get("name")): entry for entry in _every(writings)})),
+        # Named `open_href` (2026-12-11; it was `open`): a door that serves this page to a
+        # hosted client re-points every key named `href` or ending `_href` to its own
+        # address, and under `open` this one was passed over. Measured at a client's door:
+        # the node's Open went to the operator's portal, which that domain does not serve.
+        "open_href": _document_href(sandbox, document_id),
+        # VIEW (2026-10-26): the same document, drawn IN THE CARD through the viewscope
+        # its archetype declares — the operator's "lens view … of a profile datum doc
+        # associated with a node", fetched through the read-only tool-panels door. Empty
+        # wherever `open_href` is empty (a glyph, a source and a node denoting nothing address
+        # no document), and ALSO for the two reserved slots: the log's own viewscope is
+        # this surface, and a face of the anchor inside a card inside the tree it anchors
+        # is a picture of a picture. Open still reaches both at the Compendium level.
+        "document_id": "" if reserved else document_id,
         # A RESERVED slot is the anchor or the log. Listed, and never retitled or deleted:
         # every reader of a sandbox finds those two by name.
-        "reserved": bool(on_branch and getattr(log, "is_reserved", lambda _s: False)(node)),
+        "reserved": reserved,
         # The glyph this node wears, and whether it may wear one. A node on the ICON
         # branch is a glyph itself; giving it an icon would be a picture of a picture.
         "icon": _as_text(log.icon_of(node)) if log is not None else "",
-        "can_icon": bool(log is not None and log.subdivided
-                         and not log.is_icon_node(node) and not log.is_structural(node)),
+        # A sandbox's own node is structure that a person DRESSES: its glyph is the
+        # sandbox's face (`LocalDomainLog.is_identity`).
+        "can_icon": bool(log is not None and log.subdivided and not log.is_icon_node(node)
+                         and (log.is_identity(node) or not log.is_structural(node))),
         # A node holding a writing takes no children (the leaf rule) — stated here rather
         # than left for the client to re-derive, because the server enforces it again and
         # two derivations of one rule drift.
-        "can_child": kind == NODE_KIND_TYPE and not own and not on_branch,
+        # ...and a child is read by where it hangs, so the card offers one only where
+        # the writer would define it (`LocalDomainLog.takes_no_child`, 2026-12-11).
+        "can_child": (kind == NODE_KIND_TYPE and not own and not on_branch
+                      and not (log is not None and log.takes_no_child(node))),
         # …and the same rule from the other side: a node with children says nothing of its
         # own. Under the log a document is ATTACHED rather than typed into, so what the
         # card offers is "add" and "attach", both of which need a title and a kind.
         "can_document": bool(meta_root) and kind == NODE_KIND_TYPE and not own
-        and not on_branch and node not in structural and not children,
-        "can_insert": bool(parent),
-        "can_delete": (node not in structural) and (bool(parent) or len(
+        and not on_branch and node not in structural and not children and not minted,
+        # …and a document created UNDER this node, with a node of its own minted beside
+        # the others. How a branch of objects grows; the rule is the log's, the same one
+        # the writer refuses by.
+        "can_document_under": _can_document_under(log, node, node_kind=kind, own=own),
+        # A group goes above a node of a person's own arranging, and above no other
+        # (`LocalDomainLog.takes_no_group_above`, the rule `insert_node` refuses by).
+        "can_insert": (bool(parent) and not minted if log is None
+                       else bool(kind) and not log.takes_no_group_above(node)),
+        # Whether the name on the card can be typed over, by the rule `rename_node` refuses
+        # by (`LocalDomainLog.keeps_its_name`): the structure is found by its names, a node
+        # the instance minted is titled by the instance, and the anchor and the log are
+        # found by theirs. Drawn read-only where it is False, so nobody types a name to be
+        # told it is refused. Whether the node can MOVE is `parents` being non-empty: one
+        # list, read by the control beside the name and by the button.
+        "can_rename": not (log is not None and log.keeps_its_name(node)),
+        "can_delete": (node not in structural) and not minted and (bool(parent) or len(
             [slug for slug in by_slug if not parent_of(slug)]) > 1),
         "delete_expect": label or node,
         "destroys": doomed,
+        "destroys_files": doomed_files,
     }
 
 
@@ -939,7 +1305,7 @@ def _writing_block(entry: Any, sandbox: str, node: str, log: Any) -> dict[str, A
 
 def _decorated(
     nodes: Any, writings: dict[str, Any], actions: dict[str, str], actions_root: str,
-    log: Any = None, sandbox: str = "", anchor_name: str = "",
+    log: Any = None, sandbox: str = "", anchor_name: str = "", known: Collection[str] = (),
 ) -> list[dict[str, Any]]:
     """The tree nodes, each carrying what it SAYS as well as where it sits.
 
@@ -956,6 +1322,15 @@ def _decorated(
     by_name = {_as_text(entry.get("name")): entry for entry in _every(writings)}
     holder = ({entry.slot: node for node, entry in log.entries.items() if entry.slot}
               if meta else {})
+    # WHAT IS BENEATH (2026-10-26). Every node that denotes a document, with the kind
+    # of the document it denotes — read once off `by_node`, which is already in memory,
+    # so a type's chip can say how many of the nodes under it carry a document without
+    # a read: one prefix scan per node over the handful of nodes that denote.
+    denoting = [(node, _as_text(entry.get("kind")))
+                for node, entry in writings["by_node"].items()]
+    from micyte.core.datum_ops import local_domain_convention as ldc
+
+    known = set(known)
     out: list[dict[str, Any]] = []
     for entry in nodes or ():
         slug = _as_text(entry.get("full_slug"))
@@ -965,8 +1340,18 @@ def _decorated(
         options = () if is_slot else writings["options"].get(slug, ())
         slot = _as_text(log.slot_of(slug)) if meta else _as_text(
             (own or {}).get("name") if own else "")
+        below = [kind for node, kind in denoting if node.startswith(slug + "-")]
+        source = _pin_source(log, slug, known)
         out.append({
             **entry,
+            # AN ARCHETYPE is drawn as its type's glyph inside corner brackets (2026-11-29,
+            # the operator): a word of the `archetypes` vocabulary, or a pin naming the
+            # archetype library. The glyph is the node's own; the frame is the surface's.
+            "framed": bool(source.get("archetype")) or (
+                log is not None and ldc.is_archetype_word(log, slug)),
+            # Where a pin's document lives, so the surface can say so rather than call a pin
+            # "unassigned" — a pin denotes a document in another sandbox, not nothing.
+            "source": source or None,
             "doc": ({"name": own["name"], "lines": own["lines"],
                      "preview": own["preview"], "confirm": own["confirm"],
                      "kind": own.get("kind", ""), "title": own.get("title", "")}
@@ -995,12 +1380,109 @@ def _decorated(
             # Compendium already has a level for an open document, with the raw datum
             # tab and the crumbs back out, and a second one here would be a third way
             # of looking at the same rows.
-            "open": _document_href(sandbox, _document_id_of(
+            "open_href": _document_href(sandbox, _document_id_of(
                 _document_of(slug, is_slot, log, anchor_name), by_name))
             if (is_slot or slot) else "",
             "can_child": _as_text(entry.get("node_kind")) == NODE_KIND_TYPE and not own
             and not is_slot,
+            # Whether a document may be created UNDER this node (see the card's
+            # `can_document_under`): carried per node so the graph's own menu can offer it.
+            "can_document_under": _can_document_under(
+                log, slug, node_kind=_as_text(entry.get("node_kind")), own=own),
+            # How many nodes BENEATH this one denote a document — so the Director's
+            # tree says that the profiles it shows have their datum documents, on the
+            # type's own chip, before any of them is opened. The node's own document is
+            # on its spine; this is its subtree's.
+            "documents_below": len(below),
+            # …and their one kind, when they are all of one kind: `3 msn_profile` is a
+            # sentence, `3 (two kinds)` is a shrug, so the chip tags the first and says
+            # only the number for the second.
+            "kind_below": below[0] if below and all(k == below[0] for k in below) else "",
         })
+    return out
+
+
+#: How many documents one kind lists on the tree before its last node opens the List: the
+#: registrar's 482 profiles are one kind, and a graph that drew them all would be a list
+#: drawn as circles.
+PLACED_LIMIT = 60
+
+
+def _can_document_under(log: Any, node: str, *, node_kind: str, own: Any) -> bool:
+    """May a document be created UNDER ``node``, with a node of its own minted beside the
+    others? How a branch of objects grows: the tree has a meta root, the node is a type,
+    it holds no document itself, and the log's grouping rule (the one the writer refuses
+    by) allows it. The node card and the graph's menu both ask here; until 2026-11-23 each
+    carried its own copy (the menu's asked of `slot_root`, which falls back to the meta
+    root, so the two agreed; a third copy would not have had to)."""
+    return (bool(_as_text(getattr(log, "meta_root", ""))) and node_kind == NODE_KIND_TYPE
+            and not own and not _ld.grouping_refusal(log, node))
+
+
+def _placed_nodes(engine: Engine, sandbox: str, log: Any, anchor_name: str) -> list[dict[str, Any]]:
+    """The documents no node reaches, as the CONVENTION places them: under the objects
+    branch, one kind per archetype (`local_domain_convention.placed_objects`).
+
+    Read on every paint from the documents index — one query for the names, and the catalog
+    index the shell has already read for their kinds — so a document made by any door is on
+    the tree the next time it is drawn. Not rows of the log: each node says ``placed`` and
+    offers no verb that would write to one; the kind's node is addressed under the objects
+    branch by its archetype (``1-3/system_profile``) and a document by its place in it.
+
+    Each placed document is labelled by its NAME: the rows-free index carries no title, so
+    the name goes where `placed_objects` takes a label.
+    """
+    engine = as_engine(engine)
+    root = _as_text(getattr(log, "object_root", ""))
+    if not engine.configured or not sandbox or not root:
+        return []
+    from micyte.core.datum_ops import local_domain_convention as ldc
+
+    from ._sandboxes import sandbox_document_names
+
+    store = engine.store
+    msn = _tree_owner(store, sandbox)
+    try:
+        held = sandbox_document_names(store, tenant_id="fnd", sandbox=sandbox, msn_id=msn)
+        index = store.read_document_index({"tenant_id": "fnd"})
+    except Exception:
+        return []
+    kinds = {_as_text(getattr(d, "document_id", "")): _as_text(getattr(d, "archetype", ""))
+             for d in getattr(index, "documents", ()) or ()}
+    documents = [(name, kinds.get(_as_text(document_id), ""), name)
+                 for name, document_id in sorted(held.items())]
+    out: list[dict[str, Any]] = []
+    # The ARCHETYPE LIBRARY's documents are the types themselves: each wears its own type's
+    # glyph, framed, rather than its group's mark (2026-11-29).
+    library = sandbox == ldc.ARCHETYPE_LIBRARY_SANDBOX
+    convention = ldc.from_log(log)
+    for group in ldc.placed_objects(log, documents, convention, anchor_name=anchor_name):
+        kind_id = f"{root}/{group['kind']}"
+        members = group["documents"]
+        out.append({
+            "full_slug": kind_id, "parent_slug": root, "label": group["label"],
+            "icon": group["glyph"], "placed": True, "class_node": group["class_node"],
+            "doc": None, "options": [], "is_slot": False, "slot": "", "open_href": "",
+            "documents_below": len(members), "kind_below": group["label"],
+        })
+        for number, member in enumerate(members[:PLACED_LIMIT], start=1):
+            own = (log.glyph_slot(ldc.type_glyph(member["name"], convention))
+                   if library else "")
+            out.append({
+                "full_slug": f"{kind_id}/{number}", "parent_slug": kind_id,
+                "label": member["title"], "icon": own or group["glyph"], "placed": True,
+                "framed": library,
+                "doc": None, "options": [], "is_slot": False, "slot": "",
+                "open_href": _document_href(sandbox, _as_text(held.get(member["name"]))),
+            })
+        if len(members) > PLACED_LIMIT:
+            out.append({
+                "full_slug": f"{kind_id}/more", "parent_slug": kind_id,
+                "label": f"{len(members) - PLACED_LIMIT} more {group['label']}",
+                "icon": group["glyph"], "placed": True, "doc": None, "options": [],
+                "is_slot": False, "slot": "",
+                "open_href": f"{WORKBENCH_UI_TOOL_ROUTE}?sandbox_filter={quote(sandbox)}&view=list",
+            })
     return out
 
 
@@ -1028,6 +1510,11 @@ def _document_of(slug: str, is_slot: bool, log: Any, anchor_name: str = "") -> s
     if log is None:
         return slot
     return _as_text(log.document_name_of_slot(slot, anchor_name=anchor_name))
+
+
+def document_href(sandbox: str, document_id: str) -> str:
+    """The address a document opens at, for a caller that has just made one."""
+    return _document_href(sandbox, document_id)
 
 
 def _document_href(sandbox: str, document_id: str) -> str:
@@ -1123,10 +1610,11 @@ class LclEditorViewer:
     # tool stayed the one implementation of it.
     core = False
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -1135,7 +1623,7 @@ class LclEditorViewer:
         eq = extra_query or {}
         structure = _as_text(eq.get("samras_structure")) or _LCL_STRUCTURE
         tree = LocalDomainViewer().build_panel_payload(
-            authority_db_file=authority_db_file,
+            engine=engine,
             sandbox_id=sandbox_id,
             document_id=document_id,
             datum_address=datum_address,
@@ -1150,7 +1638,7 @@ class LclEditorViewer:
         # ONE read of everything this sandbox says — shared by the picture and the card.
         # Two readers of the writings would be two answers to "what does this instance
         # hold", and the operator would have no way to tell which one ran.
-        writings, log, anchor_name = _writings(authority_db_file, sandbox)
+        writings, log, anchor_name = _writings(engine, sandbox)
         nodes = tree.get("nodes", ())
         actions_root = _domain.actions_root(nodes)
         actions = _domain.actions_index(nodes)
@@ -1159,6 +1647,9 @@ class LclEditorViewer:
             "schema": _SCHEMA,
             "container": "domain_surface",
             "sandbox_id": sandbox,
+            # Its name, for the disc at the head of the tree: the words the Docs bar's switch
+            # and the disc that opened this page print.
+            "sandbox_title": sandbox_display_name(sandbox),
             "structure": _as_text(tree.get("structure")) or structure,
             "structures": tree.get("structures", []),
             "select_param": _SELECT_PARAM,
@@ -1166,8 +1657,11 @@ class LclEditorViewer:
             "actions_root": actions_root,
             "actions": [{"node": address, "label": label}
                         for address, label in sorted(actions.items())],
-            "nodes": _decorated(nodes, writings, actions, actions_root, log, sandbox,
-                                anchor_name),
+            # The tree's own nodes, then the documents it does not reach, placed under the
+            # objects branch by kind — the convention's default organization (2026-11-22).
+            "nodes": [*_decorated(nodes, writings, actions, actions_root, log, sandbox,
+                                  anchor_name, known=_pin_sandboxes(engine, log)),
+                      *_placed_nodes(engine, sandbox, log, anchor_name)],
             "denoted_count": tree.get("denoted_count", 0),
             "defined_count": tree.get("defined_count", 0),
             "undenoted_nodes": tree.get("undenoted_nodes", []),
@@ -1183,15 +1677,26 @@ class LclEditorViewer:
             # Every glyph this sandbox holds, decoded ONCE. The tree draws from it by slot
             # and the card's picker lists it by title, so "what glyphs are there" has one
             # answer on the screen instead of two that can disagree.
-            "icons": _icon_faces(authority_db_file, sandbox, log),
-            "empty_text": "No nodes denoted by the magnitude.",
+            "icons": icon_faces(engine, sandbox, log),
+            "empty_text": "This local domain holds no nodes yet.",
+            # The instance this tree was read AS — the request's scope, carried so a
+            # read the card makes later (the View act's face) names the same instance
+            # when the shell's own global is not set, as in a tool-panels overlay.
+            "msn_id": active_instance_msn(),
         }
+        # HOW IT OPENS, decided here for every host: `objects` open one level, the meta
+        # root named as the fold. First-paint only; a hub that wants more folded
+        # (Enchir) extends `collapse` after this.
+        payload["collapse"], payload["expand"] = _opening(log)
         if node:
             payload["card"] = _card(
-                authority_db_file, sandbox, node, tree, writings, actions, log,
+                engine, sandbox, node, tree, writings, actions, log,
                 anchor_name)
-            panes = _record_panes(authority_db_file, sandbox, node, tree,
-                                  noted=writings["by_node"])
+            if payload["card"].get("can_icon"):
+                payload["library_icons"] = _library_faces(engine, log)
+            panes = _record_panes(engine, sandbox, node, tree,
+                                  noted=writings["by_node"],
+                                  childless=bool(log is not None and log.takes_no_child(node)))
             if panes:
                 payload["panes"] = panes
         return payload

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A chevron up over a chevron down: a row that unfolds its list where it stands. The
+       side bar's rows wear it after their word, as the operator's mock-up draws it
+       (2026-12-10). -->
+  <path stroke-width="2.4" d="M7 9.6 12 4.6 17 9.6M7 14.4 12 19.4 17 14.4"/>
+</svg>

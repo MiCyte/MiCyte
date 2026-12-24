@@ -90,12 +90,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 
 from micyte.core.datum_semantics.engine import is_datum_address, parse_datum_address
 
+from . import native
 from .document_codec import (
     MssFormatError,
     _fixed_decode,
@@ -166,13 +170,26 @@ def _decode_entry(bits: str, cursor: int) -> tuple[str, int]:
 
 @dataclass(frozen=True)
 class EncodedTransport:
-    bitstream: str
-    datum_count: int
+    """One document's stream as a store keeps it: the packed bytes (:func:`pack_bits`), the
+    stream's length in bits, its datum count and its hash. The ``0``/``1`` text is spelled only
+    when somebody reads ``bitstream``; a store never needs it."""
 
-    @property
-    def hash(self) -> str:
-        digest = hashlib.sha256(f"{MSS_TRANSPORT_POLICY}:{self.bitstream}".encode()).hexdigest()
-        return f"sha256:{digest}"
+    packed: bytes
+    bit_count: int
+    datum_count: int
+    hash: str
+
+    @cached_property
+    def bitstream(self) -> str:
+        return unpack_bits(self.packed)
+
+    @classmethod
+    def of_text(cls, bitstream: str, datum_count: int) -> EncodedTransport:
+        """The four fields of a stream the reference spelled as text."""
+        encoded = cls(packed=pack_bits(bitstream), bit_count=len(bitstream),
+                      datum_count=datum_count, hash=transport_hash(bitstream))
+        encoded.__dict__["bitstream"] = bitstream  # already spelled: keep it, not a second copy
+        return encoded
 
 
 def canonical_json(value: Any) -> str:
@@ -241,10 +258,68 @@ def _classify(token: Any, *, layer: int, layer_of: dict[str, int]) -> tuple[int,
 # --------------------------------------------------------------------------- #
 # Encode
 # --------------------------------------------------------------------------- #
+#: The latest document encoded inside :func:`one_encoding_per_write`, or ``None`` outside one.
+_WRITE_MEMO: ContextVar[list[Any] | None] = ContextVar("mss_transport_write_memo", default=None)
+
+
+@contextmanager
+def one_encoding_per_write() -> Iterator[None]:
+    """Inside, encoding the same rows again returns the first encoding.
+
+    A write encodes each document twice over the same row objects: once for its version
+    hash (`build_document_version_identity`) and once for the stored bitstream
+    (`_record_bitstream`). The second was 34% of that work over 900 stored documents
+    (2026-11-25). "The same rows" is IDENTITY — the same addresses holding the same raw
+    objects — so a reuse can only answer for different content if a raw were mutated in
+    place inside the write, which no door does. Only the latest document is kept, so a
+    batch write holds one bitstream, not all of them.
+    """
+    token = _WRITE_MEMO.set([None])
+    try:
+        yield
+    finally:
+        _WRITE_MEMO.reset(token)
+
+
 def encode_rows(rows: Iterable[tuple[str, Any]]) -> EncodedTransport:
     """The rows of ONE document as an MSS-DOC.v4 bitstream. Total over any raw value;
     refuses only what nothing could derive an address from."""
     pairs = list(rows)
+    memo = _WRITE_MEMO.get()
+    if memo is None:
+        return _encode_pairs(pairs)
+    key = sorted((address, id(raw)) for address, raw in pairs)
+    if memo[0] is not None and memo[0][0] == key:
+        return memo[0][2]
+    encoded = _encode_pairs(pairs)
+    memo[0] = (key, pairs, encoded)  # the pairs keep each id this key names alive
+    return encoded
+
+
+def _encode_pairs(pairs: list[tuple[str, Any]]) -> EncodedTransport:
+    """The Rust core when it is installed (``native.py``); the reference for whatever it
+    declines, and always when it is not."""
+    if native.NATIVE is not None:
+        try:
+            encoded = native.NATIVE.encode_rows_packed(pairs)
+        except native.DECLINED:
+            native.note_declined()
+        else:
+            # Unpacked outside the `try`: a binding that answered in another shape is a fault
+            # to see, not a decline that quietly sends every write to the reference.
+            packed, bit_count, digest = encoded
+            return EncodedTransport(packed=packed, bit_count=bit_count, datum_count=len(pairs),
+                                    hash=digest)
+    return _encode_pairs_reference(pairs)
+
+
+def _encode_pairs_reference(pairs: list[tuple[str, Any]]) -> EncodedTransport:
+    return EncodedTransport.of_text(_encode_pairs_text(pairs), datum_count=len(pairs))
+
+
+def _encode_pairs_text(pairs: list[tuple[str, Any]]) -> str:
+    """The reference's stream as text, before it is packed and hashed (what a benchmark of the
+    encoder alone times). A duplicate address is refused, so ``len(pairs)`` is the datum count."""
     coords: dict[str, tuple[int, int, int]] = {}
     for address, _raw in pairs:
         if not is_datum_address(address):
@@ -363,7 +438,7 @@ def encode_rows(rows: Iterable[tuple[str, Any]]) -> EncodedTransport:
     for stop in stops:
         out.append(_fixed_encode(stop, stop_width))
     out.append("".join(objects))
-    return EncodedTransport(bitstream="".join(out), datum_count=len(ordered))
+    return "".join(out)
 
 
 # --------------------------------------------------------------------------- #
@@ -371,7 +446,45 @@ def encode_rows(rows: Iterable[tuple[str, Any]]) -> EncodedTransport:
 # --------------------------------------------------------------------------- #
 def decode_rows(bitstream: str) -> list[tuple[str, Any]]:
     """The inverse of :func:`encode_rows`: ``(datum_address, raw)`` pairs in canonical
-    order, each ``raw`` equal (and type-equal) to what was encoded."""
+    order, each ``raw`` equal (and type-equal) to what was encoded. The Rust core when it
+    is installed; the reference for whatever it declines. Packed bytes are
+    :func:`decode_rows_packed`'s; handing them here is the caller's error, refused before the
+    core is asked, so it is never counted as a stream the core declined."""
+    if not isinstance(bitstream, str):
+        raise TypeError(f"decode_rows reads 0/1 text, not {type(bitstream).__name__}; "
+                        "packed bytes go to decode_rows_packed")
+    if native.NATIVE is not None:
+        try:
+            return native.NATIVE.decode_rows(bitstream)
+        except native.DECLINED:
+            native.note_declined()
+    return _decode_rows_reference(bitstream)
+
+
+def decode_rows_packed(packed: bytes) -> list[tuple[str, Any]]:
+    """:func:`decode_rows` of the bytes a store keeps (:func:`pack_bits`). The Rust core reads
+    them without spelling the stream; the reference, for whatever the core declines, reads
+    their text. A refusal is the reference's, as it is for :func:`decode_rows`."""
+    data = _stored_bytes(packed)
+    if native.NATIVE is not None:
+        try:
+            return native.NATIVE.decode_rows_packed(data)
+        except native.DECLINED:
+            native.note_declined()
+    return _decode_rows_reference(unpack_bits(data))
+
+
+def _stored_bytes(packed: Any) -> bytes:
+    """The bytes a store kept, or the CALLER's TypeError, raised before the core is asked so
+    it is never counted as a stream the core declined: text is :func:`decode_rows`', and an
+    int is not bytes (``bytes(3)`` would read as three zero bytes)."""
+    if not isinstance(packed, (bytes, bytearray, memoryview)):
+        raise TypeError(f"packed bytes expected, not {type(packed).__name__}"
+                        + ("; text is decode_rows'" if isinstance(packed, str) else ""))
+    return bytes(packed)
+
+
+def _decode_rows_reference(bitstream: str) -> list[tuple[str, Any]]:
     cursor = 0
     layer_count, cursor = _g_decode(bitstream, cursor)
     specs: list[tuple[int, int, int]] = []
@@ -513,8 +626,18 @@ def decode_rows(bitstream: str) -> list[tuple[str, Any]]:
 # Packing and hashing
 # --------------------------------------------------------------------------- #
 def pack_bits(bitstream: str) -> bytes:
-    """``'0'/'1'`` text → bytes. A leading ``1`` sentinel keeps the bit count exact."""
-    return int("1" + bitstream, 2).to_bytes((len(bitstream) + 8) // 8, "big")
+    """``'0'/'1'`` text → bytes. A leading ``1`` sentinel keeps the bit count exact. (The
+    sentinel is OR-ed in as a bit rather than prefixed as a character: the same integer
+    without a second copy of the text.)
+
+    Anything but ``0`` and ``1`` is refused. ``int(text, 2)`` is not that check: it takes
+    whitespace round the digits, ``_`` between them, a sign and any Unicode digit, so
+    ``"1_1"`` packed as three bits holding the value of two (2026-12-04, review). The strip
+    is one pass in C and copies nothing when the text is clean."""
+    if bitstream.strip("01"):
+        raise MssFormatError("a bitstream holds only '0' and '1'")
+    value = (1 << len(bitstream)) | (int(bitstream, 2) if bitstream else 0)
+    return value.to_bytes((len(bitstream) + 8) // 8, "big")
 
 
 def unpack_bits(packed: bytes) -> str:
@@ -524,8 +647,36 @@ def unpack_bits(packed: bytes) -> str:
     return bits[1:]
 
 
+_HASH_CHUNK = 1 << 20
+
+
 def transport_hash(bitstream: str) -> str:
-    return EncodedTransport(bitstream=bitstream, datum_count=0).hash
+    """``sha256("mos.mss_binary_v4:" + bitstream)``, fed a megabyte at a time so a large
+    document is never copied whole into bytes (the largest stored one is 52.7M bits)."""
+    digest = hashlib.sha256(f"{MSS_TRANSPORT_POLICY}:".encode())
+    for start in range(0, len(bitstream), _HASH_CHUNK):
+        digest.update(bitstream[start:start + _HASH_CHUNK].encode())
+    return f"sha256:{digest.hexdigest()}"
+
+
+def packed_bit_count(packed: bytes) -> int:
+    """The length in bits of the stream packed bytes hold: the bits after the sentinel."""
+    value = int.from_bytes(_stored_bytes(packed), "big")
+    if not value:
+        raise MssFormatError("packed bitstream is missing its sentinel")
+    return value.bit_length() - 1
+
+
+def packed_hash(packed: bytes) -> str:
+    """:func:`transport_hash` of the stream packed bytes hold, spelled a chunk at a time by
+    the Rust core (the hash is defined over the characters, never over the bytes)."""
+    data = _stored_bytes(packed)
+    if native.NATIVE is not None:
+        try:
+            return native.NATIVE.packed_hash(data)
+        except native.DECLINED:
+            native.note_declined()
+    return transport_hash(unpack_bits(data))
 
 
 __all__ = [
@@ -533,8 +684,12 @@ __all__ = [
     "EncodedTransport",
     "canonical_json",
     "decode_rows",
+    "decode_rows_packed",
     "encode_rows",
+    "one_encoding_per_write",
     "pack_bits",
+    "packed_bit_count",
+    "packed_hash",
     "rows_of",
     "transport_hash",
     "unpack_bits",

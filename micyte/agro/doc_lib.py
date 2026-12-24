@@ -51,12 +51,12 @@ NOMINAL_BITS = 136          # nominal-256-17 = 17 bytes x 8 bits
 
 # Reference (rf.) markers (positional pairs shape). Single-sourced from the field
 # registry (the FARM/agro namespace) — one definition of each token, network-wide.
-RF_LCL_ID = _fr.marker(_fr.FARM, "lcl_id")     # rf.3-1-5 — record identity + cross-doc refs
-RF_TXA_ID = _fr.marker(_fr.FARM, "txa_id")     # rf.3-1-1 — structural/type parents
-RF_TITLE = _fr.marker(_fr.FARM, "title")       # rf.3-1-2 — title-babelette (512-bit ASCII)
-RF_COORD = _fr.marker(_fr.FARM, "coordinate")  # rf.3-1-3 — HOPS coordinate (plot polygons)
-RF_UTC = _fr.marker(_fr.FARM, "utc")           # rf.3-1-6 — HOPS-UTC (dates)
-RF_NOMINAL = _fr.marker(_fr.FARM, "nominal")   # rf.3-1-7 — weight/cost/amount placeholders
+RF_LCL_ID = _fr.marker_in(_fr.FARM, "lcl_id")     # rf.3-1-5 — record identity + cross-doc refs
+RF_TXA_ID = _fr.marker_in(_fr.FARM, "txa_id")     # rf.3-1-1 — structural/type parents
+RF_TITLE = _fr.marker_in(_fr.FARM, "title")       # rf.3-1-2 — title-babelette (512-bit ASCII)
+RF_COORD = _fr.marker_in(_fr.FARM, "coordinate")  # rf.3-1-3 — HOPS coordinate (plot polygons)
+RF_UTC = _fr.marker_in(_fr.FARM, "utc")           # rf.3-1-6 — HOPS-UTC (dates)
+RF_NOMINAL = _fr.marker_in(_fr.FARM, "nominal")   # rf.3-1-7 — weight/cost/amount placeholders
 
 # Agro anchor addresses.
 ANCHOR_HOPS_CHRONO_MAG = "1-1-6"   # HOPS-chronological magnitude (the agro clock)
@@ -211,6 +211,24 @@ def _upsert_documents_rows(
     set here too — this is the only place in the agro path that opens the authority
     outside the adapter, so it is also the only place that could still raise
     "database is locked" the instant a reader was present.
+
+    NOT for a write that went through a store door. Every door of the adapter
+    (``store_authoritative_catalog``, ``create_document_rows``, ``append_document_rows``,
+    ``replace_documents_efficient`` and its single-document case,
+    ``delete_single_document_efficient``) keeps this index inside its own transaction --
+    the single replace door since 2026-08-07, the create door since 2026-08-08, the batch
+    replace door since 2026-09-22 -- and edits the persisted projection in place: the row
+    keeps the id it had, is stamped with the write's clock and carries the document's own
+    anchor flag. Calling this afterwards deletes that row and inserts one without an id --
+    the end of the catalog order -- stamped with a later clock, carrying the caller's
+    literal anchor flag, and stales the projection, which the next index read rebuilds
+    whole (~5 s on the live store). Measured 2026-10-29 and 2026-11-02 (the evidence
+    directory ``index-writer-sweep-2026-10-29``), when the portal runtimes, the operator
+    scripts and the test bodies that write through a door dropped the call. What still
+    calls it is not a door's write, or is history: the test seeds (most import a whole
+    catalog, then flag its anchors by name), the test that plants a second index row
+    under one name, and the one-off migrations kept beside the scripts as the record of
+    what ran.
     """
     if not entries:
         return
@@ -465,6 +483,21 @@ class LclBuilder:
         self._add_row(node, label, marker)
         return node
 
+    def define(self, node: str, label: str, marker: str = "", icon: str = "") -> str:
+        """Define ``node`` AT ITS ADDRESS, titled ``label`` and wearing ``icon``.
+
+        For a node the convention finds by ordinal — a sandbox's identity is meta's fifth
+        child (`local_domain.SANDBOX_IDENTITY_ORDINAL`) — where "the next child" would be
+        right only while the parent happens to hold four. No reuse by title, unlike
+        `ensure`: the label is a title, and two sandboxes may share one. A node already
+        defined is refused rather than returned, because returning it would let a caller
+        believe it wrote a name the tree does not carry.
+        """
+        if node in self.node_set:
+            raise ValueError(f"{node} is already defined; define() does not overwrite")
+        self._add_row(node, label, marker or self.type_marker, icon=icon)
+        return node
+
     #: What `_split_node` calls the parent of a top-level node. A sentinel rather than
     #: `""`, so `child_max` can count roots in the same dict it counts every other
     #: generation in — and so a caller cannot accidentally address it as a real parent.
@@ -515,6 +548,14 @@ class LclBuilder:
         node = f"{parent}-{nxt}"
         self._add_row(node, label, marker, extra, slot, icon)
         return node
+
+    def mint_self_worn_child(self, parent: str, label: str, marker: str = "") -> str:
+        """Mint the next child of ``parent`` WEARING ITSELF — a glyph slot, whose face is its
+        own drawing (`seeded_local_domain_rows`). The slot is known only once minted, so the
+        two callers that need it (the import from the glyph library, the library's seeder)
+        each predicted it; this is the one place that does."""
+        node = f"{parent}-{self.child_max.get(parent, 0) + 1}"
+        return self.mint_new_child(parent, label, marker or self.type_marker, icon=node)
 
     def mint_child(self, parent: str, label: str, marker: str,
                    extra: Sequence[tuple[str, Any]] = ()) -> str:

@@ -9,9 +9,9 @@ in :mod:`geospatial_projection_viewer` (reused by ``plot_manager``); the identit
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -41,10 +41,11 @@ class FarmProfileViewer:
     applies_to_archetype: tuple[str, ...] = ("hops_geospatial_filament",)
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str, datum_address: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str, datum_address: str,
     ) -> dict[str, Any]:
-        doc, err = resolve_farm_profile(authority_db_file, sandbox_id, document_id, tool=self)
+        doc, err = resolve_farm_profile(engine, sandbox_id, document_id, tool=self)
         if err:
             return {**err, "schema": _SCHEMA}
         sandbox = resolve_tool_sandbox(sandbox_id, doc=doc)
@@ -55,7 +56,7 @@ class FarmProfileViewer:
         # Python class that reads them positionally is exactly what the archetype library
         # exists to retire. `profile_card` used to build this half.
         identity_pane = build_viewscope_payload(
-            authority_db_file=Path(authority_db_file),
+            engine=engine,
             document_id=doc_id,
             archetype="farm_identity",
         )

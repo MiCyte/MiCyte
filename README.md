@@ -7,6 +7,9 @@ network; applications written by anyone and hosted by anyone cooperate through i
 because the way data is kept and the way applications reach it is one standard rather
 than one vendor's. Nobody has to rent the program to use it, or to take part.
 
+Writing an app for MiCyte? Start at
+[`docs/wiki/85-writing-an-app.md`](docs/wiki/85-writing-an-app.md); it is complete on its own.
+
 In the software's own terms: MiCyte is the MOS-centric portal shell and datum operating
 environment — Mycelial Ontological Schema. An instance holds its own corpus, draws it
 through archetypes it carries, declares the seams it would use, and does nothing it has
@@ -31,18 +34,25 @@ tree. The `micyte/` package is what the public cut publishes
 - **Addresses carry arity.** An MSS address says what level it names, and the
   engine refuses one that does not —
   `docs/contracts/mss_engine_invariants.md`.
-- **Nothing is permitted by being installed.** Installing a gadget exposes its
+- **Nothing is permitted by being installed.** Installing a package exposes its
   tools and provisions the blank documents they need. What a tool may WRITE is
   `datum_write_grants`; what a seam may CALL is `external_call_grants`; both deny
   on an empty grant set. `docs/contracts/port_binding_store.md`.
 
-## Gadgets
+## Apps and other packages
 
-A gadget is a package of tools that ship together. `micyte/tools/_packages.py`
+A package is a set of tools that ship together. `micyte/tools/_packages.py`
 declares what this build offers, and `docs/wiki/93-the-marketplace.md` states the
 whole chain from that declaration to the cards on micyte.com. An **app** is a
 package with a hub — a tabbed composite over its own tools; an **extension** is a
 package that FILLS a port an app employs.
+
+**Writing an app of your own.** An app somebody else writes is a directory of four files:
+a script, a stylesheet and two JSON files. It brings no code a server runs, keeps its
+records on the instance's own tree, and is drawn in a frame that can reach nothing.
+`python -m micyte.ui app new my_app` makes a working one, and
+`docs/wiki/85-writing-an-app.md` is the whole of it, written to be enough for you and for
+an assistant helping you.
 
 Declaring, binding and granting are three separate acts, on purpose. An adapter
 that arrived able to act because it was merely installed is the shape of a
@@ -50,9 +60,7 @@ supply-chain problem.
 
 A DEPLOYMENT may contribute packages of its own beyond the ones MiCyte ships
 (`register_host_package`). Those are the host's, are never locked into this
-package and are never published —
-`fnd_app/instances/_shared/grantor/__init__.py` is this repository's own example
-and says why at length.
+package and are never published.
 
 ## The portal
 

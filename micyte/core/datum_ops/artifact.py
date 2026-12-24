@@ -56,6 +56,7 @@ parameter.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
@@ -201,6 +202,72 @@ def artifact_digest(blob: bytes) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
+#: What joins a sandbox's token to a slot in a filed artifact's name. A slot never holds
+#: one (it is digits and hyphens), so the LAST one in a name is the join whatever the
+#: token holds: `cts_gis_1-1-4-1-2` is the slot `1-1-4-1-2` of `cts_gis`.
+NAME_JOIN = "_"
+_SLOT = re.compile(r"[0-9]+(?:-[0-9]+)*")
+
+
+def filed_name(sandbox: str, slot: str) -> str:
+    """The NAME a filed artifact's id carries: its sandbox's token, then its slot.
+
+    An `art.` id has no sandbox segment (`art.<msn>.<name>.<hash>`), and a slot is an
+    address in ONE sandbox's tree — every tree mints its first image at the same one. So
+    the slot alone names a file within a tree and not within an instance, and a store that
+    keeps one document per `(msn, name)` would let the second sandbox to file an artifact
+    replace the first sandbox's. The name therefore says both, and
+    :func:`filed_in` reads it back.
+
+    Raises ``ValueError`` for a pair it could not read back: no token, a token holding the
+    id's own separator, or a slot that is not an address.
+    """
+    token, address = str(sandbox or ""), str(slot or "")
+    if not token or token != token.strip() or "." in token:
+        raise ValueError(f"an artifact is filed in a sandbox, and {sandbox!r} does not name one")
+    if not _SLOT.fullmatch(address):
+        raise ValueError(f"an artifact is filed at a slot, and {slot!r} is not an address")
+    return f"{token}{NAME_JOIN}{address}"
+
+
+def artifact_identity(msn: str, sandbox: str, slot: str, digest: str) -> dict[str, Any]:
+    """The identity of the file kept at ``slot`` of ``sandbox`` in instance ``msn``, whose
+    bytes hash to ``digest``: ``{document_id, document_name, relative_path, canonical_name,
+    tool_id}``, as an `art.` document carries them. The id is ``art.<msn>.<name>.<digest>``
+    with :func:`filed_name` as its name.
+
+    Every door that files a file, or re-files one at a new slot, takes these fields from
+    here, so the naming rule has one statement and cannot be spelled two ways.
+    """
+    from micyte.core.document_naming import format_canonical_document_id
+
+    token, address = str(sandbox or ""), str(slot or "")
+    return {
+        "document_id": format_canonical_document_id(
+            prefix="art", msn_id=msn, sandbox=None, name=filed_name(token, address),
+            version_hash=digest),
+        "document_name": f"{address}.bin",
+        "relative_path": f"{token}/{address}.bin",
+        "canonical_name": address,
+        "tool_id": token,
+    }
+
+
+def filed_in(name: str) -> tuple[str, str]:
+    """``(sandbox, slot)`` from a filed artifact's name.
+
+    A name with no sandbox in it gives ``("", name)``. That is every artifact written
+    before the name carried one, and it is why a reader may not take a bare name on the
+    tree's word alone: two sandboxes of one instance both have a node at that address, so
+    which of them filed it is answered by what the document itself records.
+    """
+    text = str(name or "")
+    token, join, address = text.rpartition(NAME_JOIN)
+    if join and token and _SLOT.fullmatch(address):
+        return token, address
+    return "", text
+
+
 def round_trips(blob: bytes, *, boolean_parent: str, chunk: int = CHUNK_BYTES) -> bool:
     """Byte-exact, for a per-tranche proof rather than a spot check."""
     return decode_artifact(
@@ -213,6 +280,7 @@ __all__ = [
     "BOOLEAN_PARENT_LABEL",
     "CHUNK_BYTES",
     "HEADER_ROWS",
+    "NAME_JOIN",
     "NIU_LABEL",
     "OCTET_RUDI",
     "OCTET_RUDI_LABEL",
@@ -220,10 +288,13 @@ __all__ = [
     "SIZE_ADDRESS",
     "ZERO_ADDRESS",
     "artifact_digest",
+    "artifact_identity",
     "boolean_parent_of",
     "declared_size",
     "decode_artifact",
     "encode_artifact",
+    "filed_in",
+    "filed_name",
     "header_rows",
     "round_trips",
 ]

@@ -34,10 +34,15 @@ the same distinction ``pim_overview`` draws for the mail seam and for the same r
 from __future__ import annotations
 
 import hashlib
+import inspect
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
+from micyte.core.analytics.event_schema import (
+    PORTAL_PREVIEW_CAMPAIGN_PARAM,
+    PORTAL_PREVIEW_CAMPAIGN_TOKEN,
+)
+from micyte.engine import Engine, engine_handed
 from micyte.ports.site_hosting import (
     OPERATION_ASSET_SWAP,
     OPERATION_ASSET_UPLOAD,
@@ -125,11 +130,35 @@ def _notice(title: str, text: str) -> dict[str, Any]:
             "count_label": "", "empty_text": text}
 
 
-def _pieces(port: Any) -> tuple[list[Any], tuple[str, ...]]:
-    """Every piece and the sub-topic vocabulary, read once for the whole tab."""
-    pieces = list(port.list_articles())
-    subtopics = tuple(getattr(port, "list_subtopics", lambda **_: ())())
-    return pieces, subtopics
+def _listing(port: Any) -> list[Any]:
+    """Every piece, WITHOUT bodies where the fill can say so (TASK-2026-10-16-002).
+
+    The gallery shows a title, a first line and a date; it never shows a body. It used to
+    ask for every piece with its body — the fill parsed each whole leaflet to answer — and
+    that was the whole of the Authoring tab's wait. A piece's body is read when the piece
+    is OPENED (`_read_piece`), through the same shell request as everything else here.
+
+    A fill offering fewer functions is legal (the port's own rule), so one whose
+    `list_articles` does not take ``bodies`` is asked the old way and is merely slower.
+    (The sub-topic vocabulary was also read here, on every open, and nothing used it.)
+    """
+    try:
+        params = inspect.signature(port.list_articles).parameters
+    except (TypeError, ValueError):
+        params = {}
+    takes = "bodies" in params or any(p.kind is p.VAR_KEYWORD for p in params.values())
+    return list(port.list_articles(bodies=False) if takes else port.list_articles())
+
+
+def _read_piece(port: Any, slug: str) -> Any:
+    """ONE piece with its body — what its page shows — or None.
+
+    `read_article` where the fill has it; otherwise the full listing, picked from, which
+    is what every open cost before."""
+    read = getattr(port, "read_article", None)
+    if callable(read):
+        return read(slug=slug)
+    return next((p for p in port.list_articles() if _as_text(getattr(p, "slug", "")) == slug), None)
 
 
 def _body_of(piece: Any) -> str:
@@ -155,7 +184,7 @@ def _status(piece: Any) -> str:
     yet. Printing "no" under a column headed `public` made an author work out the meaning
     of a double negative to learn whether their writing was live.
     """
-    return "Draft — not on the site" if getattr(piece, "hidden", False) else "Published"
+    return "Draft" if getattr(piece, "hidden", False) else "Published"
 
 
 def _piece_options(pieces: list[Any]) -> list[dict[str, str]]:
@@ -189,7 +218,7 @@ def _chronological(pieces: list[Any], *, key) -> list[Any]:
 
 def _cards(pieces: list[Any], *, title: str, columns: list[str], row: Any,
            count_label: str, empty_text: str,
-           pick_label: str = "Open a piece") -> dict[str, Any]:
+           pick_label: str = "Open an article") -> dict[str, Any]:
     """One gallery, three captions.
 
     The table IS the card list: `pick` is what makes it a gallery rather than a printout —
@@ -217,21 +246,30 @@ def _piece_status(piece: Any, sent: dict[str, Any]) -> str:
     """
     marks = []
     if not getattr(piece, "hidden", False):
-        marks.append("on the site")
+        marks.append("published")
     if _as_text(getattr(piece, "slug", "")) in sent:
         marks.append("sent")
     return " · ".join(marks) or "draft"
 
 
+def _piece_badges(piece: Any, sent: dict[str, Any]) -> list[dict[str, str]]:
+    """`_piece_status` as badges: the same two independent facts, each a word on a pill, and
+    "Draft" as the qualifier that is left when neither is true."""
+    marks = [{"label": word.capitalize()} for word in _piece_status(piece, sent).split(" · ")]
+    return [{"label": "Draft", "tone": "neutral"}] if marks == [{"label": "Draft"}] else marks
+
+
 def _articles_count(pieces: list[Any], sent: dict[str, Any]) -> str:
+    """"31, all published" beside the heading "Articles", which names what is counted
+    (the owner's design handoff, screen 05). It read "31 articles · 31 published"."""
     live = sum(1 for p in pieces if not getattr(p, "hidden", False))
     mailed = sum(1 for p in pieces if _as_text(getattr(p, "slug", "")) in sent)
-    parts = [f"{len(pieces)} piece" + ("" if len(pieces) == 1 else "s")]
-    if live:
-        parts.append(f"{live} on the site")
+    parts = [f"{len(pieces):,}"]
+    parts.append("all published" if live == len(pieces) else f"{live:,} published" if live
+                 else "none published")
     if mailed:
-        parts.append(f"{mailed} sent")
-    return " · ".join(parts)
+        parts.append(f"{mailed:,} sent")
+    return ", ".join(parts)
 
 
 
@@ -242,13 +280,41 @@ def _version_id_for(body: str) -> str:
     return hashlib.sha256(_as_text(body).encode("utf-8")).hexdigest()[:10]
 
 
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
 def _pretty_date(value: object) -> str:
-    """``2026-10-05`` as it is; ``2024-00-00`` — the pool's spelling of "2024, month and day
-    unknown" (``0000-00-00`` is undated) — as ``2024``; ``2024-10-00`` as ``2024-10``."""
+    """``2026-10-05`` as a person writes it, ``5 Oct 2026`` (the owner's design handoff,
+    2026-12-06: "dates such as 26 Jul 2026"; it was printed as the pool spells it).
+    ``2024-00-00`` — the pool's spelling of "2024, month and day unknown" (``0000-00-00`` is
+    undated) — is ``2024``; ``2024-10-00`` is ``Oct 2024``. What is not a date is itself."""
     text = _as_text(value)[:10]
     while text.endswith("-00"):
         text = text[:-3]
-    return "" if text == "0000" else text
+    if text == "0000":
+        return ""
+    parts = text.split("-")
+    if not all(part.isdigit() for part in parts) or not 1 <= len(parts) <= 3:
+        return text
+    if len(parts) > 1 and not 1 <= int(parts[1]) <= 12:
+        return text
+    if len(parts) == 1:
+        return parts[0]
+    month = _MONTHS[int(parts[1]) - 1]
+    return f"{month} {parts[0]}" if len(parts) == 2 else f"{int(parts[2])} {month} {parts[0]}"
+
+
+def _pretty_moment(value: object) -> str:
+    """``2026-07-02T09:00:00+00:00`` as ``2 Jul 2026, 09:00``; a bare date as its date."""
+    text = _as_text(value)
+    clock = text[11:16] if len(text) >= 16 and text[10:11] in ("T", " ") else ""
+    day = _pretty_date(text)
+    return f"{day}, {clock}" if day and clock else day
+
+
+def _count(n: int, noun: str, many: str = "") -> str:
+    """``1 asset``, ``2 assets``, ``1,240 assets``: a count as it is said, never "asset(s)"."""
+    return f"{n:,} {noun if n == 1 else (many or noun + 's')}"
 
 
 def _first_line(body: str) -> str:
@@ -267,11 +333,12 @@ def _content_of(body: str) -> str:
     return "\n".join(lines).strip("\n")
 
 
-def _versions_of(piece: Any, facts: dict[str, Any]) -> list[dict[str, Any]]:
+def _versions_of(piece: Any, kept: dict[str, Any]) -> list[dict[str, Any]]:
     """This piece's kept versions, newest first — or its current text as the one version
-    when the host has not recorded any (a piece written before versions existed)."""
-    slug = _as_text(getattr(piece, "slug", ""))
-    kept = facts.get(slug) if isinstance(facts, dict) else None
+    when the host has not recorded any (a piece written before versions existed).
+
+    ``kept`` is the host's answer for THIS piece (`piece_versions`): every version's
+    facts, and the body of the one checked out — not every version's body."""
     rows = [dict(v) for v in (kept or {}).get("versions") or [] if isinstance(v, dict)]
     body = _body_of(piece)
     if not rows or not any(r.get("head") for r in rows):
@@ -285,14 +352,20 @@ def _versions_of(piece: Any, facts: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _gallery_cards(pieces: list[Any], sent: dict[str, Any]) -> dict[str, Any]:
-    """Everything written, as cards — the "+" first.
+    """Everything written, as cards, and the one act that starts another.
 
     Operator, 2026-10-05: *"a simple gallery of articles, where the first gallery card is
     just a box with a '+' … so either someone can select an existing article to see and
-    edit it, or see prior changes."* The card's picture is the writing's first line; its
-    one meta line says what became of it and when. Issues that reached the list without
-    ever being an article (mailed in to `news@`) are cards too, so nothing the author has
-    sent is missing from their own gallery.
+    edit it, or see prior changes."* Issues that reached the list without ever being an
+    article (mailed in to `news@`) are cards too, so nothing the author has sent is missing
+    from their own gallery.
+
+    AS HIS DESIGN HANDOFF DRAWS IT (2026-12-06, screen 05): "title first on each card,
+    excerpt below, status badge and date", and "New article" a button beside the heading.
+    The card's picture was the writing's first line, white on a dark box above its own
+    title, so the excerpt read as the heading. The gallery says `layout: "list"` and the
+    renderer draws words as words; what became of a piece is its badges, and when is its
+    one meta line.
     """
     ordered = _chronological(pieces, key=lambda p: getattr(p, "date", ""))
     cards = []
@@ -302,7 +375,8 @@ def _gallery_cards(pieces: list[Any], sent: dict[str, Any]) -> dict[str, Any]:
             "slug": slug,
             "name": _as_text(getattr(p, "title", "")) or slug,
             "excerpt": _summary_of(p) or _first_line(_body_of(p)),
-            "meta": " · ".join(x for x in (_piece_status(p, sent), _pretty_date(getattr(p, "date", ""))) if x),
+            "badges": _piece_badges(p, sent),
+            "meta": _pretty_date(getattr(p, "date", "")),
         })
     known = {c["slug"] for c in cards}
     for slug, issue in sorted(sent.items(), key=lambda kv: _as_text(kv[1].get("sent_at")), reverse=True):
@@ -311,15 +385,17 @@ def _gallery_cards(pieces: list[Any], sent: dict[str, Any]) -> dict[str, Any]:
         cards.append({
             "slug": slug, "name": _as_text(issue.get("subject")) or slug,
             "excerpt": _first_line(str(issue.get("body_text") or "")),
-            "meta": f"sent {_as_text(issue.get('sent_at'))[:10]} · not an article yet",
+            "badges": [{"label": "Sent"}],
+            "meta": f"{_pretty_date(issue.get('sent_at'))} · not an article yet",
         })
     return {
-        "schema": _SCHEMA, "container": "project_gallery", "title": "Your writing",
+        "schema": _SCHEMA, "container": "project_gallery", "title": "Articles",
+        "layout": "list",
         "count_label": _articles_count(pieces, sent) if pieces else "",
         "pick_param": PIECE_QUERY,
-        "new_card": {"label": "New piece", "value": NEW_PIECE},
+        "new_card": {"label": "New article", "value": NEW_PIECE},
         "projects": cards,
-        "empty_text": "Nothing written yet. The + card starts a piece.",
+        "empty_text": "Nothing written yet. New article starts one.",
     }
 
 
@@ -331,7 +407,7 @@ def _new_piece_form(*, sandbox: str) -> dict[str, Any]:
     """
     return {"schema": _SCHEMA, "container": "composite", "direction": "column", "panes": [
         {"panel_payload": {
-            "schema": _SCHEMA, "container": "record_table", "title": "New piece",
+            "schema": _SCHEMA, "container": "record_table", "title": "New article",
             "columns": ["note"], "rows": [], "row_count": 0, "count_label": "",
             "empty_text": "Write it, save it, and it appears in your gallery as a draft.",
             "back": {"label": "All writing", "param": PIECE_QUERY, "value": ""}}},
@@ -358,9 +434,9 @@ def _issue_page(slug: str, issue: dict[str, Any], *, sandbox: str) -> dict[str, 
             "schema": _SCHEMA, "container": "record_table",
             "title": _as_text(issue.get("subject")) or slug,
             "columns": ["fact", "value"],
-            "rows": [{"fact": "sent", "value": _as_text(issue.get("sent_at"))[:10]},
+            "rows": [{"fact": "sent", "value": _pretty_date(issue.get("sent_at"))},
                      {"fact": "reached", "value": str(issue.get("target_count") or "")},
-                     {"fact": "on the site", "value": "not yet — it was mailed in, never written here"}],
+                     {"fact": "published", "value": "not yet — it was mailed in, never written here"}],
             "row_count": 3, "count_label": "sent to your list",
             "back": {"label": "All writing", "param": PIECE_QUERY, "value": ""},
             "detail_key": "details", "detail_label": "text", "detail_prose": True,
@@ -374,7 +450,7 @@ def _issue_page(slug: str, issue: dict[str, Any], *, sandbox: str) -> dict[str, 
             "schema": _SCHEMA, "container": "record_form", "title": "Post blog",
             "fields": [], "submit_label": "Post blog", "submit_note": "on your site, as an article",
             "submit_action": {"route": f"{_ROUTE}/newsletter.post", "sandbox_id": sandbox, "icon": "webpage",
-                              "success_label": "Posted", "fixed": {"slug": slug}}}},
+                              "primary": True, "success_label": "Posted", "fixed": {"slug": slug}}}},
     ]}
 
 
@@ -399,7 +475,7 @@ def _article_page(piece: Any, *, sandbox: str, sent: dict[str, Any], subscribers
     current = next((v for v in versions if _as_text(v.get("id")) == checked_out), None) or head
     vid = _as_text(current.get("id"))
     is_head = _as_text(head.get("id")) == vid
-    when = _as_text(current.get("saved_at"))[:16].replace("T", " ")
+    when = _pretty_moment(current.get("saved_at"))
     count = int((subscribers or {}).get("count") or 0)
     people = "1 person" if count == 1 else f"{count:,} people"
     address = _as_text((subscribers or {}).get("list_address"))
@@ -418,14 +494,14 @@ def _article_page(piece: Any, *, sandbox: str, sent: dict[str, Any], subscribers
     }
     editor = {
         "schema": _SCHEMA, "container": "record_form",
-        "title": "Edit" if not was_sent else "Edit — saving makes a new piece",
+        "title": "Edit" if not was_sent else "Edit — saving makes a new article",
         "fields": [
             {"key": "title", "label": "Title", "value": _as_text(current.get("title")) or title,
              "wide": True, "prose": True},
             {"key": "content", "label": "The writing", "type": "textarea", "prose": True,
              "value": _content_of(str(current.get("body") or _body_of(piece)))},
         ],
-        "submit_label": "Save" if not was_sent else "Save as a new piece",
+        "submit_label": "Save" if not was_sent else "Save as a new article",
         "submit_action": {
             "route": f"{_ROUTE}/publish", "sandbox_id": sandbox, "success_label": "Saved",
             "icon": "add" if was_sent else "complete",
@@ -440,9 +516,9 @@ def _article_page(piece: Any, *, sandbox: str, sent: dict[str, Any], subscribers
         if v.get("head"):
             marks.append("current")
         if v.get("on_site"):
-            marks.append("on the site")
+            marks.append("published")
         if _as_text(v.get("sent_at")):
-            marks.append(f"sent {_as_text(v.get('sent_at'))[:10]}")
+            marks.append(f"sent {_pretty_date(v.get('sent_at'))}")
         if _as_text(v.get("id")) == vid:
             marks.append("checked out")
         rows.append({
@@ -450,21 +526,21 @@ def _article_page(piece: Any, *, sandbox: str, sent: dict[str, Any], subscribers
             "saved": _as_text(v.get("saved_at"))[:16].replace("T", " "),
             "title": _as_text(v.get("title")),
             "status": " · ".join(marks) or "kept",
-            "details": {"text": str(v.get("body") or "")},
         })
+    # THE LIST CARRIES NO BODIES (2026-10-16, TASK-2026-10-16-002). Each row revealed its
+    # version's whole text, so a piece's page shipped every kept body — up to twenty — to
+    # show one. The text of the version checked out is in the editor above, which is the
+    # preview; a row OPENS (checks out) its version, and that fetch reads that one body.
+    # The "Check out a version" select repeated this table and goes with the reveal.
     table = {
         "schema": _SCHEMA, "container": "record_table", "title": "Versions",
         "columns": ["version", "saved", "title", "status"],
         "rows": rows, "row_count": len(rows),
         "count_label": f"{len(rows)} kept · checked out: {vid}" if vid else f"{len(rows)} kept",
-        "detail_key": "details", "detail_label": "text", "detail_prose": True,
         "empty_text": "No versions are kept yet; the first save records one.",
-        "pick": {"label": "Check out a version", "param": VERSION_QUERY,
-                 "options": [{"value": _as_text(v.get("id")),
-                              "label": f"{_as_text(v.get('saved_at'))[:16].replace('T', ' ')} · {_as_text(v.get('title'))}"
-                                       + ("  (current)" if v.get("head") else "")}
-                             for v in versions],
-                 "go_label": "Check out"} if len(versions) > 1 else None,
+        "row_open": {"param": VERSION_QUERY, "key": "version", "label": "Check out version",
+                     "values": [_as_text(v.get("id")) for v in versions
+                                if _as_text(v.get("id")) != vid]} if len(versions) > 1 else None,
     }
     actions: list[dict[str, Any]] = []
     if count:
@@ -493,7 +569,10 @@ def _article_page(piece: Any, *, sandbox: str, sent: dict[str, Any], subscribers
         actions.append({
             "schema": _SCHEMA, "container": "record_form", "title": "Post blog",
             "fields": [], "submit_label": "Post blog", "submit_note": "this version, on your site",
+            # The page's PRIMARY act: it puts this version in front of the public. (Send
+            # emailer is danger-styled; Take off the site is quiet.)
             "submit_action": {"route": f"{_ROUTE}/publish", "sandbox_id": sandbox, "success_label": "Posted", "icon": "webpage",
+                              "primary": True,
                               # This version's text becomes the current one, on the site.
                               "fixed": {"slug": slug, "version": vid, "prior_slug": slug,
                                         "visibility": "public"}}})
@@ -516,28 +595,40 @@ def _writing_pane(port: Any, why_not: str, *, sandbox: str, open_slug: str = "",
                   subscribers: dict[str, Any] | None = None,
                   sent: dict[str, Any] | None = None,
                   contacts: dict[str, Any] | None = None,
-                  versions: dict[str, Any] | None = None,
+                  piece_versions: Callable[..., dict[str, Any]] | None = None,
                   version: str = "") -> dict[str, Any]:
-    """The gallery; or the "+" page; or one piece with its versions and its block buttons."""
+    """The gallery; or the "+" page; or one piece with its versions and its block buttons.
+
+    WHAT EACH READS (2026-10-16). The gallery: the listing, without bodies. One piece: that
+    piece with its body, and its versions with the body of the one checked out — read
+    when it is opened (the gallery card sets `piece`, and the shell re-posts through the
+    same door, sign-in and grantee resolution as every other read here). Nothing reads
+    every piece's versions any more.
+    """
     if port is None:
         return _notice("Writing", why_not)
-    try:
-        pieces, _subtopics = _pieces(port)
-    except Exception as exc:
-        return _notice("Writing", str(exc))
     sent = sent if isinstance(sent, dict) else {}
     if open_slug == NEW_PIECE:
         return _new_piece_form(sandbox=sandbox)
     if open_slug:
-        chosen = next((p for p in pieces if _as_text(getattr(p, "slug", "")) == open_slug), None)
+        try:
+            chosen = _read_piece(port, open_slug)
+        except Exception as exc:
+            return _notice("Writing", str(exc))
         if chosen is not None:
+            kept = (piece_versions(open_slug, _as_text(version))
+                    if callable(piece_versions) else {})
             return _article_page(chosen, sandbox=sandbox, sent=sent,
                                  subscribers=subscribers if isinstance(subscribers, dict) else {},
-                                 versions=_versions_of(chosen, versions if isinstance(versions, dict) else {}),
+                                 versions=_versions_of(chosen, kept if isinstance(kept, dict) else {}),
                                  checked_out=_as_text(version))
         issue = sent.get(open_slug)
         if isinstance(issue, dict) and issue:
             return _issue_page(open_slug, issue, sandbox=sandbox)
+    try:
+        pieces = _listing(port)
+    except Exception as exc:
+        return _notice("Writing", str(exc))
     return _gallery_cards(pieces, sent)
 
 
@@ -545,7 +636,7 @@ def _contacts_pane(port: Any, why_not: str, *, sandbox: str, open_slug: str = ""
                    subscribers: dict[str, Any] | None = None,
                    sent: dict[str, Any] | None = None,
                    contacts: dict[str, Any] | None = None,
-                   versions: dict[str, Any] | None = None,
+                   piece_versions: Callable[..., dict[str, Any]] | None = None,
                    version: str = "") -> dict[str, Any]:
     """Who signed up to this site's list, who left it, and who never joined.
 
@@ -584,7 +675,7 @@ def _contacts_pane(port: Any, why_not: str, *, sandbox: str, open_slug: str = ""
     import re-adding somebody who asked to be taken off — and a client is entitled to see
     that the link in their own newsletter worked.
     """
-    del port, why_not, sandbox, open_slug, subscribers, sent, versions, version
+    del port, why_not, sandbox, open_slug, subscribers, sent, piece_versions, version
     facts = contacts
     # ABSENT IS NOT EMPTY. A host that sent no `contacts` fact at all is an instance with
     # no site connection — there is no domain to key a roster by, so there is no roster.
@@ -692,7 +783,8 @@ def _text_edit_form(options: list[dict[str, str]], *, sandbox: str) -> dict[str,
         "submit_label": "Change the page",
         "submit_action": {
             "route": f"{_ROUTE}/{OPERATION_CONTENT_REPLACE}", "sandbox_id": sandbox, "icon": "edit",
-            "success_label": "Changed",
+            # Changes the live site: the pane's one primary act.
+            "success_label": "Changed", "primary": True,
         },
     }
 
@@ -748,7 +840,8 @@ def _image_swap_form(options: list[dict[str, str]], refs: list[dict[str, str]], 
         "submit_label": "Swap it",
         "submit_action": {
             "route": f"{_ROUTE}/{OPERATION_ASSET_SWAP}", "sandbox_id": sandbox, "icon": "gallery",
-            "success_label": "Swapped",
+            # Changes a picture on the live site — primary; adding a file below is not.
+            "success_label": "Swapped", "primary": True,
             # WHICH GALLERY THE TARGET MUST BE IN — the one this form's own options came
             # from. Sent rather than left to the route's default, which is `image`: an
             # icon swap without it is refused as a picture missing from the picture
@@ -889,12 +982,12 @@ def _pages_notice(rows: list[dict[str, str]], *, editable: bool, offering: bool)
         return ""
     if offering:
         return ("Change the words on any of these below. This is what your site has; the "
-                "pieces you publish to it are the Authoring tab.")
+                "articles you publish to it are the Authoring tab.")
     if editable:
         return ("These pages can be edited, but this connection could not say which file "
                 "each one is written in, so the edit form is not offered here.")
     return ("This site is not set up for editing text from here yet. This is what your "
-            "site has; the pieces you publish to it are the Authoring tab.")
+            "site has; the articles you publish to it are the Authoring tab.")
 
 
 def _images_pane(port: Any, why_not: str, *, sandbox: str = "") -> dict[str, Any]:
@@ -948,7 +1041,7 @@ def _images_pane(port: Any, why_not: str, *, sandbox: str = "") -> dict[str, Any
 
     table = {
         "schema": _SCHEMA, "container": "record_table", "title": "Images",
-        "count_label": f"{len(rows)} asset(s)",
+        "count_label": _count(len(rows), "asset"),
         "columns": ["kind", "name", "reference"], "rows": rows, "row_count": len(rows),
         "empty_text": "No images or icons are registered for this site yet.",
     }
@@ -1032,6 +1125,27 @@ TABS: tuple[tuple[str, str, Callable[..., dict[str, Any]]], ...] = (
 )
 
 
+#: The host facts a sub-tab builder may be handed, by the keyword it takes them under.
+#:
+#: * `subscribers` — who a send would reach and what it would go out as;
+#: * `sent` (`sent_issues`) — which pieces have gone out, JOINED to the articles by slug;
+#: * `contacts` — who filled in the form: the Contacts view is made of nothing else, and
+#:   it carries its own `why_not` (missing is "no site connection", empty is "nobody yet");
+#: * `piece_versions` — ONE piece's versions, a reader asked by slug when a piece is open.
+_FACTS: dict[str, str] = {"subscribers": "subscribers", "sent": "sent_issues",
+                          "contacts": "contacts", "piece_versions": "piece_versions"}
+
+#: WHICH FACTS EACH SUB-TAB READS (TASK-2026-10-16-002). Writing's gallery and piece page
+#: read the list, the sent issues and a piece's versions and never the roster; Contacts
+#: reads the roster and nothing else. Stated so the builder that is NOT on screen reads
+#: nothing — on the shell door the host context is lazy and a read is the cost. A tab
+#: missing from here is handed every fact, which is the safe direction.
+TAB_READS: dict[str, tuple[str, ...]] = {
+    "writing": ("subscribers", "sent", "piece_versions"),
+    "contacts": ("contacts",),
+}
+
+
 #: What the frame is allowed to do. The client's site is a THIRD-PARTY ORIGIN to this
 #: portal — `brockspressurewashing.com` is not the operator's vhost — which decides both
 #: halves of this value.
@@ -1106,6 +1220,13 @@ def _preview_pane(port: Any, why_not: str, *, domain: str) -> dict[str, Any]:
     return {
         "schema": _SCHEMA, "container": "site_preview", "title": "Your site",
         "site_url": f"https://{domain}/",
+        # What the FRAME adds to every address it loads: the preview campaign token,
+        # which the site's collector carries on every event of the frame's visit and the
+        # ingest drops — the portal opening this tab is not a visitor to the client's
+        # site. The "Open in a new tab" link keeps the bare `site_url`, because that
+        # address is one a person may copy and share.
+        "preview_param": PORTAL_PREVIEW_CAMPAIGN_PARAM,
+        "preview_token": PORTAL_PREVIEW_CAMPAIGN_TOKEN,
         "domain": domain,
         "pages": pages,
         "sandbox_attr": _FRAME_SANDBOX,
@@ -1182,14 +1303,15 @@ class PimDesign:
     # No `writes`: nothing here writes a datum row. The publish goes to a SITE through a
     # port, which is governed by a grant rather than by `datum_write_policy`.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None = None, sandbox_id: str = "",
+        self, *, engine: Engine = None, sandbox_id: str = "",
         document_id: str = "", datum_address: str = "",
         extra_query: dict[str, Any] | None = None,
         host_context: dict[str, Any] | None = None,
         **_ignored: Any,
     ) -> dict[str, Any]:
-        del authority_db_file, document_id, datum_address
+        del engine, document_id, datum_address
         query = dict(extra_query or {})
         sandbox = _as_text(sandbox_id)
         port, why_not = site_port(host_context)
@@ -1198,30 +1320,13 @@ class PimDesign:
         # first: an author arrives asking what is on their site far more often than for a
         # blank page) and Drafts (everything not on it, and where a new one starts) share
         # one call shape, so this loop needs no per-tab branch.
-        # The LIST, from the host: who a send would reach and what it would go out as.
-        # A tool in the published package cannot read a roster on the host's disk, which
-        # is why this arrives as a fact rather than being looked up here.
+        # The facts arrive from the HOST — a tool in the published package cannot read a
+        # roster, the private newsletter store or a piece's kept versions on the host's
+        # disk — and each sub-tab reads only its own (`TAB_READS`): with a lazy host
+        # context, reading a fact is what computes it, so a sub-tab that is not built
+        # must not read one.
         facts = host_context if isinstance(host_context, dict) else {}
-        subscribers = facts.get("subscribers")
-        # WHICH PIECES HAVE GONE OUT, from the host. A tool in the published package cannot
-        # read the private newsletter store, so "sent" arrives as a fact and is JOINED to
-        # the articles by slug — the same address the send files an issue under.
-        sent = facts.get("sent_issues")
-        sent = sent if isinstance(sent, dict) else {}
-        # WHO FILLED IN THE FORM, from the host, for the same reason: the roster is a file
-        # on the host's disk and this package may not open it. It is the fact the Contacts
-        # view is entirely made of, and it carries its own `why_not` — so a missing one is
-        # "no site connection" and an empty one is "nobody yet", which are opposite news.
-        contacts = facts.get("contacts")
-        versions = facts.get("versions")
         version = _as_text(query.get(VERSION_QUERY))
-        panes = [
-            {"id": tab_id, "label": label, "tool_id": f"pim_design_{tab_id}",
-             "panel_payload": builder(port, why_not, sandbox=sandbox, open_slug=open_slug,
-                                      subscribers=subscribers, sent=sent,
-                                      contacts=contacts, versions=versions, version=version)}
-            for tab_id, label, builder in TABS
-        ]
         active = _as_text(query.get(TAB_QUERY)) or DEFAULT_TAB
         # Links to the tabs this hub used to carry. `site` merged into `pages`, then
         # `pages` and `images` moved to the Site tab, `writing` folded into Drafts, and on
@@ -1232,8 +1337,37 @@ class PimDesign:
         active = {"site": "writing", "pages": "writing", "images": "writing",
                   "posts": "writing", "drafts": "writing", "articles": "writing",
                   "newsletter": "writing", "website": "writing"}.get(active, active)
-        if active not in [pane["id"] for pane in panes]:
+        if active not in [tab_id for tab_id, _label, _builder in TABS]:
             active = DEFAULT_TAB
+        # THE SUB-TAB ON SCREEN IS BUILT; THE OTHER IS A STUB (TASK-2026-10-16-002), the
+        # rule PIM's own strip has followed since 2026-10-16 (`pim_overview`, lazy tabs),
+        # one level down. Opening Authoring built Contacts with Writing — the whole roster
+        # read and drawn (TFF: 1,169 rows) under a tab nobody had clicked. With
+        # `defer_inactive_tabs` (set only by the shell door) the inactive sub-tab goes out
+        # as a `deferred` stub, and the tab strip fetches it by re-posting the same request
+        # with `design_section` set — the same door, sign-in and form repointing; no new
+        # route. Without the flag (the export, a direct caller) both are built as before.
+        defer = bool(facts.get("defer_inactive_tabs"))
+        panes = []
+        for tab_id, label, builder in TABS:
+            if defer and tab_id != active:
+                panes.append({
+                    "id": tab_id, "label": label, "tool_id": f"pim_design_{tab_id}",
+                    "deferred": True,
+                    "panel_payload": {"schema": _SCHEMA, "container": "deferred",
+                                      "deferred": True, "tab": tab_id, "title": label},
+                })
+                continue
+            given = {arg: facts.get(_FACTS[arg]) for arg in TAB_READS.get(tab_id, _FACTS)}
+            sent = given.get("sent")
+            panes.append({
+                "id": tab_id, "label": label, "tool_id": f"pim_design_{tab_id}",
+                "panel_payload": builder(port, why_not, sandbox=sandbox, open_slug=open_slug,
+                                         subscribers=given.get("subscribers"),
+                                         sent=sent if isinstance(sent, dict) else {},
+                                         contacts=given.get("contacts"),
+                                         piece_versions=given.get("piece_versions"),
+                                         version=version)})
         return {
             "schema": _SCHEMA,
             "container": "tabbed",

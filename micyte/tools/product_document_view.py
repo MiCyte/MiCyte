@@ -17,11 +17,11 @@ decode is not repeated per render.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import NameIndex, cached_index, decode_label
 from micyte.core.datum_ops.units import parse_quantity
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_store import (
     AuthoritativeDatumDocument,
 )
@@ -130,15 +130,16 @@ class ProductDocumentViewer:
     # make the viewer eligible for anchor/txa/lcl too.)
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
     ) -> dict[str, Any]:
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
+        docs, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
         if err:
             return _error(err)
         # The sandbox is resolved BEFORE the document, and an absent one fails closed.

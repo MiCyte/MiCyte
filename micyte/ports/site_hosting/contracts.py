@@ -496,8 +496,17 @@ class SiteAuthoringPort(Protocol):
     def list_pages(self, *, site: str) -> tuple[EditablePage, ...]:
         ...
 
-    def list_articles(self, *, site: str) -> tuple[PublishedArticle, ...]:
-        """Authorized under :data:`OPERATION_PAGE_LIST` — see the module docstring."""
+    def list_articles(self, *, site: str, bodies: bool = True) -> tuple[PublishedArticle, ...]:
+        """Authorized under :data:`OPERATION_PAGE_LIST` — see the module docstring.
+
+        ``bodies=False`` asks for a LISTING: a fill may leave ``extra["body"]`` empty and
+        should then not read bodies at all (2026-10-16). A fill that ignores the word and
+        carries bodies anyway is still correct, only slower.
+
+        OPTIONAL BESIDE IT, and so not a method of this Protocol (a fill offering fewer
+        functions is legal): ``read_article(*, site, slug) -> PublishedArticle | None``,
+        ONE piece with its body, for the page it is opened on — authorized as the listing
+        is, because it is one of its rows. A caller without it picks from the full list."""
         ...
 
     def publish_article(self, *, site: str, draft: ArticleDraft,

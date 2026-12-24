@@ -2,7 +2,7 @@
 
 The raw datum workbench shows a row's primary value. For a price that value is ``450``,
 sitting in a column whose neighbours are bit strings and node addresses, with nothing to
-say it is money. This lens is the overlay that says so — and, unlike ``BinaryTextLens``, it
+say it is money. This lens is the overlay that says so — and, unlike ``binary_text``, it
 is symmetric: what an operator types goes back as cents.
 """
 
@@ -11,12 +11,12 @@ from __future__ import annotations
 import unittest
 
 from micyte.domains.datum_recognition.service import _family_contract
-from micyte.state_machine.lens import FiatCentsLens, resolve_datum_lens
+from micyte.state_machine.lens import DEFAULT_DATUM_LENS_REGISTRY, resolve_datum_lens
 
 
 class FiatCentsLensTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.lens = FiatCentsLens()
+        self.lens = DEFAULT_DATUM_LENS_REGISTRY.lens_by_id("fiat_cents")
 
     def test_a_magnitude_displays_as_currency(self) -> None:
         for canonical, display in (("450", "$4.50"), ("1", "$0.01"), ("0", "$0.00"),
@@ -49,7 +49,8 @@ class FiatCentsLensTests(unittest.TestCase):
         self.assertEqual(self.lens.validate_display("$4.50"), ())
 
     def test_it_is_stateless(self) -> None:
-        a, b = FiatCentsLens(), FiatCentsLens()
+        a = DEFAULT_DATUM_LENS_REGISTRY.lens_by_id("fiat_cents")
+        b = resolve_datum_lens(recognized_family="fiat_babelette").lens
         self.assertEqual(a.decode("450"), b.decode("450"))
         self.assertEqual(a.lens_id, "fiat_cents")
 

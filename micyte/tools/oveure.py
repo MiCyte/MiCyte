@@ -48,11 +48,11 @@ find the unassigned; both are now filters over the picture. One surface, one sha
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import as_text
 from micyte.core.instance_baseline import LCL_DOCUMENT
+from micyte.engine import Engine, as_engine, engine_handed, panel_kwargs
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -139,7 +139,7 @@ def _config() -> dict[str, Any]:
 
 
 def _hub_pane(
-    tab_id: str, *, authority_db_file: Path | None, sandbox: str,
+    tab_id: str, *, engine: Engine, sandbox: str,
     query: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The panes the hub builds itself — the ones with no standalone tool behind them.
@@ -148,7 +148,8 @@ def _hub_pane(
     would have made the expression unreadable, and a hub gaining a fourth should not have
     to touch the loop that renders them.
     """
-    del authority_db_file
+    engine = as_engine(engine)
+    del engine
     if tab_id == "inbox":
         return inbox_payload(sandbox=sandbox, providers=OVEURE_PROVIDERS, query=query)
     return _config()
@@ -199,8 +200,9 @@ class Oveure:
     # No `writes`: each pane owns its own, and `_write_owners` refuses a second
     # declaration of an action — the composite rule all three hubs share.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         query = dict(extra_query or {})
@@ -210,14 +212,14 @@ class Oveure:
             try:
                 if tool is None:
                     payload = _hub_pane(
-                        tab_id, authority_db_file=authority_db_file, sandbox=sandbox,
+                        tab_id, engine=engine, sandbox=sandbox,
                         query=query)
                     pane_tool_id = f"oveure_{tab_id}"
                 else:
                     instance = tool()
                     pane_tool_id = instance.tool_id
                     kwargs: dict[str, Any] = {
-                        "authority_db_file": authority_db_file,
+                        **panel_kwargs(instance, engine),
                         "sandbox_id": sandbox,
                         # Only the pane the operator is editing gets the row address —
                         # the composite rule the other two hubs carry.

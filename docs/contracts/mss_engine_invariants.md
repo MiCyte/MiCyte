@@ -77,7 +77,7 @@ D1 (2026-09-17): a value group on an instance row IS its arity.
   2026-06-01 cutover audit counted (that audit spanned every layer; this one is the row
   layer). Whole sandboxes use the value group POSITIONALLY: agnet's one-pair profile rows
   at `4-2`, `registrar/msn_registry` at `4-9`, taxonomy's four-pair txa rows at `4-2`,
-  PIM analytics' five-pair rows at `4-1`, `system/farm_profile` with 23 pairs at `4-5`,
+  Client Portal's analytics rows of five pairs at `4-1`, `system/farm_profile` with 23 pairs at `4-5`,
   and every archetype's own blank instance at `4-1-1`. Two live appenders mint that way
   (`site_analytics_source.py`, `micyte/domains/registry/minting.py`); ten mint by arity
   through `row_address.next_row_address`. **So the door holds a document to I7 when the

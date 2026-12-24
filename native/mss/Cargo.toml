@@ -1,0 +1,19 @@
+[package]
+name = "mss"
+# The major.minor of this crate is the MSS format line it implements (v4 -> 4.x).
+version = "4.0.0"
+description = "The MSS datum format: bit I/O, Elias-gamma, the v3 document codec, the v4 transport."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sha2 = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

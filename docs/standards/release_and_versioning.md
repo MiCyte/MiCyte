@@ -14,6 +14,23 @@ The version is coherent when three things say it: `__version__`, the newest rele
 section of `CHANGELOG.md`, and `micyte.com/get` (the page that offers the wheel).
 `test_version_is_coherent` fails a build in which any one moved alone.
 
+### What moves with the number
+
+Measured at 0.7.0 (2026-12-24), when the number was bumped alone and the gate named six
+things that had not moved with it. A bump is these, in this order, and the gate refuses a
+tree in which one is missing:
+
+| What | Where | How |
+|---|---|---|
+| the Rust core's version | `native/mss-python/Cargo.toml`, `native/Cargo.lock` | by hand; the package ignores a core of another version whole |
+| the engine line an app is written for (a minor bump only) | `micyte/ui/app_example/app.json`, and the example in `docs/wiki/84` and `85` | by hand; `app new` writes the running engine's line whatever the example says |
+| each package's declaration | the Gadgets checkout, `declarations/` | `fnd_app/scripts/export_micyte_gadget_declarations.py --write` |
+| the package catalogue | micyte.com, `assets/micyte-packages.manifest.json` | `fnd_app/scripts/export_micyte_package_catalog.py --write`, then the site's `stamp_release.py`, `site_chrome.py`, `gen_gadgets.py` |
+| the vendored renderer, when a script the demos draw with changed | micyte.com, `js/` | `fnd_app/scripts/export_tool_demos.py --write` |
+
+A minor bump below 1.0 moves the engine line, and an app that says the old line is refused
+by a host on the new one. Count the apps a live host holds before deploying the bump.
+
 ## Where a release lives (D5)
 
 The public repository `MiCyte/MiCyte` is the release source of truth (since
@@ -78,7 +95,7 @@ payloads, in published stills and in micyte.com's JS. They are bumped by suffix
 (`.v2` → `.v3`, `mos.mss_binary_v2` → `_v3`), never renamed: a renamed id is a document
 somebody else holds that no longer verifies.
 
-## Gadgets
+## Packages
 
 A package (app, instrument, tool) carries its own version in `micyte/tools/_packages.py`.
 **A package whose declarations change — tools, requirements, writes, port declarations
@@ -99,5 +116,5 @@ that names its tests names tests that exist.
 ## What a release note says
 
 In the voice of `documentation_style_guide.md`: what changed for the person reading, in
-plain verbs — what the engine now refuses, what a gadget can now do — never the commit
+plain verbs — what the engine now refuses, what an app can now do — never the commit
 list. The section is written when the version is bumped; the cut copies it.

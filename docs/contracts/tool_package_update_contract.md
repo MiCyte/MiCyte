@@ -99,7 +99,7 @@ The publisher serves its catalogue as a **hashed, versioned payload** and the in
   every row says `offered_by` and `in_this_build`. The Apps shelf reads the cached official
   source when one was pulled (a render costs no egress) and offers *Update to X* only when
   this build carries X; otherwise it says *X offered by the publisher — update the micyte
-  package first*, because the code of a gadget ships with the `micyte` package and a
+  package first*, because the code of a package ships with the `micyte` package and a
   version this build lacks is a fact about that package, not about the ledger.
 
 This answers open decision 1 below in the only way the port allowed: **a package "file" is

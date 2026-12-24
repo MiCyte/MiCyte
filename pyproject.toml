@@ -37,6 +37,13 @@ classifiers = [
 # absence is a useful smell test that the boundary is intact: every AWS dependency
 # lives on the FND side.
 dependencies = ["pyyaml>=6.0", "shapely>=2.0"]
+# The local host (`python -m micyte.ui serve`) is the one piece that serves HTTP, so its web
+# framework is an extra: the package itself still installs on two dependencies. So is the
+# curve a seat signs its calls with (`micyte.adapters.ed25519`): without it a seat proves
+# itself with a token, and a signed call is refused.
+[project.optional-dependencies]
+ui = ["flask>=3.0"]
+keys = ["cryptography>=42"]
 
 [project.urls]
 Homepage = "https://micyte.com"

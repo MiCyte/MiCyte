@@ -44,7 +44,7 @@ The Interface Panel serves two roles depending on AITAS state:
 
 ## Disambiguation: MSS (document version hash vs SAMRAS magnitude)
 
-`MSS` (Monotonic Structured Serialization) appears in two distinct contexts that must
+`MSS` (Mycelium Schema Standardisation) appears in two distinct contexts that must
 not be confused:
 
 | Term | Definition |

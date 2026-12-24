@@ -16,24 +16,27 @@ Building on them would have produced a screen nothing renders.
 
 So this composes what IS live: the shared container renderers (``tabbed`` / ``composite``
 / ``record_table`` / ``record_form``) and, behind the host seam, the same
-``resources_extension`` / ``resource_types`` helpers the ``/__fnd/resources/*`` routes
-call. No new renderer, no second reader of the manifest.
+``resources_extension`` / ``resource_types`` helpers the host's own reader composes. No
+new renderer, no second reader of the manifest.
 
 ## It reaches nothing by itself
 
 ``micyte`` holds no filesystem and does not know where this deployment keeps its client
 sites. The host hands over a ``resource_manifests`` reader on ``host_context`` — and hands
 it over ONLY to the operator, so a client grantee's render finds nothing to call and the
-tab says so. The routes it posts to check the same thing again, in their own words.
+tab says so. The reader also names the two routes the deletes are posted to
+(``delete_library_route``, ``delete_site_route``): they are the host's, and a host that
+names none is offered no delete form. The routes check the caller again, in their own
+words.
 
 ## The two deletes are two different acts
 
 They are named here by what they mean rather than by their routes:
 
-* **Shared library** (``asset/delete-global``) — the file lives in the pool every client
+* **Shared library** — the file lives in the pool every client
   site draws from. Deleting it can take an image off several live sites at once, so the
   pane lists exactly which ones and refuses to imply safety it has not measured.
-* **This site's own file** (``asset/delete-own``) — the file lives inside one client's own
+* **This site's own file** — the file lives inside one client's own
   site tree and only that site's pages can reference it. The pane counts those pages.
 
 Both go through the shared typed-confirmation modal (``submit_action.confirm``), and both
@@ -42,9 +45,9 @@ land on routes that check the typed text again server-side.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._registry import register
@@ -63,10 +66,16 @@ FILE_QUERY = "manifest_file"
 
 DEFAULT_TAB = "library"
 
-#: Where the two deletes are posted. The routes judge the caller and re-check the typed
-#: confirmation; this only says which door.
-_LIBRARY_DELETE_ROUTE = "/__fnd/resources/manifest/delete-library-asset"
-_SITE_DELETE_ROUTE = "/__fnd/resources/manifest/delete-site-file"
+
+def _delete_route(reader: Any, name: str) -> str:
+    """The door one of the two deletes is posted to, as the host's reader names it.
+
+    The routes judge the caller and re-check the typed confirmation; this only says
+    which door. Empty when the host names none, and then no form is offered: a button
+    that posts nowhere is worse than none.
+    """
+    route = _as_text(getattr(reader, name, ""))
+    return route if route.startswith("/") else ""
 
 
 def _as_text(value: object) -> str:
@@ -178,7 +187,7 @@ def _leaflets_pane(reader: Any, node: str) -> dict[str, Any]:
 
 
 def _library_delete_form(row: dict[str, Any], usage: dict[str, Any], *,
-                         force: bool) -> dict[str, Any]:
+                         force: bool, route: str) -> dict[str, Any]:
     """One of the two shared-library delete verbs, with what it would actually take.
 
     The distinction is not "force" as a flag but what happens to the client sites listed
@@ -216,7 +225,7 @@ def _library_delete_form(row: dict[str, Any], usage: dict[str, Any], *,
         "submit_label": "Delete from every site, then delete the file" if force
                         else "Delete permanently",
         "submit_action": {
-            "route": _LIBRARY_DELETE_ROUTE, "danger": True, "success_label": "Deleted",
+            "route": route, "danger": True, "success_label": "Deleted",
             "fixed": {"gallery": row["gallery"], "filename": filename,
                       "force": bool(force)},
             # The FILENAME, not the display name: two leaflets can share a display name
@@ -269,9 +278,17 @@ def _leaflet_pane(reader: Any, node: str, asset_path: str) -> dict[str, Any]:
         notice=blocked,
     )
     panes: list[dict[str, Any]] = [{"panel_payload": facts}, {"panel_payload": used}]
-    if row["manageable"]:
-        panes.append({"panel_payload": _library_delete_form(row, usage, force=False)})
-        panes.append({"panel_payload": _library_delete_form(row, usage, force=True)})
+    route = _delete_route(reader, "delete_library_route")
+    if row["manageable"] and route:
+        panes.append({"panel_payload": _library_delete_form(
+            row, usage, force=False, route=route)})
+        panes.append({"panel_payload": _library_delete_form(
+            row, usage, force=True, route=route)})
+    elif row["manageable"]:
+        panes.append({"panel_payload": _notice(
+            "This one cannot be deleted here",
+            "This host names no door for the delete, so no form is offered.",
+        )})
     else:
         panes.append({"panel_payload": _notice(
             "This one cannot be deleted here",
@@ -389,6 +406,7 @@ def _site_file_pane(reader: Any, site: str, filename: str) -> dict[str, Any]:
             f"{filename} is no longer in {site}'s own files. Here is what is there now.")
         return pane
     usage = reader.own_image_usage(site, filename)
+    route = _delete_route(reader, "delete_site_route")
     facts = _table(
         f"{site} — {filename}",
         ["fact", "value"],
@@ -424,7 +442,7 @@ def _site_file_pane(reader: Any, site: str, filename: str) -> dict[str, Any]:
         "fields": [],
         "submit_label": "Delete permanently",
         "submit_action": {
-            "route": _SITE_DELETE_ROUTE, "danger": True, "success_label": "Deleted",
+            "route": route, "danger": True, "success_label": "Deleted",
             "fixed": {"site": site, "filename": filename},
             "confirm": {
                 "expect": filename, "key": "confirm",
@@ -435,6 +453,10 @@ def _site_file_pane(reader: Any, site: str, filename: str) -> dict[str, Any]:
             },
         },
     }
+    if not route:
+        delete = _notice(
+            "This file cannot be deleted here",
+            "This host names no door for the delete, so no form is offered.")
     return {"schema": _SCHEMA, "container": "composite", "direction": "column",
             "panes": [{"panel_payload": facts}, {"panel_payload": delete}]}
 
@@ -474,14 +496,15 @@ class ResourceManifests:
     # `datum_write_policy` judges document kinds against sandbox grants and has nothing to
     # measure this with; the operator gate on the route is what authorizes it.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None = None, sandbox_id: str = "",
+        self, *, engine: Engine = None, sandbox_id: str = "",
         document_id: str = "", datum_address: str = "",
         extra_query: dict[str, Any] | None = None,
         host_context: dict[str, Any] | None = None,
         **_ignored: Any,
     ) -> dict[str, Any]:
-        del authority_db_file, document_id, datum_address
+        del engine, document_id, datum_address
         query = dict(extra_query or {})
         reader, why_not = manifest_reader(host_context)
         tabs = [

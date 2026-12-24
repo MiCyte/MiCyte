@@ -28,6 +28,7 @@ from micyte.core.mss import (
     build_catalog_index,
     datum_closure_to_mss,
     document_closure_to_mss,
+    held_under,
     mss_document_hash,
 )
 from micyte.domains.datum_recognition import recognize_authoritative_document
@@ -851,6 +852,7 @@ class WorkbenchUiReadService:
                 token = _as_text(entry.get("value_token"))
                 entry["resolved_lens"] = binding_lens.lens_id
                 entry["display_value"] = binding_lens.lens.decode(token) if token else ""
+                entry["display_reads_as"] = binding_lens.lens.reads_as(entry["display_value"])
                 reference_bindings.append(entry)
             lens_resolution = resolve_datum_lens(
                 recognized_family=recognized_family,
@@ -891,6 +893,7 @@ class WorkbenchUiReadService:
                     "resolved_lens": lens_resolution.lens_id,
                     "resolved_lens_match": lens_resolution.matched_on,
                     "display_value": display_value,
+                    "display_reads_as": lens_resolution.lens.reads_as(display_value),
                     "display_summary": _display_summary(
                         relation=_relation(row.raw),
                         object_ref=_object_ref(row.raw, datum_address=row.datum_address),
@@ -942,6 +945,40 @@ class WorkbenchUiReadService:
         # index carries. Reading the catalog for it parsed a 138 MB blob into
         # ~460 MB of objects on every cold shell render.
         binary_mode = hash_policy == _MSS_BINARY_POLICY
+        # The store's VERSION is the fingerprint: its `memo_stamp`, the main file's mtime and
+        # the door version every door raises in its own commit, taken BEFORE the read it
+        # keys — so the memo is consulted before anything is read, and a commit in between
+        # can only make it read again. The previous hash — SHA-256 over every row of every
+        # document — was already memoized by (db_file, mtime_ns), so it was a pure function
+        # of the mtime and could never distinguish two states the mtime did not; using the
+        # version directly drops a ~138 MB transient string per write-generation. The mtime
+        # ALONE was the fingerprint until side-2026-11-03-0006, and it is blind to a door
+        # write another process made while any other connection held the store open (the
+        # commit stays in the WAL until a checkpoint): the surface kept answering for the
+        # store as it was, read AFTER the index it fingerprinted.
+        stamp = self._datum_store.memo_stamp()
+        injected = _injected_fingerprint(publication_index, sandbox_sources)
+        if stamp is not None:
+            # The injected answers ride the rendered payload, so they MUST be part of the
+            # key. Publishing a still changes the publication verdict without touching a
+            # single datum row — the store's version would be identical and the cache
+            # would keep serving "not compiled" forever.
+            cache_key: tuple[Any, ...] | None = _surface_cache_key(
+                db_file=str(self._db_file),
+                portal_instance_id=portal_instance_id,
+                catalog=None,
+                query=query,
+                enabled_lens_ids=enabled_lens_ids,
+                hash_policy=hash_policy,
+                catalog_fingerprint=f"store:{stamp[0]}:{stamp[1]}",
+                injected_fingerprint=injected,
+            )
+            cached = _GLOBAL_SURFACE_CACHE.get(cache_key)
+            if cached is not None:
+                # The runtime bundle builder mutates the returned model in place
+                # (schema / request_contract stamping, navigation decoration), so
+                # a hit must return an independent copy or the cache corrupts.
+                return copy.deepcopy(cached)
         catalog: Any = None
         mss_index: dict[str, Any] | None = None
         if binary_mode:
@@ -957,48 +994,31 @@ class WorkbenchUiReadService:
             )
             documents = list(index.documents)
             catalog_warnings = list(index.warnings)
-        # The db file's mtime IS the fingerprint. The previous hash — SHA-256 over
-        # every row of every document — was already memoized by (db_file, mtime_ns),
-        # so it was a pure function of the mtime and could never distinguish two
-        # states the mtime did not. Using it directly drops a ~138 MB transient
-        # string per write-generation and is the same cache key.
-        try:
-            fingerprint = f"mtime:{os.stat(self._db_file).st_mtime_ns}"
-            freshness_known = True
-        except OSError:
-            if catalog is not None:
-                # Binary mode read the catalog anyway, so its content IS a freshness
-                # signal and caching stays safe.
-                fingerprint, freshness_known = _catalog_fingerprint(catalog), True
-            else:
-                # The default path never reads the catalog, so there is nothing to
-                # fingerprint and no freshness signal at all. The constant `""` this
-                # used to fall back to did the OPPOSITE of the "makes the cache a
-                # miss" it claimed: an identical key on every request is a permanent
-                # HIT, so the first surface computed after the stat failed would be
-                # served for the life of the process, through any number of writes.
-                # No signal means no caching — compute every time and store nothing.
-                fingerprint, freshness_known = "", False
-        cache_key = _surface_cache_key(
-            db_file=str(self._db_file),
-            portal_instance_id=portal_instance_id,
-            catalog=catalog,
-            query=query,
-            enabled_lens_ids=enabled_lens_ids,
-            hash_policy=hash_policy,
-            catalog_fingerprint=fingerprint,
-            # The injected answers ride the rendered payload, so they MUST be part
-            # of the key. Publishing a still changes the publication verdict without
-            # touching a single datum row — the catalog fingerprint would be
-            # identical and the cache would keep serving "not compiled" forever.
-            injected_fingerprint=_injected_fingerprint(publication_index, sandbox_sources),
-        )
-        cached = _GLOBAL_SURFACE_CACHE.get(cache_key) if freshness_known else None
-        if cached is not None:
-            # The runtime bundle builder mutates the returned model in place
-            # (schema / request_contract stamping, navigation decoration), so
-            # a hit must return an independent copy or the cache corrupts.
-            return copy.deepcopy(cached)
+        if stamp is None and catalog is not None:
+            # The store's version could not be read, but binary mode read the catalog
+            # anyway, so its content IS a freshness signal and caching stays safe.
+            cache_key = _surface_cache_key(
+                db_file=str(self._db_file),
+                portal_instance_id=portal_instance_id,
+                catalog=catalog,
+                query=query,
+                enabled_lens_ids=enabled_lens_ids,
+                hash_policy=hash_policy,
+                catalog_fingerprint=_catalog_fingerprint(catalog),
+                injected_fingerprint=injected,
+            )
+            cached = _GLOBAL_SURFACE_CACHE.get(cache_key)
+            if cached is not None:
+                return copy.deepcopy(cached)
+        elif stamp is None:
+            # The default path never reads the catalog, so there is nothing to
+            # fingerprint and no freshness signal at all. The constant `""` this
+            # used to fall back to did the OPPOSITE of the "makes the cache a
+            # miss" it claimed: an identical key on every request is a permanent
+            # HIT, so the first surface computed after the stat failed would be
+            # served for the life of the process, through any number of writes.
+            # No signal means no caching — compute every time and store nothing.
+            cache_key = None
 
         result = self._compute_surface(
             portal_instance_id=portal_instance_id,
@@ -1015,7 +1035,7 @@ class WorkbenchUiReadService:
         # separate subsystem. Only memoize projections that resolved no
         # overlay, so an overlay can never be served stale; everything else in
         # the projection is fully determined by the catalog fingerprint.
-        if freshness_known and result.get("overlay") is None:
+        if cache_key is not None and result.get("overlay") is None:
             if len(_GLOBAL_SURFACE_CACHE) >= _SURFACE_CACHE_MAX_ENTRIES:
                 _GLOBAL_SURFACE_CACHE.clear()
             _GLOBAL_SURFACE_CACHE[cache_key] = copy.deepcopy(result)
@@ -1099,8 +1119,15 @@ class WorkbenchUiReadService:
         # Pin the sandbox anchor document first regardless of sort direction
         # (stable sort preserves the prior ordering within each group).
         document_rows.sort(key=lambda document: 0 if document.get("is_anchor") else 1)
-        if selected_document_id not in {document["document_id"] for document in document_rows}:
-            selected_document_id = ""
+        listed_ids = [document["document_id"] for document in document_rows]
+        if selected_document_id and selected_document_id not in listed_ids:
+            # An id ends in the version of its rows, so a write that changed them moved it
+            # (`content_addressed`). A page that asks by the id it read BEFORE the write is
+            # asking for that document, not for whichever one the listing prefers: it is
+            # answered with the document now held at the same address. Only a single
+            # answer is followed; two documents at one address are not chosen between.
+            moved = held_under(selected_document_id, listed_ids)
+            selected_document_id = moved[0] if len(moved) == 1 else ""
         if not selected_document_id and document_rows:
             selected_document_id = _preferred_document_id(document_rows)
 

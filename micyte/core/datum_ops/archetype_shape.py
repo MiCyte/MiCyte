@@ -55,6 +55,7 @@ from typing import Any
 
 from micyte.core.document_naming import parse_canonical_document_id
 
+from ..instance_scope import active_instance_msn
 from . import field_registry as _fr
 
 #: Fold policy version. A change to the rules above MUST bump this: signatures computed
@@ -167,8 +168,9 @@ def _classify(token: str) -> tuple[str, str]:
 #: Bounded memo for :func:`_field_name`. The fold asks the same few questions an enormous
 #: number of times: indexing `registrar/address_nodes` calls it **188,920 times for 4
 #: distinct answers**, since every one of 41,999 rows carries the same two markers. The
-#: function is pure — :mod:`.field_registry`'s tables are module constants — so this is a
-#: memo, not a cache with an invalidation story. Bounded for the reason every memo in this
+#: answer depends on the token, the sandbox and the ACTIVE INSTANCE SCOPE (an instance's
+#: own namespace claim wins inside `use_instance`), and all three are the key — so this is
+#: a memo, not a cache with an invalidation story. Bounded for the reason every memo in this
 #: program is bounded: an unbounded one cost +293 MiB per test on 2026-08-05. The whole
 #: marker vocabulary across every namespace is a few hundred entries, so 4096 never evicts
 #: in practice and still cannot grow without limit if a corpus arrives full of junk tokens.
@@ -181,9 +183,51 @@ def _body(token: str) -> str:
     return token.split(".", 1)[1] if lowered.startswith(("rf.", "ref.")) else token
 
 
-@lru_cache(maxsize=_FIELD_NAME_MEMO_MAX)
 def _field_name(token: str, *, sandbox: str) -> str:
-    """The logical field a head marker names, or a visibly non-field token."""
+    """The logical field a head marker names, or a visibly non-field token.
+
+    MEMOISED PER INSTANCE SCOPE (2026-10-16). The answer is NOT a function of
+    ``(token, sandbox)`` alone: `field_registry._namespace` lets the active instance's
+    own claim for the pair win, so ``rf.3-1-5`` under ``system`` is `title` for an unscoped
+    read and `lcl_id` inside ``use_instance(<a farm-numbered instance>)``. A memo keyed on
+    the pair answered every later caller with whichever scope asked first — the profile
+    switcher labelled an instance "System" because a PIM render scoped to a farm-numbered
+    instance had asked the same question first. Order-dependent and silent, so the scope
+    is part of the key.
+    """
+    return _field_name_in_scope(token, sandbox, active_instance_msn())
+
+
+def _field_name_in(token: str, *, numbering: str) -> str:
+    """:func:`_field_name`, for the numbering NAMED ``numbering``, read exactly.
+
+    For a caller that has settled which numbering its rows are in (the registry's
+    ``namespace_for_sandbox`` for the pair, the write kernel's ``numbering_of``). ``sandbox=``
+    above is "a numbering's name or a sandbox token": with an instance in scope that keeps a
+    sandbox NAMED as the numbering is, under another numbering, the by-name door answers for
+    that sandbox, and a row its caller spelled in one numbering is folded in another.
+
+    No scope is consulted here, so the answer is a function of the two arguments and the
+    memo is keyed on them alone. A blank, or a name that is no numbering, folds to the
+    unresolved form, as the by-name door says of a sandbox nothing answers for.
+    """
+    return _field_name_exact(token, numbering)
+
+
+@lru_cache(maxsize=_FIELD_NAME_MEMO_MAX)
+def _field_name_in_scope(token: str, sandbox: str, scope: str) -> str:
+    del scope  # part of the memo key only; `_fr.field_at` reads the scope itself
+    return _named(token, sandbox, _fr.field_at)
+
+
+@lru_cache(maxsize=_FIELD_NAME_MEMO_MAX)
+def _field_name_exact(token: str, numbering: str) -> str:
+    return _named(token, numbering, _fr.field_at_in)
+
+
+def _named(token: str, sandbox: str, field_at: Any) -> str:
+    """The one body of both doors: ``field_at`` is the registry's lookup by name, or its
+    exact twin, and ``sandbox`` is what that lookup is asked about."""
     kind, payload = _classify(token)
     if kind == "structural":
         return STRUCTURAL_MARKER
@@ -201,18 +245,45 @@ def _field_name(token: str, *, sandbox: str) -> str:
         #
         # So a token the NAMESPACE DECLARES as a field is a field, wherever it sits. This
         # is additive by construction: it can only turn an unresolved ``<a-b>`` into a
-        # name, never rename anything, and only GLYPH declares an address outside 3-1
+        # name, never rename anything, and only GLYPH and THEME declare an address outside
+        # 3-1, each before its sandbox held a document
         # (`test_only_the_glyph_namespace_declares_a_field_outside_3_1` holds the line).
         try:
-            declared = _fr.field_at(sandbox, _body(token))
+            declared = field_at(sandbox, _body(token))
         except KeyError:
             declared = None
         return declared or UNRESOLVED_FORMAT.format(token=payload)
     try:
-        name = _fr.field_at(sandbox, payload)
+        name = field_at(sandbox, payload)
     except KeyError:  # no namespace for this sandbox — say so, never guess one
         name = None
     return name or UNRESOLVED_FORMAT.format(token=payload)
+
+
+def _clear_both_memos() -> None:
+    _field_name_in_scope.cache_clear()
+    _field_name_exact.cache_clear()
+
+
+# The memo's handles, where callers (and tests) have always found them. Clearing the by-name
+# door's memo clears the exact door's too: whoever clears it has changed what a marker means,
+# and a caller moved to the exact door must not keep the answer from before.
+_field_name.cache_clear = _clear_both_memos  # type: ignore[attr-defined]
+_field_name.cache_info = _field_name_in_scope.cache_info  # type: ignore[attr-defined]
+_field_name_in.cache_clear = _field_name_exact.cache_clear  # type: ignore[attr-defined]
+_field_name_in.cache_info = _field_name_exact.cache_info  # type: ignore[attr-defined]
+
+# AND THE MEMO DROPS WHEN A CLAIM CHANGES (2026-10-26). The scope is part of the key, but a
+# claim is not: `field_registry` lets an instance's own claim for `(msn, sandbox)` decide
+# what `rf.3-1-N` means there, and a claim registered while the process runs changed no key
+# — so every triple already memoised kept the pre-claim answer. Measured: with
+# `(msn, "system")` newly claimed as REGISTRAR, where `3-1-3` is `title`, the memo went on
+# answering `msn_id` (SYSTEM's reading) until something cleared it by hand. Nothing raised;
+# an install's own docstring promised the opposite ("the running portal resolves it
+# immediately"). The claim tiers are what changed, so the invalidation belongs to whoever
+# writes them — this registers the memo as a dependent rather than asking every caller to
+# remember. See `field_registry.on_claims_changed`.
+_fr.on_claims_changed(_field_name_in_scope.cache_clear)
 
 
 def _collapse(names: list[str], radices: list[str] | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -234,14 +305,29 @@ def row_shape(raw: Any, *, sandbox: str, radices: Mapping[str, str] | None = Non
     A head is ``[self_address, marker, magnitude, marker, magnitude, ...]``. The trailing
     tail (``[["4-5-1", ...], ["parcel_1"]]``) is the row's LABEL and is content, so it is
     not part of the shape.
+
+    ``sandbox`` is a numbering's name or a sandbox token, read as the registry's by-name
+    lookups read it (the instance in scope answers first for its sandbox of that name). A
+    caller that has settled the numbering asks :func:`row_shape_in`.
     """
+    return _row_shape(raw, lambda token: _field_name(token, sandbox=sandbox), radices)
+
+
+def row_shape_in(raw: Any, *, numbering: str,
+                 radices: Mapping[str, str] | None = None) -> RowShape:
+    """:func:`row_shape`, for the numbering NAMED ``numbering``, read exactly: whoever is in
+    scope, the row is folded in the numbering its caller settled (:func:`_field_name_in`)."""
+    return _row_shape(raw, lambda token: _field_name_in(token, numbering=numbering), radices)
+
+
+def _row_shape(raw: Any, field_name: Any, radices: Mapping[str, str] | None) -> RowShape:
     head = _row_head(raw)
     if not head:
         return RowShape(layer="?", fields=())
     address = _text(head[0])
     layer = address.split("-", 1)[0] if "-" in address else "?"
     markers = [_text(head[i]) for i in range(1, len(head) - 1, 2)]
-    names = [_field_name(token, sandbox=sandbox) for token in markers]
+    names = [field_name(token) for token in markers]
     # ``radices`` — ``field address -> backing radix`` from the anchor — makes the shape
     # carry each field's parent too (see :class:`RowShape`).
     parents = ([_text(radices.get(_body(token), "")) for token in markers]
@@ -329,6 +415,7 @@ __all__ = [
     "is_misaligned",
     "misaligned_rows",
     "row_shape",
+    "row_shape_in",
     "sandbox_of",
     "unresolved_markers",
 ]

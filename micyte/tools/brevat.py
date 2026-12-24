@@ -10,20 +10,19 @@ carries: each tab is another tool's ``panel_payload`` under ``container:"tabbed"
 ERP can be rearranged, or a vertical assembled from the same parts, without touching the
 tools themselves.
 
-The generalized lineage is Brevat; the package offered to farm instances will be
-**Brevat – Farmers** (the specialized lineage that adds geometry, planting, consumption
-and the Flora & Fauna taxonomy, and retires ``agronomics`` only at live parity —
-TASK-2026-08-14-002 AC-4). Generic Brevat deliberately holds NO farm geometry: a
-``farm_profile`` stays what makes a sandbox a farm, and the operator's rule keeps
-profile-like documents in the ``system`` sandbox.
+The generalized lineage is Brevat, and it sells: products, supply, sales and the standing
+offer. Generic Brevat deliberately holds NO farm geometry: a ``farm_profile`` stays what
+makes a sandbox a farm, and the operator's rule keeps profile-like documents in the
+``system`` sandbox.
 
-## The Farmers specialization is discovered by SHAPE, not declared by a second hub
+## The farm tabs were lifted here by shape until 2026-10-19; they are the Almanac's
 
-A sandbox holding a ``farm_profile`` IS a farm — the house rule for instance kind — so
-this hub appends the farm tabs (built by the ``agronomics_viewer`` LIBRARY: Farm, Plan,
-Network, Flora & Fauna) exactly there, and titles itself **Brevat – Farmers**. One hub,
-no second rail icon, and ``agronomics`` retired to the library that builds those tabs
-once parity across both farms was verified (AC-4).
+A sandbox holding a ``farm_profile`` IS a farm — the house rule for instance kind — and
+until 2026-10-19 this hub appended the farm tabs (built by the ``agronomics_viewer``
+LIBRARY) exactly there and titled itself "Brevat – Farmers". The operator then named the
+Almanac as the home of fields, plots and taxa, and a tool belongs to one lineage: the
+Almanac (`almanac.py`, a DECLARED app descending from Oveure) lifts the Farm and Plan tabs
+now and draws the taxa itself. Brevat is Brevat on a farm too.
 
 The ledger tabs are the Farmers-phase REBUILD (`ledger_books`): append-path tables whose
 rows are the minted archetypes — `invoice` for supply and sales (the document carries
@@ -34,16 +33,15 @@ the table it summarizes cannot disagree.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import as_text
+from micyte.engine import Engine, as_engine, engine_handed, panel_kwargs
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._composition import composed_ids
 from ._registry import register
-from .agronomics_viewer import COMPOSES as AGRONOMICS_COMPOSES
 from .ledger_books import OfferLedger, ProductCatalog, SalesLedger, SupplyLedger
 from .stock_ledger import StockLedger
 
@@ -57,8 +55,9 @@ TAB_QUERY = "brevat_tab"
 DEFAULT_TAB = "overview"
 
 
-def _overview(*, authority_db_file: Path | None, sandbox: str) -> dict[str, Any]:
+def _overview(*, engine: Engine, sandbox: str) -> dict[str, Any]:
     """The books at a glance, from the SAME row builders the three tables use."""
+    engine = as_engine(engine)
     from micyte.core import archetypes as arc
 
     from . import _node_names as nn
@@ -75,13 +74,12 @@ def _overview(*, authority_db_file: Path | None, sandbox: str) -> dict[str, Any]
         offer_rows,
     )
 
-    if authority_db_file is None or not sandbox:
+    if not engine.configured or not sandbox:
         return {"schema": _SCHEMA, "container": "synopsis", "title": "Overview",
                 "items": [], "count_label": "no sandbox selected"}
 
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-    store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+    store = engine.store
     library = store.read_documents_by_sandbox(
         tenant_id=_TENANT_DEFAULT, sandbox=arc.ARCHETYPE_SANDBOX)
     registry = arc.registry_for(library)
@@ -114,7 +112,7 @@ def _overview(*, authority_db_file: Path | None, sandbox: str) -> dict[str, Any]
                               ("Offers", OFFER_DOC, "offer")):
         document = _doc(name)
         if document is None:
-            items.append({"label": f"{label} — no {name} document yet; install Brevat",
+            items.append({"label": f"{label} — no {name} document yet; install ERP",
                           "figure": "none"})
             continue
         if kind == "entry":
@@ -166,14 +164,14 @@ TABS: tuple[tuple[str, str, Any], ...] = (
 #: builds, and two lists of the same thing drift.
 COMPOSES: tuple[str, ...] = composed_ids(
     factory() for _tab, _label, factory in TABS if factory is not None
-) + AGRONOMICS_COMPOSES
+)
 
 
 class Brevat:
     """The surfaces an instance that sells goods needs, in one place."""
 
     tool_id = TOOL_ID
-    label = "Brevat"
+    label = "ERP"
     # UI copy: the rail hover. One sentence from the user's side — the each-tab-is-
     # the-standalone-tool rule lives in the class docstring, not in a tooltip.
     summary = "Track products, supply, sales and your standing offer."
@@ -193,7 +191,7 @@ class Brevat:
     requires = ToolRequirement(documents_any=(
         DocumentRequirement(
             name="farm_profile", archetype="farm_profile_identity",
-            why="a farm — the Farmers tabs light where this document is"),
+            why="a farm — a sandbox that sells what it grows"),
         DocumentRequirement(
             name="invoices", archetype="invoice",
             why="the supply book"),
@@ -207,8 +205,9 @@ class Brevat:
     # No `writes`: each pane owns its own, and `_write_owners` refuses a second
     # declaration of an action — the composite rule all three hubs share.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         query = dict(extra_query or {})
@@ -218,13 +217,13 @@ class Brevat:
             try:
                 if tool is None:
                     payload = _overview(
-                        authority_db_file=authority_db_file, sandbox=sandbox)
+                        engine=engine, sandbox=sandbox)
                     pane_tool_id = "brevat_overview"
                 else:
                     instance = tool()
                     pane_tool_id = instance.tool_id
                     kwargs: dict[str, Any] = {
-                        "authority_db_file": authority_db_file,
+                        **panel_kwargs(instance, engine),
                         "sandbox_id": sandbox,
                         "document_id": (
                             document_id if query.get(TAB_QUERY) == tab_id else ""),
@@ -248,33 +247,8 @@ class Brevat:
                 "panel_payload": payload,
             })
 
-        # The Farmers specialization, by SHAPE: a sandbox holding `farm_profile` is a
-        # farm, so the farm tabs are LIFTED from the agronomics builder — its whole
-        # tabbed payload built once by the same code that served it as a standalone hub,
-        # its tabs appended here. Their ids (farm/plan/network/taxonomy) do not collide
-        # with this hub's; their sub-tab params ride `extra_query` untouched.
-        farmers = False
-        if authority_db_file is not None and sandbox and self._is_farm(
-            authority_db_file, sandbox
-        ):
-            try:
-                from .agronomics_viewer import AgronomicsViewer
-
-                lifted = AgronomicsViewer().build_panel_payload(
-                    authority_db_file=authority_db_file, sandbox_id=sandbox,
-                    document_id=document_id, datum_address=datum_address,
-                    extra_query=query,
-                )
-                panes.extend(lifted.get("tabs") or ())
-                farmers = True
-            except Exception as exc:  # pragma: no cover — defensive
-                panes.append({
-                    "id": "farm", "label": "Farm", "tool_id": "agronomics",
-                    "panel_payload": {
-                        "schema": _SCHEMA, "error": f"farm tabs failed: {exc}"},
-                })
-                farmers = True
-
+        # The farm tabs were LIFTED here by shape until 2026-10-19; they are the
+        # Almanac's now (`almanac.py`, one tool, one lineage). Brevat sells.
         ids = [pane["id"] for pane in panes]
         active = as_text(query.get(TAB_QUERY)) or DEFAULT_TAB
         if active not in ids:
@@ -282,22 +256,12 @@ class Brevat:
         return {
             "schema": _SCHEMA,
             "container": "tabbed",
-            "title": "Brevat – Farmers" if farmers else "Brevat",
+            "title": "ERP",
             "sandbox_id": sandbox,
             "active_tab": active,
             "tab_query_param": TAB_QUERY,
             "tabs": panes,
         }
-
-    def _is_farm(self, authority_db_file: Path | str, sandbox: str) -> bool:
-        """Shape, not a list: the sandbox is a farm iff it holds a `farm_profile`."""
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
-
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
-        from .job_manager import _document_named
-
-        return bool(_document_named(
-            store, tenant_id=_TENANT_DEFAULT, sandbox=sandbox, name="farm_profile"))
 
 
 register(Brevat())

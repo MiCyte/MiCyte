@@ -26,6 +26,7 @@ Dry run by default. Every step prints what it did; nothing leaves this host with
 from __future__ import annotations
 
 import argparse
+import importlib.machinery
 import importlib.util
 import os
 import re
@@ -49,7 +50,25 @@ PUBLIC_SCRIPTS = (
     "release_gate_scan.py", "lock_archetypes.py", "lock_packages.py",
     "audit_mss_invariants.py", "repair_mss_invariants.py", "publish_micyte.py",
 )
-EXCLUDED_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache"}
+EXCLUDED_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", "target"}
+#: The source trees the cut carries whole: the Python engine and the Rust core beside it
+#: (`native/`, a Cargo workspace). `release_gate_scan.exported_paths` reads this same tuple,
+#: so the scan reads exactly what ships.
+PUBLIC_TREES = ("micyte", "native")
+
+#: What an OUTSIDE contributor needs, carried into the cut (TASK-2026-11-03-001).
+#: The export replaces everything but ``.git``, so a file committed straight to the public
+#: repository is deleted by the next release — these have to travel with the cut or they do
+#: not exist there. ``03-packet.yml`` is deliberately absent: it is the maintainers' form and
+#: it names the private deliberation system. ``CODEOWNERS`` is absent too — a pull request to
+#: a generated repository is a proposal, not a merge, so routing review there would promise
+#: something this repository cannot do (``docs/CONTRIBUTING.md`` says so out loud).
+PUBLIC_GITHUB_FILES = (
+    ".github/pull_request_template.md",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/ISSUE_TEMPLATE/01-defect.yml",
+    ".github/ISSUE_TEMPLATE/02-app.yml",
+)
 
 #: The public repository's own CI, written into every export. The suite it runs is
 #: `micyte/tests` — the tests that exercise micyte.* alone and name no private literal
@@ -88,8 +107,84 @@ jobs:
           python-version: "3.13"
       - run: pip install -e . "pytest>=9.0.0" "pytest-subtests>=0.14.0"
       - run: pytest micyte/tests -q
+  native:
+    name: native (the Rust core)
+    # The MSS core in native/: formatted, linted, tested, and built for WebAssembly. The
+    # toolchain is the one native/rust-toolchain.toml pins, and --locked builds what
+    # Cargo.lock says. Python 3.13 is for PyO3's build script, which reads the interpreter.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build -p mss-wasm --target wasm32-unknown-unknown --release --locked
+      - name: the Python binding returns what the reference returns
+        # The wheel is built from this checkout and installed beside the package; the
+        # differential test is told the core must be there, so a build that lost it fails
+        # instead of skipping the comparison.
+        working-directory: .
+        run: |
+          pip install -e . "maturin==1.16.0" "pytest>=9.0.0" "pytest-subtests>=0.14.0"
+          maturin build --release --locked -m native/mss-python/Cargo.toml --out dist
+          pip install --no-deps dist/micyte_native-*.whl
+          MICYTE_NATIVE_REQUIRED=1 python -m pytest -q micyte/tests/unit/test_the_native_codec_agrees_with_the_reference.py
 """
 
+
+#: The Developer Certificate of Origin check, written into every export beside the tests
+#: (TASK-2026-11-03-001, O3: outside contributions carry a DCO sign-off). The export
+#: replaces everything but ``.git``, so this file travels with the cut or the next release
+#: deletes it; the same bytes sit in MiCyte/Gadgets, MiCyte/Registrar and MiCyte/TXA. It
+#: runs no third-party action, and never on ``pull_request_target``.
+PUBLIC_DCO_WORKFLOW = r"""name: DCO
+
+# Every commit in a pull request carries the author's sign-off (`git commit -s`):
+# "Signed-off-by: <author name> <author email>", the Developer Certificate of Origin
+# (https://developercertificate.org). Merge commits are skipped. No third-party action
+# runs here: the commits are read with the workflow's own read-only token.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  DCO:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every commit is signed off by its author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          bad=0
+          while IFS=$'\t' read -r sha parents name email message; do
+            if [ "$parents" -gt 1 ]; then continue; fi
+            want="Signed-off-by: $name <$email>"
+            if printf '%s' "$message" | base64 -d | sed 's/[[:space:]]*$//' | grep -Fqix -- "$want"; then
+              echo "ok   ${sha:0:12}"
+            else
+              echo "::error::${sha:0:12} has no line '$want'. Sign it off with: git commit -s --amend (or git rebase --signoff)"
+              bad=1
+            fi
+          done < <(gh api "repos/$REPO/pulls/$PR/commits" --paginate \
+            --jq '.[] | [.sha, (.parents | length), .commit.author.name, .commit.author.email, (.commit.message | @base64)] | @tsv')
+          exit "$bad"
+"""
 
 def _gate_module():
     spec = importlib.util.spec_from_file_location("release_gate_scan", REPO_ROOT / "scripts" / "release_gate_scan.py")
@@ -151,7 +246,8 @@ def export(out: Path, *, clone: bool = True) -> Path:
             continue
         shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
     gate = _gate_module()
-    files = _copy_tree(REPO_ROOT / "micyte", repo / "micyte")
+    files = sum(_copy_tree(REPO_ROOT / tree, repo / tree) for tree in PUBLIC_TREES
+                if (REPO_ROOT / tree).is_dir())
     for rel in gate.tracked_docs(REPO_ROOT):
         if gate.is_private(rel):
             continue
@@ -171,6 +267,16 @@ def export(out: Path, *, clone: bool = True) -> Path:
     workflow.parent.mkdir(parents=True, exist_ok=True)
     workflow.write_text(PUBLIC_WORKFLOW, encoding="utf-8")
     files += 1
+    (workflow.parent / "dco.yml").write_text(PUBLIC_DCO_WORKFLOW, encoding="utf-8")
+    files += 1
+    for rel in PUBLIC_GITHUB_FILES:
+        source = REPO_ROOT / rel
+        if not source.exists():
+            continue
+        dest = repo / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, dest)
+        files += 1
     _run(["git", "add", "-A"], cwd=repo)
     print(f"exported {files} files into {repo} ({'clone' if cloned else 'fresh repository'})")
     return repo
@@ -191,18 +297,47 @@ def gate(repo: Path) -> bool:
     return result.returncode == 0
 
 
+def _without_the_private_tree(pythonpath: str, cwd: Path) -> list[str]:
+    """The entries of ``pythonpath`` through which nothing of this private tree is reachable:
+    not this tree itself, and not a directory or an archive ``fnd_app`` imports from. Each is
+    read as the child reads it, from its working directory ``cwd`` when it is relative (an
+    empty entry is ``cwd`` itself). The others are kept, in their order and as written."""
+    source = os.path.realpath(REPO_ROOT)
+    kept = []
+    for entry in pythonpath.split(os.pathsep) if pythonpath else ():
+        where = os.path.join(cwd, entry)
+        if os.path.realpath(where) == source:
+            continue
+        if importlib.machinery.PathFinder.find_spec("fnd_app", [where]) is not None:
+            continue
+        kept.append(entry)
+    return kept
+
+
 def run_public_suite(repo: Path) -> bool:
     """Run ``micyte/tests`` INSIDE the export, as the public repository's CI will.
 
     The v0.4.0 cut shipped three tests that loaded `scripts/mint_archetype_sandbox.py`
     by path — a script the cut does not carry — and the public repository's first CI run
     failed on collection. The export is what gets published, so the export is what runs.
+
+    The export is first on the child's PYTHONPATH, so `micyte` is the cut's; the caller's
+    entries follow it. They were replaced, which dropped whatever the caller's path carried
+    for every process it starts: a harness's sitecustomize, a test session's guard
+    (side-2026-11-03-0058). Kept whole, they let the export's suite reach what the cut does
+    not carry: run where the caller's path names this tree (the health gate exports it), a
+    test there found `fnd_app`, and `scripts.mint_archetype_sandbox` through this tree's
+    `scripts/` (side-2026-11-03-0108). So every entry this tree is reachable through is left
+    out, and the run proves the cut imports nothing outside itself whatever the caller's
+    PYTHONPATH.
     """
     tests = repo / "micyte" / "tests"
     if not tests.is_dir():
         print("public suite: none exported")
         return True
-    env = dict(os.environ, PYTHONPATH=str(repo), PRIVATE_DIR=str(repo / ".no-private"))
+    inherited = _without_the_private_tree(os.environ.get("PYTHONPATH", ""), repo)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(repo), *inherited]),
+               PRIVATE_DIR=str(repo / ".no-private"))
     result = subprocess.run(
         [sys.executable, "-m", "pytest", str(tests), "-q", "-p", "no:cacheprovider"],
         cwd=repo, env=env, capture_output=True, text=True, check=False)
@@ -231,6 +366,13 @@ def changelog_section(version_text: str) -> str:
     return match.group(1).strip() + "\n"
 
 
+def _has_history(repo: Path) -> bool:
+    """Whether ``repo`` holds a commit: a clone does, the fresh repository export() falls back to
+    when the clone fails does not."""
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo,
+                          capture_output=True).returncode == 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
@@ -242,6 +384,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rehearse", action="store_true",
                         help="export, gate and build only — the tag may already exist (CI, and a local check)")
     args = parser.parse_args(argv)
+    # --apply pushes onto main's history, and these two export into a fresh repository with
+    # none: the push is a non-fast-forward, which git refuses without --force and main's
+    # ruleset refuses with it. Say so now, not after the gate and the wheel build.
+    if args.apply and (args.no_clone or args.rehearse):
+        flag = "--no-clone" if args.no_clone else "--rehearse"
+        print(f"REFUSED: {flag} exports into a fresh repository, and --apply needs a clone of "
+              f"{PUBLIC_REPO}: pushing a history unrelated to main is refused")
+        return 2
 
     tag = f"v{version()}"
     if args.rehearse:
@@ -263,6 +413,10 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(f"{args.get_page.name} offers {version()}")
     repo = export(args.out, clone=not args.no_clone)
+    if args.apply and not _has_history(repo):
+        print(f"REFUSED: the clone of {PUBLIC_REPO_URL} failed, so {repo} is a fresh repository "
+              "and --apply could not push it onto main; nothing was gated or built")
+        return 2
     if args.skip_gate:
         print("!! RELEASE GATE SKIPPED (--skip-gate) — cutting UNGATED")
     elif not gate(repo):

@@ -81,8 +81,8 @@ LEGAL_ENTITY_DOCUMENT = "legal_entity"
 # the msn (registrar `msn_id`, 3-1-2) is keyed under the marker that follows it — the
 # registrar's `title` — and the slug under the registrar's `lcl_id`. Resolved in the
 # REGISTRAR namespace because `legal_entity` is a registrar document.
-MSN_FIELD = _fr.marker(_fr.REGISTRAR, "title")
-SLUG_FIELD = _fr.marker(_fr.REGISTRAR, "lcl_id")
+MSN_FIELD = _fr.marker_in(_fr.REGISTRAR, "title")
+SLUG_FIELD = _fr.marker_in(_fr.REGISTRAR, "lcl_id")
 
 # Words that read wrong under a plain title-case: legal suffixes ("Llc") and
 # acronyms ("Fnd Ebi"). A rule about how WORDS render — deliberately not a
@@ -99,12 +99,35 @@ _WORD_RENDERINGS: dict[str, str] = {
     "gis": "GIS",
     "txa": "TXA",
     "lcl": "LCL",
+    # Not an acronym: a name its owner spells one way (2026-12-10, "`AgNet` ... Enforce this
+    # 'Rename' everywhere"). Title-casing wrote a third spelling, "Agnet", wherever the
+    # token was shown: on the Docs bar's switch and under a source.
+    "agnet": "AgNet",
 }
 
 
 def prettify_token(token: str) -> str:
-    """``a_sandbox_token_llc`` -> ``A Sandbox Token LLC``."""
-    return " ".join(_WORD_RENDERINGS.get(word, word.title()) for word in (token or "").split("_") if word)
+    """``a_sandbox_token_llc`` -> ``A Sandbox Token LLC``.
+
+    A word is capitalised, never re-cased: ``HVAC`` stays ``HVAC`` where ``str.title`` read
+    ``Hvac``, which is the label lens's rule (``words``). A lower-case acronym still needs
+    its rendering above."""
+    return " ".join(_WORD_RENDERINGS.get(word, word[:1].upper() + word[1:])
+                    for word in (token or "").split("_") if word)
+
+
+def sentence_token(token: str) -> str:
+    """``a_sandbox_token_llc`` -> ``A sandbox token LLC``: a title read as a sentence.
+
+    The words are spelled as :func:`prettify_token` spells them (one table of words, two
+    ways of capitalising the rest): the first word is capitalised, a later one is left as
+    it is stored, and a word the table knows is written as the table has it wherever it
+    falls. For a title that is WRITTEN DOWN, where a name its owner spells one way must not
+    be given a second spelling and kept."""
+    words = [word for word in (token or "").split("_") if word]
+    return " ".join(
+        _WORD_RENDERINGS.get(word, word[:1].upper() + word[1:] if at == 0 else word)
+        for at, word in enumerate(words))
 
 
 @dataclass(frozen=True)
@@ -274,12 +297,22 @@ def _slug_for_msn(legal_entity: Any, msn_id: str) -> str | None:
     """The entity slug ``legal_entity`` binds to ``msn_id`` — scans its rows only.
 
     ``None`` when the registrar does not know the msn, or binds it ambiguously.
+
+    The cell is DECODED, as :func:`_profile_titles` decodes a title: a slug can be stored
+    as a babelette (its words as ASCII bits), and an instance with no title of its own is
+    labelled by its slug. Read raw, one was: the switcher and every Profile's connection
+    card printed 512 ones and zeros for a business whose name the Network list, which
+    decodes the same node's title, spelled correctly (the owner's design review,
+    2026-12-06). A plain slug passes through unchanged.
     """
+    from micyte.core.datum_ops.datum_resolve import decode_label
+
     slugs = {
-        str(fields.get(SLUG_FIELD))
+        decode_label(str(fields.get(SLUG_FIELD))).strip()
         for row in _rows_of(legal_entity)
         if (fields := _row_fields(row)).get(MSN_FIELD) == msn_id and fields.get(SLUG_FIELD)
     }
+    slugs.discard("")
     return slugs.pop() if len(slugs) == 1 else None
 
 
@@ -374,6 +407,13 @@ class PortalInstance:
         `profile_title` is human text an instance wrote about itself ("Boutique Homes
         NEO"), so it is NOT put through `prettify_token` — that renders a snake_case slug
         and would take "Kai Kurokawa" apart. The two fallbacks are tokens and still are.
+
+        A "System" here has TWO causes and they need opposite remedies: the instance's
+        profile is genuinely empty (the operator has to say what the instance is), or its
+        `msn_profile` carries a title this process could not read because the namespace
+        claims were never replayed — see :func:`_profile_titles`. Only the first is
+        missing data. Check `profile_title` against the document's own rows before
+        calling an instance unnamed.
         """
         return self.profile_title or prettify_token(self.entity_slug or self.home_sandbox)
 
@@ -432,10 +472,27 @@ def _profile_titles(documents: Iterable[Any]) -> dict[str, str]:
 
     Absences are silent on purpose: an instance that has not been established yet has an
     empty profile, and :meth:`PortalInstance.label` says what happens then.
+
+    THIS READER IS ONLY CORRECT IN A PROCESS THAT HAS REPLAYED THE NAMESPACE CLAIMS.
+    Only three ``(msn, "system")`` pairs are claimed in `field_registry`'s hand table; the
+    rest live in the portal's own config and are replayed at boot by
+    ``apply_sandbox_namespaces``, which `create_app` calls before serving anything. A
+    script, a test or a REPL that skips that step does not error — every unclaimed
+    instance falls back to the name-keyed table, resolves ``system`` to the HOST's
+    numbering, finds no ``title`` where its own anchor put one, and draws "System".
+
+    Measured both ways on the live store 2026-10-26, nine instances: without the replay
+    three are named, with it eight are. That gap is the probe's, not the store's, and it
+    has now been read as missing data twice — TASK-2026-10-19-001's close-out note
+    ("no msn_profile title is recorded for them", against six instances that each had
+    one) and again on 2026-10-26. Before concluding that a title is absent, replay the
+    claims and look again; `fnd_app/tests/unit/test_instances.py` pins all three live row
+    shapes against exactly this mistake.
     """
     from micyte.core.datum_ops import archetype_shape as _ash
     from micyte.core.datum_ops import field_registry as fr
     from micyte.core.datum_ops.datum_resolve import as_text, decode_label, iter_marker_pairs
+    from micyte.core.instance_scope import use_instance
 
     out: dict[str, str] = {}
     for document in documents:
@@ -449,13 +506,20 @@ def _profile_titles(documents: Iterable[Any]) -> dict[str, str]:
             namespace = fr.namespace_for_sandbox(parsed.sandbox, msn_id=parsed.msn_id)
         except KeyError:
             continue
-        for row in _rows_of(document):
-            for marker, magnitude in iter_marker_pairs(_ash._row_head(row.raw)):
-                if _ash._field_name(as_text(marker), sandbox=namespace) != "title":
-                    continue
-                title = decode_label(magnitude).strip()
-                if title:
-                    out.setdefault(parsed.msn_id, title)
+        # Read in the DOCUMENT's own instance scope. `_field_name` resolves the namespace
+        # name it is handed through `field_registry._namespace`, where the ACTIVE scope's
+        # claim for a pair wins — and `system` is a namespace name and every instance's
+        # core sandbox name at once. Called inside a request scoped to a farm-numbered
+        # instance, `system` read as FARM and every other instance's `title` (3-1-5) read
+        # as `lcl_id`: the profile switcher drew them as "System" (2026-10-16).
+        with use_instance(parsed.msn_id):
+            for row in _rows_of(document):
+                for marker, magnitude in iter_marker_pairs(_ash._row_head(row.raw)):
+                    if _ash._field_name_in(as_text(marker), numbering=namespace) != "title":
+                        continue
+                    title = decode_label(magnitude).strip()
+                    if title:
+                        out.setdefault(parsed.msn_id, title)
     return out
 
 

@@ -34,36 +34,39 @@ def instance_msn_and_sandboxes(
     active = as_text(active_sandbox)
     msn = as_text(active_instance_msn())
     if not msn and active:
-        with store._connect() as connection:
-            rows = connection.execute(
-                "SELECT DISTINCT msn_id FROM documents WHERE tenant_id=? AND sandbox=?",
-                (tenant_id, active),
-            ).fetchall()
+        holders = store.sandbox_holders(tenant_id=tenant_id, sandbox=active)
         # ONE holder resolves; several is the ambiguity the (msn, sandbox) addressing
         # exists for — `system` is four instances' name, and a LIMIT-1 guess here would
         # quietly merge somebody else's week into this calendar. No scope + ambiguous
         # name = answer for the active sandbox alone.
-        if len(rows) == 1:
-            msn = as_text(rows[0]["msn_id"])
+        if len(holders) == 1:
+            msn = next(iter(holders))
     if not msn:
         return "", ((active,) if active else ())
+    return msn, sandboxes_worked_in(
+        store, tenant_id=tenant_id, msn_id=msn, active_sandbox=active)
+
+
+def sandboxes_worked_in(
+    store: Any, *, tenant_id: str, msn_id: str, active_sandbox: str = ""
+) -> tuple[str, ...]:
+    """The sandboxes the instance ``msn_id`` WORKS in: every one it holds, less the
+    archetype library; the active sandbox alone where that leaves none.
+
+    The archetype LIBRARY is one of an instance's sandboxes and is never operator DATA: an
+    archetype is a blank instance, so a cross-sandbox contacts read found the blank
+    `natural_entity_profile` itself and listed it as a phantom contact — measured on
+    the live store, 27 rolodex rows of which 1 was the library's own blank.
+
+    One function because two callers settle WHOSE differently (a reader takes the instance
+    in scope first, a writer the msn its caller named) and must still agree on this.
+    """
     from micyte.core import archetypes as arc
 
-    with store._connect() as connection:
-        rows = connection.execute(
-            "SELECT DISTINCT sandbox FROM documents WHERE tenant_id=? AND msn_id=? "
-            "ORDER BY sandbox",
-            (tenant_id, msn),
-        ).fetchall()
-    # The archetype LIBRARY is one of FND's sandboxes and is never operator DATA: an
-    # archetype is a blank instance, so a cross-sandbox contacts read found the blank
-    # `natural_entity_profile` itself and listed it as a phantom contact — measured on
-    # the live store, 27 rolodex rows of which 1 was the library's own blank.
-    out = tuple(
-        as_text(row["sandbox"]) for row in rows
-        if as_text(row["sandbox"]) != arc.ARCHETYPE_SANDBOX
-    )
-    return msn, (out or ((active,) if active else ()))
+    active = as_text(active_sandbox)
+    names = store.sandbox_names(tenant_id=tenant_id, msn_id=as_text(msn_id))
+    out = tuple(name for name in names if name != arc.ARCHETYPE_SANDBOX)
+    return out or ((active,) if active else ())
 
 
 def instance_sandboxes(store: Any, *, tenant_id: str, active_sandbox: str) -> tuple[str, ...]:
@@ -73,7 +76,7 @@ def instance_sandboxes(store: Any, *, tenant_id: str, active_sandbox: str) -> tu
         store, tenant_id=tenant_id, active_sandbox=active_sandbox)[1]
 
 
-__all__ = ["instance_msn_and_sandboxes", "instance_sandboxes"]
+__all__ = ["instance_msn_and_sandboxes", "instance_sandboxes", "sandboxes_worked_in"]
 
 
 def sandbox_document_names(
@@ -91,13 +94,4 @@ def sandbox_document_names(
     whether the msn is part of the question. It is: every instance keeps a sandbox called
     ``system``.
     """
-    params: list[Any] = [tenant_id, sandbox]
-    clause = ""
-    if msn_id:
-        clause = " AND msn_id=?"
-        params.append(msn_id)
-    with store._connect() as connection:
-        rows = connection.execute(
-            "SELECT name, document_id FROM documents WHERE tenant_id=? AND sandbox=?"
-            + clause, tuple(params)).fetchall()
-    return {r["name"]: r["document_id"] for r in rows}
+    return store.document_ids_by_name(tenant_id=tenant_id, sandbox=sandbox, msn_id=msn_id)

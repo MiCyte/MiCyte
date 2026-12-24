@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A chip: the body with its die cut out, and three pins on each side. It is Devices'
+       mark as the operator's picture of Home draws it (2026-12-10), joined there to the
+       socket: what is seated in the instance and calls as itself. A mass, as the tiles'
+       glyphs are, with the pins drawn as strokes. -->
+  <path fill="#020202" stroke="none" fill-rule="evenodd" d="M8 5.75h8A2.25 2.25 0 0 1 18.25 8v8A2.25 2.25 0 0 1 16 18.25H8A2.25 2.25 0 0 1 5.75 16V8A2.25 2.25 0 0 1 8 5.75ZM10 10v4h4v-4Z"/>
+  <path d="M9 2.75v2.5M12 2.75v2.5M15 2.75v2.5M9 18.75v2.5M12 18.75v2.5M15 18.75v2.5M2.75 9h2.5M2.75 12h2.5M2.75 15h2.5M18.75 9h2.5M18.75 12h2.5M18.75 15h2.5"/>
+</svg>

@@ -5,7 +5,7 @@ names which record table the node opens. This says the rest — which document t
 in, which datum-address family they occupy, and which fields a record carries.
 
 It sits in ``core`` because two sides need the same answer and must not disagree: the write path
-(``lcl_write_runtime.create_instance``) builds a row from it, and the editor surface
+(``micyte.engine.local_domain.write.create_instance``) builds a row from it, and the editor surface
 (``lcl_editor``) builds the form from it. A form offering a field the writer would reject, or a
 writer accepting one the form never shows, is the class of bug this placement removes. It also
 keeps the MiCyte→FND boundary intact — the tools layer cannot import ``fnd_app``.
@@ -35,7 +35,7 @@ from typing import Any
 from . import field_registry as _fr
 from .datum_resolve import Markers, as_text, decode_label, iter_marker_pairs
 
-RF_TITLE = _fr.marker(_fr.FARM, "title")  # rf.3-1-2
+RF_TITLE = _fr.marker_in(_fr.FARM, "title")  # rf.3-1-2
 
 
 @dataclasses.dataclass(frozen=True)
@@ -224,7 +224,7 @@ def spec_from_declaration(
         row_family=DATA_ROW_FAMILY,
         title_field=fields[0].name if fields else "",
         fields=tuple(
-            dataclasses.replace(f, marker=_fr.marker(namespace, "title")) for f in fields
+            dataclasses.replace(f, marker=_fr.marker_in(namespace, "title")) for f in fields
         ),
     )
 
@@ -280,7 +280,7 @@ def load_specs(
 
     headers: dict[str, tuple[str, str, str]] = {}
     fields: dict[str, list[Field]] = {}
-    title_marker = _fr.marker(namespace, "title")
+    title_marker = _fr.marker_in(namespace, "title")
 
     for row in getattr(document, "rows", ()) or ():
         address = as_text(getattr(row, "datum_address", ""))
@@ -370,7 +370,7 @@ def _spec_head(row: Any) -> list | None:
 #: The marker a record row LEADS with, naming the lcl node the record is. This pair is what
 #: makes a datum document "organized foremost by lcl node address" in practice — every reader
 #: of these documents keys on it, and it is why a record is reachable FROM the tree.
-RF_RECORD_ID = _fr.marker(_fr.FARM, "lcl_id")  # rf.3-1-5
+RF_RECORD_ID = _fr.marker_in(_fr.FARM, "lcl_id")  # rf.3-1-5
 
 
 def build_record_head(spec: RecordSpec, *, address: str, node: str,
@@ -446,11 +446,43 @@ def validate_values(spec: RecordSpec, values: Mapping[str, Any]) -> str:
 
     An unknown field is refused rather than dropped: silently discarding it would leave the
     caller believing it was stored.
+
+    The field that NAMES a record (the spec's title field) is needed whether or not its
+    declaration marked it so. It is what the record's node is called and what every list
+    shows, so a record without one is a node nobody can tell from its neighbours. A type a
+    tenant declares makes its first field the title and may leave it unmarked.
     """
-    missing = [f.name for f in spec.fields if f.required and not str(values.get(f.name, "") or "").strip()]
+    missing = [f.name for f in spec.fields
+               if (f.required or f.name == spec.title_field)
+               and not str(values.get(f.name, "") or "").strip()]
     if missing:
         return f"record needs {', '.join(missing)}"
     unknown = sorted(set(values) - {f.name for f in spec.fields})
     if unknown:
         return f"record has no field(s) {', '.join(unknown)}"
+    for field in spec.fields:
+        why = value_refusal(str(values.get(field.name, "") or ""))
+        if why:
+            return f"record's {field.name} {why}"
+    return ""
+
+
+#: How many characters a record field keeps: its cell is a 512-bit label, eight bits a
+#: character (``labels.encode_label_bits``).
+FIELD_CHARS = 64
+
+
+def value_refusal(text: str) -> str:
+    """Why a record field cannot keep ``text``; ``""`` when it can.
+
+    A field's cell is a fixed-width label of plain characters. Until 2026-12-19 a longer
+    value or one with a character outside them was not refused: the encoder raised, and
+    whoever posted the record was answered a failure with no sentence in it. What is kept
+    reads back as it was written, so a value the reader would alter is refused too."""
+    if len(text) > FIELD_CHARS:
+        return (f"is {len(text)} characters long, and a record field keeps {FIELD_CHARS} "
+                "at most")
+    if any(not 32 <= ord(char) <= 126 for char in text):
+        return ("holds a character a record field does not keep: it keeps unaccented "
+                "letters, digits, spaces and the punctuation of a plain keyboard, on one line")
     return ""

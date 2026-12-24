@@ -83,7 +83,8 @@ CONTAINERS: tuple[str, ...] = ("slot_grid", "record_line", "tree", "glyph_canvas
 #:                   draws that document's own viewscope inline. This is the composition
 #:                   edge: `administrative_entity_profile` carries `region_polygon_ref`, so
 #:                   a jurisdiction draws its own boundary without a bespoke map viewer.
-PRIMITIVES: tuple[str, ...] = ("field_pair", "node_chip", "map_ring", "text", "reference", "symbol")
+PRIMITIVES: tuple[str, ...] = ("field_pair", "node_chip", "map_ring", "text", "reference", "symbol",
+                               "swatch")
 
 #: The primitives a viewscope can EDIT, and the ones it must refuse.
 #:
@@ -114,6 +115,7 @@ NOT_EDITABLE_BECAUSE: dict[str, str] = {
     "reference": "this names another document; edit that document instead",
     "map_ring": "this is geometry, and a coordinate run is not text",
     "symbol": "this is an icon leaflet, picked from the sprite",
+    "swatch": "this is a colour, typed as #rrggbb where its owner's door checks it",
 }
 
 #: The primitive a slot gets when it declares none, by the field's own kind. Keyed on the
@@ -126,6 +128,8 @@ DEFAULT_PRIMITIVE: dict[str, str] = {
     "lcl_id": "node_chip",
     "entity_kind": "node_chip",
     "icon_ref": "symbol",
+    # A colour (`color_field`): three base-256 digits, drawn as the colour they denote.
+    "brand_color": "swatch",
     "region_polygon_ref": "reference",
     "hyphae_ref": "reference",
     "observed_by": "reference",
@@ -234,7 +238,7 @@ def build_viewscope_rows(
     viewscope: Viewscope, *, namespace: str = _fr.ARCHETYPE
 ) -> list[dict[str, Any]]:
     """A viewscope as datum rows. The inverse of :func:`load_viewscopes`."""
-    title = _fr.marker(namespace, "title")
+    title = _fr.marker_in(namespace, "title")
     rows: list[dict[str, Any]] = [
         {
             "datum_address": f"{CONTAINER_FAMILY}-1",

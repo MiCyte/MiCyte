@@ -18,7 +18,6 @@ stated reason rather than rendered. A viewscope over 26,670 auction rows is not 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
@@ -29,6 +28,7 @@ from micyte.core.datum_ops import viewscope as vs
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label, iter_marker_pairs
 from micyte.core.document_naming import parse_canonical_document_id
 from micyte.core.structures.hops import decode_hops_coordinate_token
+from micyte.engine import Engine, as_engine
 
 from ._node_names import EMPTY_INDEX, name_index_for
 
@@ -218,7 +218,7 @@ def _sandbox_radices(
 #: declare itself to be.
 #:
 #: The finer classification of a legal entity — producer, orchard, food hub — belongs to
-#: the AGNET channel, which builds those profiles over msn_ids it already assumes are
+#: the AgNet channel, which builds those profiles over msn_ids it already assumes are
 #: legal entities carrying the registrar's own type indicator. That is the first place
 #: the distinction is relevant, and it is not here.
 #:
@@ -372,6 +372,12 @@ def _slot_payload(
         # renderer never has to know where the shared pool is mounted — the same contract
         # `renderTypeIcon` already reads for the taxonomy tree, rather than a second one.
         payload["icon_url_prefix"] = ICON_URL_PREFIX
+    if slot.primitive == "swatch":
+        # The colour each cell denotes, as #rrggbb, beside the cell: "" for one that holds
+        # no colour, so the renderer can say so rather than draw black.
+        from micyte.core.datum_ops.color_field import hex_of
+
+        payload["colors"] = [hex_of(cell) for cell in cells]
     if slot.primitive in ("node_chip", "reference"):
         resolved = [names.name_for(cell) for cell in cells]
         if any(resolved):
@@ -404,7 +410,7 @@ def _document_identity(document_id: str) -> tuple[str, str, str]:
 
 def build_viewscope_payload(
     *,
-    authority_db_file: Path | None,
+    engine: Engine,
     tenant_id: str = TENANT_DEFAULT,
     document_id: str,
     archetype: str = "",
@@ -412,17 +418,17 @@ def build_viewscope_payload(
     space_root: str = "",
 ) -> dict[str, Any]:
     """The ``panel_payload`` for one document, or an envelope saying why there is none."""
+    engine = as_engine(engine)
     def empty(reason: str, **extra: Any) -> dict[str, Any]:
         return {"schema": SCHEMA, "container": "", "document_id": document_id,
                 "reason": reason, **extra}
 
-    if authority_db_file is None:
+    if not engine.configured:
         return empty("authority database not configured")
     # Lazy, matching `_archetype.read_sandbox_catalog`: keeps the tools layer free of an
     # adapter import at module scope.
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-    store = SqliteSystemDatumStoreAdapter(authority_db_file)
+    store = engine.store
 
     # The sandbox comes off the ID, not out of the document, so everything below can be
     # decided without reading it. `address_nodes` is 27 MB and 203 MB of row objects; the
@@ -637,6 +643,14 @@ def build_viewscope_payload(
         for group in scope.groups
     ]
     payload["datum_address"] = matched[0][0].datum_address if matched else ""
+    # What a person may DO to this one subject from its drawing — the acts the tool that
+    # owns the archetype declares (`_registry.acts_for_archetype`). Carried on the
+    # slot_grid only: it is the one container with ONE subject to act on. Both doors
+    # that draw a profile — the Compendium's face and the in-card View — come through
+    # here, so neither can offer an act the other does not.
+    from ._registry import acts_for_archetype
+
+    payload["acts"] = [act.as_payload() for act in acts_for_archetype(primary)]
 
     if depth < MAX_REFERENCE_DEPTH:
         _resolve_references(payload, store=store, tenant_id=tenant_id, sandbox=sandbox, depth=depth)
@@ -644,7 +658,7 @@ def build_viewscope_payload(
 
 
 def viewscope_pane(
-    authority_db_file: Path | None,
+    engine: Engine,
     *,
     sandbox: str,
     names: tuple[str, ...],
@@ -663,11 +677,11 @@ def viewscope_pane(
     came to render a sandbox's ANCHOR in four of seven sandboxes. A pane that cannot find
     its subject should say so, not draw whatever was first.
     """
-    if authority_db_file is None:
+    engine = as_engine(engine)
+    if not engine.configured:
         return {"schema": SCHEMA, "container": "", "reason": "authority database not configured"}
-    from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-    store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+    store = engine.store
     for name in names:
         if True:
             found = store.document_id_for(
@@ -675,7 +689,7 @@ def viewscope_pane(
             row = {"document_id": found} if found else None
             if row is not None:
                 return build_viewscope_payload(
-                    authority_db_file=Path(authority_db_file),
+                    engine=engine,
                     tenant_id=tenant_id,
                     document_id=row["document_id"],
                     archetype=archetype,
@@ -872,7 +886,7 @@ def _resolve_references(
                 slot["reference_reason"] = f"no document named {target!r} in {sandbox}"
                 continue
             slot["reference"] = build_viewscope_payload(
-                authority_db_file=store._db_file,
+                engine=store._db_file,
                 tenant_id=tenant_id,
                 document_id=resolved,
                 depth=depth + 1,
@@ -918,5 +932,21 @@ def local_domain_document_id(
     return ""
 
 
+def read_local_domain_log(store: Any, *, tenant_id: str, sandbox: str, msn_id: str = ""):
+    """The sandbox's local domain read as its log (`local_domain.read_log`), found BY NAME
+    through the index (:func:`local_domain_document_id`), or ``None`` when it holds none.
+
+    The one targeted read of a tree. Three readers carried their own, one of them by reading
+    the whole sandbox to find a single document, and a script imported a private one.
+    """
+    from micyte.core.datum_ops import local_domain as _ld
+
+    document_id = local_domain_document_id(store, tenant_id=tenant_id, sandbox=sandbox,
+                                           msn_id=msn_id)
+    document = (store.read_authoritative_document(tenant_id=tenant_id, document_id=document_id)
+                if document_id else None)
+    return _ld.read_log(document) if document is not None else None
+
+
 __all__ = ["MAX_RENDERED_ROWS", "SCHEMA", "build_viewscope_payload", "read_document",
-           "rows_for_archetype", "viewscope_pane"]
+           "read_local_domain_log", "rows_for_archetype", "viewscope_pane"]

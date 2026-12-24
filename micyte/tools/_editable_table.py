@@ -138,18 +138,24 @@ ACTION_MODES = ("post", "toggle", "nav", "param")
 
 
 def post_action(
-    key: str, *, label: str, title: str = "", extra: dict[str, Any], confirm: str = ""
+    key: str, *, label: str, title: str = "", extra: dict[str, Any], confirm: str = "",
+    route: str = "",
 ) -> dict[str, Any]:
     """A button that re-posts the row with ``extra`` merged in.
 
     The row's current field values travel with it, so the write route sees the same shape
     a save does and needs no second entry point. ``confirm`` is the browser prompt shown
-    first — supply it for anything that removes a record.
+    first — supply it for anything that removes a record, or sends something.
+
+    ``route`` is the door the action posts to when it is NOT the table's own ``save_route``
+    — a door that dispatches on its path (the contacts door takes its action from the
+    path segment) needs its own spelling. Blank keeps the save route, which is what every
+    action before 2026-10-28 posted to.
     """
     if not extra:
         raise ValueError(f"row action {key!r} posts nothing; give it the keys it should send")
     return {"key": key, "mode": "post", "label": label, "title": title or label,
-            "extra": dict(extra), "confirm": confirm}
+            "extra": dict(extra), "confirm": confirm, "route": str(route or "").strip()}
 
 
 def toggle_action(

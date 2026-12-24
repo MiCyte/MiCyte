@@ -32,6 +32,7 @@ and each says so at the top; neither describes a region you can compose today.
 
 ## Addressing, Naming, and Authority
 
+- [msn_address_convention.md](msn_address_convention.md) — what each segment of an msn denotes; the seat, unknown-seat, county-equivalent and re-key rules
 - [datum_document_naming_taxonomy.md](datum_document_naming_taxonomy.md)
 - [mos_authority_enforcement.md](mos_authority_enforcement.md)
 - [mos_database_schema_addendum.md](mos_database_schema_addendum.md)

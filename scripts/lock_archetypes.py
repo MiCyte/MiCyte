@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +33,26 @@ DEFAULT_OUT = REPO_ROOT / "micyte" / "tools" / "_archetypes.lock.json"
 SANDBOX = "archetype"
 
 
+def _sqlite_uri(db_file: str | Path, query: str = "mode=ro") -> str:
+    """``db_file`` as an SQLite ``file:`` URI carrying ``query``, its path percent-encoded.
+
+    SQLite ends a URI's path at its first ``?`` or ``#`` and decodes every ``%HH`` in it, so
+    a path written into the URI as it stands names another file under a directory named
+    with one of them. A NUL byte is refused, as ``sqlite3.connect`` refuses a path holding
+    one: its escape, ``%00``, would end the path there and open the file named before it.
+    This is ``micyte.adapters.sql._sqlite.sqlite_uri`` in the standard library: the script
+    imports nothing from the repository at module level, and
+    ``test_a_scripts_sqlite_uri_escapes_its_path`` holds the two to the same URIs and this
+    one to the refusal."""
+    raw = os.fsencode(db_file)
+    if 0 in raw:  # 0 is the NUL byte: an int is found by memchr
+        raise ValueError(f"embedded null byte in a store path: {db_file!r}")
+    authority = "//" if raw.startswith(b"/") else ""
+    return f"file:{authority}{urllib.parse.quote(raw, safe='/')}?{query}"
+
+
 def read_library(db: Path, *, tenant: str) -> dict[str, str]:
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as cx:
+    with sqlite3.connect(_sqlite_uri(db), uri=True) as cx:
         rows = cx.execute(
             "SELECT name, document_id FROM documents WHERE tenant_id=? AND sandbox=? "
             "AND is_anchor=0 ORDER BY name", (tenant, SANDBOX)).fetchall()

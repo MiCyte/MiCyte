@@ -42,7 +42,9 @@ document.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import threading
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -357,24 +359,91 @@ def build_registry(documents: Any) -> ArchetypeRegistry:
     return ArchetypeRegistry(tuple(parsed))
 
 
-#: Bounded memo so a per-request read does not re-fold the library. Keyed on the archetype
-#: documents' ids, which carry their content hash — so any edit to any archetype is a new
-#: key, and a stale registry is not reachable. Two entries, for the same reason the catalog
-#: cache is bounded to two: an unbounded one cost +293 MiB per test on 2026-08-05.
-_REGISTRY_CACHE: dict[tuple[str, ...], ArchetypeRegistry] = {}
+#: Bounded memo so a per-request read does not re-fold the library. Keyed on what
+#: :func:`build_registry` reads of each member (:func:`_member_key`), in the order given, and
+#: never on the ids alone: an id is not its content. The replace door keeps a document's id
+#: while its rows change, so until 2026-11-03 a member re-shaped under its own id kept its
+#: key, and a warm process folded the shape the member HAD until the memo happened to evict
+#: it (side-2026-11-03-0002). Two entries, for the same reason the catalog cache is bounded
+#: to two: an unbounded one cost +293 MiB per test on 2026-08-05.
+_REGISTRY_CACHE: dict[tuple[tuple[Any, ...], ...], ArchetypeRegistry] = {}
 _REGISTRY_CACHE_MAX = 2
+#: Held while a miss checks the bound, evicts and inserts: all three, never on a hit.
+#: Unlocked, two callers that missed at once chose the same victim and the second removal
+#: raised ``KeyError``; an eviction whose iterator saw another caller change the memo raised
+#: ``RuntimeError``; and two callers that each found room for one entry both inserted, past
+#: the bound (side-2026-11-03-0005; the portal serves on 4 threads). A lock around the
+#: eviction alone stops only the first: an insert left outside it still does the other two.
+_REGISTRY_CACHE_LOCK = threading.Lock()
+
+
+class _RowsReadOnce(Exception):
+    """A member's rows are a one-shot iterator: a digest would spend them before the fold."""
+
+
+def _rows_digest(rows: Any) -> str:
+    """A member's rows as a digest, for a member that carries no version hash.
+
+    Rows that are a one-shot iterator raise :class:`_RowsReadOnce` instead: the digest would
+    spend them, and the fold would read none and drop the archetype.
+    """
+    if iter(rows) is rows:
+        raise _RowsReadOnce
+    cells = [
+        (row.get("datum_address"), row.get("raw")) if isinstance(row, dict)
+        else (getattr(row, "datum_address", None), getattr(row, "raw", None))
+        for row in rows
+    ]
+    payload = repr(cells).encode("utf-8", "backslashreplace")
+    return "rows:" + hashlib.blake2b(payload, digest_size=16).hexdigest()
+
+
+def _member_key(document: Any) -> tuple[Any, ...]:
+    """What :func:`parse_archetype` reads of one member: its id (the sandbox, and the name's
+    fallback), its name, its anchor flag, its note and its rows.
+
+    The rows are keyed by the version hash the store stamped on them, when the member carries
+    one (``read_documents_by_sandbox`` stamps every document it returns, and that read is the
+    library every tool and the store's I9 judge fold). A member built in memory, or an edited
+    copy (``dataclasses.replace`` drops the stamp), carries none and is keyed by a digest of
+    its rows. The hash is not the rest of the key: under ``mos.mss_binary_v4``, the live
+    portal's policy, it covers the rows and not the metadata the note is read from, and under
+    either policy it covers neither the name nor the anchor flag the ``documents`` row gives.
+    """
+    metadata = getattr(document, "document_metadata", None) or {}
+    return (
+        _text(getattr(document, "document_id", "")),
+        _text(getattr(document, "canonical_name", "")),
+        bool(getattr(document, "is_anchor", False)),
+        _text(metadata.get("note")),
+        _text(getattr(document, "version_hash", ""))
+        or _rows_digest(getattr(document, "rows", ()) or ()),
+    )
 
 
 def registry_for(documents: Any) -> ArchetypeRegistry:
-    """:func:`build_registry`, memoized on the library's content-addressed ids."""
-    key = tuple(sorted(_text(getattr(d, "document_id", "")) for d in archetype_documents(documents)))
+    """:func:`build_registry`, memoized on what it is built from (:func:`_member_key`).
+
+    In the order given, because the order is an input too: :func:`build_registry` sorts by
+    name stably, so of two members sharing a name, :meth:`ArchetypeRegistry.get` answers the
+    one that came last. A library with an unstamped member whose rows are a one-shot
+    iterator is folded and not memoized: keying it would spend the rows the fold reads.
+    """
+    members = archetype_documents(documents)
+    try:
+        key = tuple(_member_key(member) for member in members)
+    except _RowsReadOnce:
+        return build_registry(members)
     hit = _REGISTRY_CACHE.get(key)
     if hit is not None:
         return hit
-    registry = build_registry(documents)
-    if len(_REGISTRY_CACHE) >= _REGISTRY_CACHE_MAX:
-        _REGISTRY_CACHE.pop(next(iter(_REGISTRY_CACHE)))
-    _REGISTRY_CACHE[key] = registry
+    registry = build_registry(members)
+    with _REGISTRY_CACHE_LOCK:
+        # A library another caller stored while this one folded it needs no room made:
+        # evicting for it would drop another library's fold, to be folded again.
+        if key not in _REGISTRY_CACHE and len(_REGISTRY_CACHE) >= _REGISTRY_CACHE_MAX:
+            _REGISTRY_CACHE.pop(next(iter(_REGISTRY_CACHE)))
+        _REGISTRY_CACHE[key] = registry
     return registry
 
 

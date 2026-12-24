@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Linked nodes: one in the middle joined to three about it. It is the mark of Home's
+       Graph as the operator's mock-up draws it in the switch (2026-12-10): the instance
+       drawn as what it holds, joined. A fine line, as the mock-up's is. -->
+  <g stroke-width="1.5">
+    <circle cx="11.5" cy="12.5" r="2.1"/>
+    <circle cx="11.5" cy="4.3" r="2.1"/>
+    <circle cx="3.7" cy="12.5" r="2.1"/>
+    <circle cx="18.9" cy="19.5" r="2.1"/>
+    <path d="M11.5 10.4V6.4M9.4 12.5H5.8M13.02 13.94 17.38 18.06"/>
+  </g>
+</svg>

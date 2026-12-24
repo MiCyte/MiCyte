@@ -19,11 +19,12 @@ the menubar search).
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.instance_baseline import LOCAL_DOMAIN_NAMES
+from micyte.core.instance_scope import resolve_msn
 from micyte.core.instances import list_farm_instances
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
@@ -34,7 +35,12 @@ from ._shared.utilities import as_text as _as_text
 from ._viewscope import viewscope_pane
 from .entity_profile_table import EntityProfileTable
 from .farm_profile_viewer import FarmProfileViewer
-from .geospatial_projection_viewer import build_geospatial_payload, resolve_farm_profile
+from .geospatial_projection_viewer import (
+    NO_FARM_PROFILE,
+    NO_SANDBOX,
+    build_geospatial_payload,
+    resolve_farm_profile,
+)
 from .local_domain_viewer import build_record_view
 from .network_map_viewer import MAP_SANDBOXES, NetworkMapViewer, build_network_map_base
 from .object_profiles_view import build_object_rows
@@ -69,22 +75,94 @@ _DEFAULT_STRUCTURE = "lcl"
 _TAXONOMY_SANDBOX = "taxonomy"
 
 
-def _list_farms(authority_db_file: Path | None) -> list[str]:
+def _list_farms(engine: Engine, *, msn_id: str = "") -> list[str]:
     """Farm sandboxes, discovered by shape — see micyte.core.instances.
 
     Returns [] when the store is unreadable or holds no farm. It used to return
     a single hard-coded farm name in both cases, which claimed a farm existed on the
     strength of a failed read and named one farm in code; the FARM selector now
     renders empty instead of pointing at a farm it never confirmed.
+
+    SCOPED TO ONE INSTANCE (2026-11-02). This store holds every instance's sandboxes, so
+    an unscoped answer is every farm FND hosts — and the caller's fallback when nothing is
+    selected is ``farms[0]``, which is then whichever farm the catalog happens to yield
+    first. That default was unreachable only because the Almanac's farm family was gated
+    on the shell's own sandbox holding a farm_profile; ungating it, which is what makes
+    the Fields door reachable at all, would have shown one client another client's fields,
+    plots, structures, livestock and employees. The gate was doing two jobs and only one
+    of them was its own.
+
+    ``msn_id`` blank means no instance is in focus, and the answer is then every farm:
+    that is the operator's reading on a root with no instance selected, not a widening —
+    `resolve_msn` already prefers an explicit msn and the shell fills a request that names
+    none with the portal's own before any tool runs.
     """
-    docs, err = read_sandbox_catalog(authority_db_file, tenant_id="fnd")
+    engine = as_engine(engine)
+    docs, err = read_sandbox_catalog(engine, tenant_id="fnd")
     if err:
         return []
-    return [instance.sandbox for instance in list_farm_instances(docs)]
+    wanted = _as_text(msn_id)
+    return [instance.sandbox for instance in list_farm_instances(docs)
+            if not wanted or _as_text(getattr(instance, "msn_id", "")) == wanted]
 
 
 def _pretty_farm(sandbox: str) -> str:
     return sandbox.replace("_", " ").title()
+
+
+#: What the FIELDS tab says on an instance that has no farm to show fields of.
+#:
+#: The tab is drawn there at all because the only surface that creates a field is inside it
+#: (`almanac` states the rule and the PIM Payment precedent). Drawn, it must then say
+#: something true. Five record viewers each reporting "farm_profile document not found" is
+#: not it, and neither is a Create button: a client CANNOT create their own farm sandbox
+#: today, and the reason is not a missing surface.
+#:
+#: A farm is an instance whose sandbox speaks the FARM numbering — `lcl_id` at 3-1-5 and
+#: `txa_id` at 3-1-1 — because that is the only numbering in which a node can say "I am a
+#: record" (`datum_resolve._KIND_BY_MARKER` holds exactly one instance marker, and the
+#: registrar numbering every client sandbox speaks has no equivalent). So a farm needs a
+#: new farm-namespaced sandbox, and a grantee's write grant is derived from the sandboxes
+#: that ALREADY exist on their instance (`datum_write_authorization.resolve_grants`) — it
+#: cannot cover one that does not. Whether that grant should widen is a permission
+#: decision, not a surface: it is recorded as an escalation, and until it is taken the
+#: honest thing for this pane to do is name the act and who can perform it.
+_NO_FARM_TITLE = "Fields"
+_NO_FARM_TEXT = (
+    "There is no farm on this instance yet, so there are no fields to draw on. "
+    "A farm is its own sandbox — Fruitful Network Development onboards it for you, and "
+    "once it exists this tab is where you trace your field boundaries and lay out plots."
+)
+
+
+def _has_no_farm(engine: Engine, sandbox: str) -> bool:
+    """Whether this instance HAS no farm — which is not the same as not being able to tell.
+
+    Only two answers mean it: no sandbox resolved to a farm, and a sandbox that resolved
+    but holds no `farm_profile`. A store that cannot be read says nothing about whether a
+    farm exists, so it keeps the error state the five sub-panes already draw rather than
+    being told it has no farm — the difference `geospatial_projection_viewer`'s error
+    codes exist to carry, and the difference between an empty state and a broken one.
+    """
+    engine = as_engine(engine)
+    if not sandbox:
+        # No farm was selectable. `_list_farms` is scoped to the instance in focus, so an
+        # empty answer here is this instance's, and a store failure would have made the
+        # catalog read below fail too.
+        _docs, err = read_sandbox_catalog(engine, tenant_id="fnd")
+        return not err
+    _doc, err = resolve_farm_profile(engine, sandbox, "", tool=FarmProfileViewer())
+    return bool(err) and _as_text(err.get("error_code")) in (NO_SANDBOX, NO_FARM_PROFILE)
+
+
+def _no_farm_pane(sandbox: str) -> dict[str, Any]:
+    """The FIELDS tab for an instance with no farm: one notice, not five error states."""
+    return {
+        "schema": _SCHEMA, "container": "record_table", "sandbox_id": sandbox,
+        "title": _NO_FARM_TITLE, "configured": False,
+        "columns": ["field"], "rows": [], "row_count": 0, "count_label": "",
+        "empty_text": _NO_FARM_TEXT, "why_not": _NO_FARM_TEXT,
+    }
 
 
 class AgronomicsViewer:
@@ -114,10 +192,11 @@ class AgronomicsViewer:
     #: What this builder composes. See `COMPOSES`.
     composes: tuple[str, ...] = COMPOSES
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -129,7 +208,10 @@ class AgronomicsViewer:
         # farm list so a stale/invalid token falls back to the first discovered farm rather
         # than to a farm named in code. The resolved ``sandbox`` is threaded to every
         # farm-specific sub-tool below; "" when the store holds no farm at all.
-        farms = _list_farms(authority_db_file)
+        # WHICH INSTANCE'S farms. `on_the_hosts_own_root`'s own rule, which every declared
+        # hub already follows: the query's msn_filter (or msn_id), else the scoped one.
+        in_focus = resolve_msn(_as_text(eq.get("msn_filter")) or _as_text(eq.get("msn_id")))
+        farms = _list_farms(engine, msn_id=in_focus)
         explicit = _as_text(eq.get("farm_sandbox"))
         requested = explicit or sandbox_id
         if requested in farms:
@@ -154,8 +236,7 @@ class AgronomicsViewer:
         # (unused since the inventory takeover left with the old-model panes; kept as the
         # seam a future takeover would use).
         def _hub(title: str, query_param: str, default: str, tabs: list[dict[str, Any]],
-                 *, farm_selector: dict[str, Any] | None = None, force: str = "",
-                 shared: dict[str, Any] | None = None) -> dict[str, Any]:
+                 *, farm_selector: dict[str, Any] | None = None, force: str = "") -> dict[str, Any]:
             ids = [t["id"] for t in tabs]
             active = force if (force and force in ids) else (_as_text(eq.get(query_param)) or default)
             if active not in ids:
@@ -166,14 +247,6 @@ class AgronomicsViewer:
             }
             if farm_selector is not None:
                 hub["farm_selector"] = farm_selector
-            # A hub's tabs are switched CLIENT-SIDE, so every tab's payload ships on the first
-            # response whether or not it is ever opened. `shared` is the escape hatch for a
-            # field that is IDENTICAL in several of them: it is serialized once here, and each
-            # tab that wants it says so with `shared_fields` and is re-joined to it on paint.
-            # Sharing a Python object between tabs does nothing on its own — JSON has no
-            # aliasing, so an object referenced three times is written out three times.
-            if shared:
-                hub["shared_payload"] = shared
             return hub
 
         # Full-tab takeover: an expand-view node (local_view = its record-view token) shifts
@@ -181,7 +254,7 @@ class AgronomicsViewer:
         # node's child instances, with a back affordance the renderer turns into a ← bar.
         local_view = _as_text(eq.get("local_view"))
         record_table = (
-            build_record_view(local_view, authority_db_file=authority_db_file, sandbox_id=sandbox)
+            build_record_view(local_view, engine=engine, sandbox_id=sandbox)
             if local_view else None
         )
         if record_table is not None:
@@ -189,10 +262,16 @@ class AgronomicsViewer:
                 **record_table,
                 "back": {"label": "Back to farm view", "param": "local_view", "value": ""},
             }
+        elif _has_no_farm(engine, sandbox):
+            # NO FARM ON THIS INSTANCE. Asked before the five sub-panes are built rather
+            # than after: each of them resolves the same absent document and each would
+            # report it separately, which is how "wolf has always errored the same way"
+            # became five identical error states on one tab.
+            farm_panel = _no_farm_pane(sandbox)
         else:
             # Left pane: the farm-profile map (resolves its own doc by archetype).
             farm_payload = FarmProfileViewer().build_panel_payload(
-                authority_db_file=authority_db_file,
+                engine=engine,
                 sandbox_id=sandbox,
                 document_id=document_id,
                 datum_address=datum_address,
@@ -209,20 +288,20 @@ class AgronomicsViewer:
                 # BOTH spellings, canonical first. The document was renamed on 2026-08-20
                 # and this pane resolves it by name; asking for one literal would have
                 # drawn "nothing here" over every farm's own classification.
-                authority_db_file, sandbox=sandbox, names=LOCAL_DOMAIN_NAMES,
+                engine, sandbox=sandbox, names=LOCAL_DOMAIN_NAMES,
             )
             # FARM = a summary HUB (nested tabbed): Overview (stat tiles + identity + map) beside
             # typed sub-sections that reuse the existing tools. Selecting an object row opens its
             # profile page (TASK-006); an Inventory/Plots/Clusters tile jumps to the PLAN tab.
-            sub_kw = {"authority_db_file": authority_db_file, "sandbox_id": sandbox,
+            sub_kw = {"engine": engine, "sandbox_id": sandbox,
                       "document_id": "", "datum_address": ""}
             # counts for the Overview
             geo = {}
-            fp_doc, _fp_err = resolve_farm_profile(authority_db_file, sandbox, "", tool=FarmProfileViewer())
+            fp_doc, _fp_err = resolve_farm_profile(engine, sandbox, "", tool=FarmProfileViewer())
             if fp_doc is not None:
                 gp = build_geospatial_payload(fp_doc)
                 geo = {k: gp.get(k, 0) for k in ("field_count", "plot_count", "cluster_count", "structure_count")}
-            op_doc = _load_object_profiles(authority_db_file, sandbox)
+            op_doc = _load_object_profiles(engine, sandbox)
             obj_rows = build_object_rows(op_doc) if op_doc is not None else []
             n_live = sum(1 for o in obj_rows if o.get("kind") == "livestock")
             n_ppl = sum(1 for o in obj_rows if o.get("kind") == "employee")
@@ -235,7 +314,16 @@ class AgronomicsViewer:
             stat_payload = {
                 "schema": _SCHEMA, "container": "stat_tiles", "sandbox_id": sandbox, "title": "Farm at a glance",
                 "tiles": [
-                    {"label": "Fields", "value": geo.get("field_count", 0)},  # shown on the Overview map
+                    # THE PLUS THE OPERATOR ASKED FOR, and it is first because that is where
+                    # a farmer with no fields yet looks: "when the almanac field tab is
+                    # selected a user is prompted with a plus icon to create their field"
+                    # (2026-11-01). The surface that traces one is the Plan tab's Plot
+                    # sub-tab — `save_field` lives there, under the satellite aid — so the
+                    # plus goes TO it rather than being a second drawing surface. A stat
+                    # tile with no `tab` renders DISABLED, which is why the Fields count
+                    # beside it was a dead button until today.
+                    {"label": "Trace a field", "value": "+", "tab": "__plan"},
+                    {"label": "Fields", "value": geo.get("field_count", 0), "tab": "__plan"},
                     {"label": "Structures", "value": geo.get("structure_count", 0), "tab": "infrastructure"},
                     {"label": "Livestock", "value": n_live, "tab": "animals"},
                     {"label": "People", "value": n_ppl, "tab": "people"},
@@ -276,7 +364,7 @@ class AgronomicsViewer:
         # PLAN was the only top-level tab that never went through _hub; routing it through the same
         # helper is what "solidify the sub-tab structure" means here — active_tab is validated
         # against the real ids, so a stale plan_section token falls back instead of rendering blank.
-        _kw = {"authority_db_file": authority_db_file, "sandbox_id": sandbox,
+        _kw = {"engine": engine, "sandbox_id": sandbox,
                "document_id": "", "datum_address": ""}
         # The Inventory-management TAKEOVER and the Planting inventory rail are GONE with
         # the old-model panes (see the FARM note): both were the pre-archetype supply
@@ -343,37 +431,23 @@ class AgronomicsViewer:
 
         def _network_base() -> dict[str, Any] | None:
             if not _net_base:
-                docs, err = read_sandboxes_catalog(authority_db_file, tenant_id="fnd",
+                docs, err = read_sandboxes_catalog(engine, tenant_id="fnd",
                                                    sandboxes=MAP_SANDBOXES)
                 _net_base.append(
                     None if err else build_network_map_base(docs, sandbox_id=sandbox))
             return _net_base[0]
 
-        # The geometry every NETWORK sub-tab draws, hoisted out of the three map payloads and
-        # carried once on the hub. `feature_collection` is ~500 boundary polygons and by far the
-        # largest thing in the payload; `region_layers` is its layer control. Neither depends on
-        # the section — `section_view` copies both straight through — so a self-contained payload
-        # per sub-tab serialized the same megabyte three times, on a response that is already
-        # the slowest in the panel. The sub-tab names what it wants in `shared_fields` and the
-        # renderer re-joins it before painting, so nothing downstream sees a partial payload.
-        _network_shared: dict[str, Any] = {}
-        _NETWORK_SHARED_FIELDS = ("feature_collection", "region_layers")
-
+        # The geometry every NETWORK sub-tab draws is the SAME object on all three maps (one
+        # base). It used to be hoisted onto the hub and re-joined by the renderer so the
+        # response carried it once; since 2026-10-18 every map is the atlas, and the host
+        # door publishes a map's ground as a versioned asset the browser fetches in parts
+        # (`network_ground.publish_grounds`) — one publish for one object, and no response
+        # carries the geometry at all.
         def _network_section_panel(section: str, *, with_calendar: bool) -> dict[str, Any]:
             sec_eq = {**eq, "network_section": section}
             base = _network_base()
             section_map = {**NetworkMapViewer().build_panel_payload(
                 **_kw, extra_query=sec_eq, network_base=base), "hide_events": True}
-            if not section_map.get("error"):
-                # An errored map keeps its own (empty) collection: the three sub-tabs can fail
-                # for different reasons, and a shared field would hide that.
-                hoisted = [f for f in _NETWORK_SHARED_FIELDS if f in section_map]
-                for field in hoisted:
-                    _network_shared.setdefault(field, section_map.pop(field))
-                if hoisted:
-                    # Only ever names fields the hub really carries — a marker for something
-                    # absent would have the renderer looking for a re-join that never comes.
-                    section_map["shared_fields"] = hoisted
             if with_calendar:
                 # Operation = the map alone. It was the map stacked over the Agro
                 # Calendar until the operator retired that tool completely
@@ -405,7 +479,7 @@ class AgronomicsViewer:
              "panel_payload": _network_section_panel("peer", with_calendar=False)},
             {"id": "logistic", "label": "Logistic",
              "panel_payload": _network_section_panel("logistic", with_calendar=False)},
-        ], shared=_network_shared)
+        ])
         # TAXONOMY DOMAIN tab: a 2-pane composite — the vertical txa cluster tree (read
         # from the dedicated ``taxonomy`` sandbox, produce icons + closest-parent fallback,
         # opened down to the crop-profile taxa) beside a grouped/filterable product-profile
@@ -418,10 +492,10 @@ class AgronomicsViewer:
         # space every sandbox cites, which is why this names _TAXONOMY_SANDBOX rather than
         # the selected farm. Same container, different scope.
         taxonomy_tree = viewscope_pane(
-            authority_db_file, sandbox=_TAXONOMY_SANDBOX, names=("txa",),
+            engine, sandbox=_TAXONOMY_SANDBOX, names=("txa",),
         )
         taxa_table = TaxaProductTable().build_panel_payload(
-            authority_db_file=authority_db_file, sandbox_id=sandbox,
+            engine=engine, sandbox_id=sandbox,
             document_id="", datum_address="", extra_query=eq,
         )
         # Flora & Fauna: a nested tabbed hub whose subtabs toggle between the product-profile

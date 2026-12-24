@@ -217,13 +217,79 @@ def hops_token_to_datetime(authority: Any, token: str) -> datetime | None:
         return None
 
 
+#: HOW SPECIFIC A STAMP IS: the depth its token reaches past the two cosmological parts.
+#: The quadrennium cycle (2), the day (3), the minute (5). A token says no more than it
+#: knows: a birthday is a DAY, not the midnight of it, and a 2pm job is a MINUTE. A CYCLE
+#: stamp names no day at all, which is how a job with no date yet still carries the stamp
+#: its header requires, and why every reader counts it as undated
+#: (:func:`hops_token_to_datetime` answers ``None`` for it).
+STAMP_CYCLE, STAMP_DAY, STAMP_MINUTE = 2, 3, 5
+
+#: A day, in the seconds a span is counted in.
+SECONDS_PER_DAY = 86400
+
+
+def stamp_at(anchor_doc: Any, moment: str, specificity: int) -> str:
+    """``moment`` as THIS sandbox's HOPS token, cut to ``specificity``.
+
+    One encoder (:func:`moment_to_hops_token`) and a cut, so a day's token is its minute
+    token's prefix and the two can never disagree about which day they name. Raises
+    ``ValueError`` for a specificity that is not one of the three."""
+    if specificity not in (STAMP_CYCLE, STAMP_DAY, STAMP_MINUTE):
+        raise ValueError(f"{specificity!r} is not a stamp specificity")
+    token = moment_to_hops_token(anchor_doc, moment)
+    return "-".join(token.split("-")[: 2 + specificity])
+
+
+def specificity_of(token: str) -> int:
+    """How deep ``token`` reaches past its prefix: 3 for a day, 5 for a minute, 0 for none."""
+    parts = [part for part in str(token or "").strip().split("-") if part != ""]
+    return max(0, len(parts) - 2)
+
+
+def event_bounds(authority: Any, token: str, span: Any) -> tuple[datetime, datetime, bool] | None:
+    """``(starts, ends, all_day)`` for a dated event: a stamp and a span of seconds.
+
+    The operator's rule, 2026-11-30: a stamp at DAY specificity with a span of 0 is a MARKER
+    for that day; at MINUTE specificity, 00:00 with 86,400 is that whole day, timed. So the
+    specificity is read off the token, never guessed from its clock:
+
+    * a DAY stamp covers its day through the day ``span`` seconds later, inclusive, and is
+      ``all_day``; ``ends`` is the first moment after the last day it covers;
+    * a MINUTE (or finer) stamp runs ``span`` seconds from its clock time.
+
+    ``None`` when the token names no day (a CYCLE stamp: undated) or the span is not a
+    whole, non-negative number of seconds."""
+    from datetime import timedelta
+
+    starts = hops_token_to_datetime(authority, token)
+    if starts is None:
+        return None
+    try:
+        seconds = int(str(span if span not in (None, "") else 0).strip())
+    except ValueError:
+        return None
+    if seconds < 0:
+        return None
+    if specificity_of(token) <= STAMP_DAY:
+        return starts, starts + timedelta(days=seconds // SECONDS_PER_DAY + 1), True
+    return starts, starts + timedelta(seconds=seconds), False
+
+
 __all__ = [
     "CHRONOLOGY_FAMILY",
     "CHRONOLOGY_LABELS",
+    "SECONDS_PER_DAY",
+    "STAMP_CYCLE",
+    "STAMP_DAY",
+    "STAMP_MINUTE",
     "chrono_authority",
     "chronology_row",
     "day_to_hops_token",
+    "event_bounds",
     "hops_token_to_date",
     "hops_token_to_datetime",
     "moment_to_hops_token",
+    "specificity_of",
+    "stamp_at",
 ]

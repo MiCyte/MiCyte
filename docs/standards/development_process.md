@@ -56,19 +56,24 @@ held by tests, not by this prose.
 |---|---|---|---|
 | **engine** — core MiCyte mechanics | `micyte/core/**`, `micyte/adapters/**`, `micyte/ports/**`, `micyte/domains/**`, `micyte/state_machine/**` | the engine suites + architecture batch | `__version__` + a CHANGELOG section |
 | **datum standard** — an archetype, a naming/prefix rule, an invariant, a wire schema | `micyte/core/archetypes/**`, `micyte/core/mss/invariants.py`, `docs/contracts/**`, `micyte/tools/_archetypes.lock.json` | `test_contract_pages_are_pinned`, `lock_archetypes.py`, `audit_mss_invariants.py`; a wire id bumps by suffix | archetype lock re-cut + every package that pins it (`lock_packages.py` refuses otherwise) = a release |
-| **gadget** — an app, instrument, tool, extension | `micyte/tools/<package>*.py`, its entry in `micyte/tools/_packages.py`, `_packages.lock.json` | `test_a_changed_package_bumps_its_version`, the package's tests, `install_package` on the e2e-provisioned instance | the package version |
-| **surface** — a portal view, a PIM tab, a shell asset | `fnd_app/instances/_shared/portal_host/**`, `fnd_app/instances/_shared/runtime/**`, `micyte/state_machine/portal_shell/**`, the shell JS/CSS | unit batch + asset budget + browser smoke | none (deployed from `main`) |
+| **package** — an app, instrument, tool, extension | `micyte/tools/<package>*.py`, its entry in `micyte/tools/_packages.py`, `_packages.lock.json` | `test_a_changed_package_bumps_its_version`, the package's tests, `install_package` on the e2e-provisioned instance | the package version |
+| **surface** — a portal view, a Client Portal tab, a shell asset | `fnd_app/instances/_shared/portal_host/**`, `fnd_app/instances/_shared/runtime/**`, `micyte/state_machine/portal_shell/**`, the shell JS/CSS | unit batch + asset budget + browser smoke | none (deployed from `main`) |
 | **network standard** — contract formation, alias, port binding, the published doors | `micyte/channels/**`, `micyte/domains/contracts/**`, `fnd_app/instances/_shared/runtime/contract_*.py`, `instance_client.py`, `package_update_transport.py`, the three network contract pages | e2e over the wire (provisioned instance) + contract pins | schema id by suffix; `micyte.packages.manifest.vN` |
 | **infra** — unit, vhost, timers, deploy | `srv-infra/**`, `fnd_app/deploy/**` | `deploy_portal.sh` + `/healthz` | none |
 
 ## What the live host is for
 
-Deploy and verify — never develop. Three rules a test holds:
+Deploy and verify — never develop. Four rules a test holds:
 
 * **No test names a live or host-only path.** The live store is reached through
   `fnd_app/tests/_live_instances` and skipped where it is absent; scratch is `TMPDIR` or
   `tempfile` (never `/tmp`, which is RAM on the host); a sibling checkout is a variable the
   harness sets. The guard ratchets: a file that stops needing its exemption loses it.
+* **No test opens the live store write-capable.** A write-capable connect applies the
+  journal pragma and the schema DDL to what it opens. A test's own open says
+  `read_only=True` or `mode=ro`; a test that reads through the runtime enters
+  `_live_instances.read_only_store()`. `fnd_app/tests/conftest.py` installs the guard that
+  refuses the rest (`_live_store_guard`), at the connect.
 * **No runtime module edits `sys.path`.** What the software needs, it carries
   (`fnd_app/packages/site_core` is the article grammar for that reason).
 * **A test that needs a grant writes it** (`fnd_app/tests/_egress_grants_fixture.py`). The
@@ -80,9 +85,13 @@ measurement against the live store opens it read-only or takes a `consistent_cop
 
 ## Backups and private state
 
-Any file under `private/` is backed up through `stamped_backup_path` before it is written;
-retention is by count (`prune_mos_backups.py`), never by age. A store copy for a rehearsal
-is `VACUUM INTO`, never `copy2` of a WAL store.
+Any file under `private/` is backed up through `stamped_backup_path` before it is written.
+A store's copy goes to the store's own `backups/` directory (0700, each copy 0600 through
+`backup_authority_store`), and so does an ad hoc one, through the same two functions; a copy
+of any other file stays beside it. `prune_mos_backups.py` runs daily and keeps, per location,
+the 2 newest copies and every copy younger than 7 days while they fit under 8 GB: a run stays
+undoable for a week (the operator's decision 15, 2026-11-04). Nothing is deleted by hand
+below that. A store copy for a rehearsal is `VACUUM INTO`, never `copy2` of a WAL store.
 
 ## See also
 

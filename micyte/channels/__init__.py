@@ -29,12 +29,29 @@ The Protocol is ``runtime_checkable`` and :func:`register` isinstance-checks
 it, so — the standing trap — a NEW attribute added to the Protocol later
 un-registers every channel that lacks it. Grow the contract with ``getattr``
 defaults, never with new Protocol members (see ``micyte/tools/_contract.py``).
+
+``alias_fields`` is one such attribute: the values a member gives when they take a place in
+an OPEN channel, as ``({"name", "label", "required", "max_length", "hint"}, ...)``. A channel
+without it is not one a visitor can join from a profile; the host stores what the fields
+name, because the channel itself writes nothing.
+
+``channel_type`` is another (2026-11-12): which of the four kinds of channel app this is —
+``assembly``, ``broadcast``, ``community_network``, ``subject_network`` — declared in
+:mod:`micyte.channels.types`, or ``""`` for a channel that is not a channel app (a published
+protocol surface). :func:`register` refuses a type it does not know, so the vocabulary is
+enforced rather than conventional.
+
+``governed_by`` names the application that governs the channel, as ``(tool_id, variant)``;
+that app gets a default Channel tab previewing the channel as one of its aliases sees it
+(:mod:`micyte.channels.preview`). ``preview_viewers(engine)`` lists the aliases a
+preview may stand as, for a channel with a per-viewer reading.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
+
+from micyte.engine import Engine
 
 ACCESS_CLASSES = ("open", "closed")
 
@@ -57,7 +74,7 @@ class HostedChannel(Protocol):
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -105,6 +122,15 @@ def register(channel: HostedChannel) -> HostedChannel:
             f"{channel.channel_id!r} declares access={channel.access!r}; "
             f"expected one of {ACCESS_CLASSES}."
         )
+    declared_type = str(getattr(channel, "channel_type", "") or "").strip()
+    if declared_type:
+        from .types import CHANNEL_TYPES
+
+        if declared_type not in CHANNEL_TYPES:
+            raise ValueError(
+                f"{channel.channel_id!r} declares channel_type={declared_type!r}; expected "
+                f"one of {tuple(CHANNEL_TYPES)}, or \"\" for a channel that is not a channel app."
+            )
     CHANNEL_REGISTRY[channel.channel_id] = channel
     return channel
 

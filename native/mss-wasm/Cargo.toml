@@ -1,0 +1,19 @@
+[package]
+name = "mss-wasm"
+version = "4.0.0"
+description = "WebAssembly bindings to the MSS core, for the browser shell, micyte.com and Mobile."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mss.workspace = true
+wasm-bindgen = "0.2.130"
+
+[lints]
+workspace = true

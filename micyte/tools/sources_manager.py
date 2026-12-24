@@ -9,8 +9,11 @@ current pin from one that had drifted, and had no way to change either without a
 This is that surface. It shows every declared source with a verdict:
 
 * **fresh** — the document is exactly what the row pinned;
-* **stale** — the document changed and nobody re-pinned the row. A fault with a mechanical
-  fix, so the row offers to re-pin;
+* **stale** — the pin is BEHIND: the document's owner has edited it since this sandbox
+  pinned it. That is an update on offer, not damage — an offered document stays its
+  owner's to edit, and a reader's pin moves only when the reader takes the update — so
+  the row says "update available" and offers to take it (2026-11-20; until then it was
+  called a fault and the button a repair);
 * **missing** — the declared document is gone. The fix is a decision (retire the row, or
   republish the document), so the row offers removal and nothing else;
 * **unverifiable** — the row pins nothing, or its kind names no known hash family.
@@ -29,15 +32,15 @@ hot paths that merely READ through the manifest resolve without it.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.document_naming import parse_canonical_document_id
 from micyte.core.sources import (
     MANIFEST_DOCUMENT,
-    SOURCE_FAULTS,
+    SOURCE_UPDATES,
     resolve_sources,
 )
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -100,18 +103,20 @@ def build_sources_payload(
         "recorded_hash": resolved.row.recorded_hash,
         "status": resolved.status,
         "detail": resolved.detail,
-        "is_fault": resolved.is_fault,
-        # WHERE the pin lives. A manifest row's address is in the `sources` document; a
-        # local-domain pin's is a definition row in the log (`4-4-N`, since 2026-09-08).
-        # The surface says which, because the two are re-pinned by different writers.
-        "pinned_in": ("local_domain"
-                      if resolved.row.address.rsplit("-", 1)[0] in ("4-3", "4-4")
-                      else "manifest"),
-        # A stale row can be re-pinned mechanically; a missing one cannot, because
-        # there is nothing to re-pin it to. Wherever the pin lives: the writer's
-        # `repin_source` rewrites a manifest row's `rf.3-1-12` or a log pin's hash cell
-        # in place, and the surface routes both through the one button.
-        "can_repin": resolved.status in SOURCE_FAULTS or resolved.status == "unverifiable",
+        # The owner's document has moved on since the pin was taken. The surface says
+        # "update available" and the button takes it; nothing is broken meanwhile.
+        "has_update": resolved.has_update,
+        # WHERE the pin lives: a row of the `sources` document, or a node of the log. The
+        # resolver carries it, because it knows which document it read the row from. This
+        # used to be guessed from the address family (`4-3`/`4-4` = the log), and a
+        # manifest's rows live in those families too — measured 2026-11-20: 2,321 rows of
+        # one legacy manifest read as log pins.
+        "pinned_in": resolved.row.pinned_in,
+        # A behind pin can be moved up mechanically; a missing one cannot, because there
+        # is nothing to move it to. Wherever the pin lives: the writer's `repin_source`
+        # rewrites a manifest row's `rf.3-1-12` or a log pin's hash cell in place, and
+        # the surface routes both through the one button.
+        "can_repin": resolved.status in SOURCE_UPDATES or resolved.status == "unverifiable",
     } for resolved in resolution.sources]
 
     manifest_id = ""
@@ -183,17 +188,18 @@ class SourcesManagerViewer:
     core = False
     #: Follows the instance switcher: sources are a property of whichever sandbox is open.
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
         extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del datum_address
-        documents, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT)
+        documents, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT)
         if err:
             return _notice(err)
         sandbox = _as_text(sandbox_id)

@@ -1,0 +1,107 @@
+{
+  "schema": "micyte.tax.year.v1",
+  "year": 2026,
+  "jurisdiction": "United States, federal",
+  "read_on": "2026-12-16",
+  "note": "Every figure names where it was read. A figure whose state is not final is marked wherever it is used. Reference data for a worksheet, not advice.",
+  "filing_statuses": {
+    "single": "Single",
+    "married_joint": "Married filing jointly",
+    "married_separate": "Married filing separately",
+    "head_of_household": "Head of household"
+  },
+  "standard_deduction": {
+    "state": "final",
+    "source": "IRS Publication 505 (2026), What's New for 2026; Rev. Proc. 2025-32",
+    "amounts": {"single": 16100, "married_separate": 16100, "married_joint": 32200, "head_of_household": 24150}
+  },
+  "income_tax": {
+    "state": "read",
+    "source": "IRS Publication 505 (2026), 2026 Tax Rate Schedules X, Y-1, Y-2 and Z. Read from a summary of the page; every base amount was recomputed from the rows above it and schedule X agrees with the thresholds the IRS published separately",
+    "schedules": {
+      "single": [[0, 10], [12400, 12], [50400, 22], [105700, 24], [201775, 32], [256225, 35], [640600, 37]],
+      "married_joint": [[0, 10], [24800, 12], [100800, 22], [211400, 24], [403550, 32], [512450, 35], [768700, 37]],
+      "married_separate": [[0, 10], [12400, 12], [50400, 22], [105700, 24], [201775, 32], [256225, 35], [384350, 37]],
+      "head_of_household": [[0, 10], [17700, 12], [67450, 22], [105700, 24], [201750, 32], [256200, 35], [640600, 37]]
+    }
+  },
+  "self_employment_tax": {
+    "state": "final",
+    "source": "2026 Schedule SE (Form 1040), lines 4a, 4c, 9, 10, 11 and 13; 2026 Instructions for Schedule SE; Social Security Administration, 2026 contribution and benefit base",
+    "net_earnings_percent": 92.35,
+    "owed_from_net_earnings": 400,
+    "social_security_percent": 12.4,
+    "social_security_base": 184500,
+    "medicare_percent": 2.9,
+    "deductible_percent": 50,
+    "forms": {"net_earnings": "Schedule SE, line 4a", "tax": "Schedule SE, line 12", "deduction": "Schedule 1, line 15"}
+  },
+  "additional_medicare_tax": {
+    "state": "final",
+    "source": "IRS Topic 560, Additional Medicare tax, updated 25 November 2026",
+    "percent": 0.9,
+    "over": {"married_joint": 250000, "married_separate": 125000, "single": 200000, "head_of_household": 200000}
+  },
+  "mileage": {
+    "state": "final",
+    "source": "Instructions for Schedule C (2026), line 9; IRS Notice 2026-10; IRS Announcement 2026-11",
+    "business_cents_per_mile": [
+      {"from": "2026-01-01", "to": "2026-06-30", "cents": 72.5},
+      {"from": "2026-07-01", "to": "2026-12-31", "cents": 76}
+    ]
+  },
+  "meals": {
+    "state": "final",
+    "source": "Instructions for Schedule C (2026), line 24b: \"Generally you can deduct 50% of your allowable business meals\"",
+    "deductible_percent": 50
+  },
+  "schedule_c": {
+    "state": "final",
+    "source": "2026 Schedule C (Form 1040) as posted on irs.gov (created 15 May 2026), Parts I and II",
+    "form": "Schedule C",
+    "lines": {
+      "gross_receipts": "1",
+      "returns_and_allowances": "2",
+      "other_business_income": "6",
+      "advertising": "8",
+      "car_and_truck": "9",
+      "business_miles": "9",
+      "commissions_and_fees": "10",
+      "contract_labor": "11",
+      "insurance": "15",
+      "interest_paid": "16",
+      "legal_and_professional": "17",
+      "office_expense": "18",
+      "rent_or_lease": "20",
+      "repairs_and_maintenance": "21",
+      "supplies": "22",
+      "taxes_and_licenses": "23",
+      "travel": "24a",
+      "meals": "24b",
+      "utilities": "25",
+      "wages_paid": "26",
+      "software_and_services": "27b",
+      "other_expense": "27b"
+    },
+    "gross_income": "7",
+    "total_expenses": "28",
+    "net_profit": "31",
+    "net_profit_goes_to": "Schedule 1, line 3"
+  },
+  "qualified_business_income": {
+    "state": "draft",
+    "source": "2026 Form 8995 (draft of 1 May 2026), lines 5, 11 to 17; 2026 Instructions for Form 8995 (draft); the deduction's limit as the 2025 instructions state it",
+    "percent": 20,
+    "forms": {"deduction": "Form 8995", "beyond_the_simple_case": "Form 8995-A"},
+    "simple_up_to_taxable_income": {"single": 201750, "head_of_household": 201750, "married_separate": 201775, "married_joint": 403500},
+    "minimum": {"deduction": 400, "when_income_at_least": 1000}
+  },
+  "estimated_tax": {
+    "state": "final",
+    "source": "2026 Form 1040-ES, payment vouchers and line 12a; IRS Publication 505 (2026)",
+    "due": ["2026-04-15", "2026-06-15", "2026-09-15", "2027-01-15"],
+    "of_this_year_percent": 90,
+    "of_last_year_percent": 100,
+    "of_last_year_percent_when_income_over": {"income": 150000, "percent": 110}
+  }
+}

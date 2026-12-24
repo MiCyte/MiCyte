@@ -28,6 +28,8 @@ seventeen scripts each backed it up their own way.
 | `external_call_grants` | `{actor_id, binding_ids}` |
 | `sandbox_namespaces` | `msn -> {sandbox -> namespace}` — the namespace claims an app install records |
 | `hosted` | `hosting_type`, `member_exposed`, `pages`, and `door` (the hosted sign-in) |
+| `gadget_catalogue` | `{url, label?}` — the published gadget catalogue (`micyte.packages.manifest.v1`) the Utilities marketplace lists; `url` is https (http only on loopback). Absent: this build's registry |
+| `rail_pins` | `msn -> [gadget_id]` — the activity bar's pinned gadgets for each instance (a package's `hub_tool` or an `instrument_id`). **Absent means none pinned**, never a default set; `profile_interface` may not be pinned because the rail's footer already draws it. Written only by `rail_pin_runtime.set_rail_pin` |
 | `aliases`, `contracts`, `references`, `request_log`, `resources`, `tools_configuration` | lists the channel, contract, publication and tools programs keep |
 
 A key this table does not name is reported by the validator, not ignored: an unknown key
@@ -36,9 +38,24 @@ in the file the host parses at boot is a fact somebody should hear before the bo
 ## Rules
 
 * **One writer discipline.** Read-modify-write of the whole file, written through a temp
-  file and `os.replace` (`package_install_runtime._write_exposure` is the model): a bare
-  `write_text` truncates first, and a crash between truncate and flush empties the file
-  the host boots from.
+  file and `os.replace`: a bare `write_text` truncates first, so a read in between parses an
+  empty or cut-off file, and a crash between truncate and flush empties the file the host
+  boots from. Every writer does this today, and they differ in the mode, owner and group
+  the replacement gets:
+
+  | who writes it | through | the replacement gets |
+  |---|---|---|
+  | an operator script under `fnd_app/scripts` (its `_write_config`) | `atomic_io.atomic_write_text(mode=PRESERVE_OR_UMASK, keep_ownership=True)` | the mode, owner and group the file had; a new file is made as `open()` makes one (0666 less the umask). Held by `fnd_app/tests/architecture/test_a_script_writes_config_json_only_whole.py` |
+  | the portal's grant, binding, tool-exposure and rail-pin writes (`grant_write_runtime`, `port_binding_write_runtime`, `tool_exposure_write_runtime`, `rail_pin_runtime`) | `atomic_io.atomic_write_text(mode=KEEP)` | 0600, and the writer's owner and group |
+  | the install pairing (`grantor_account_write_runtime.record_install_pairing`) | `tempfile.mkstemp`, then `os.replace` | 0600, and the writer's owner and group |
+  | a package install (`package_install_runtime._write_exposure`) | `atomic_io.atomic_write_text(mode=PRESERVE_OR_UMASK, keep_ownership=True)`, as the scripts write it (side-2026-11-03-0158) | the mode, owner and group the file had; a new file is made as `open()` makes one. Until 2026-11-03 it went through one fixed temp name, `config.json.tmp`, and gave the replacement 0666 less the writer's umask and the writer's owner and group |
+
+  So the file's mode follows whichever of the portal's `KEEP` writers and the install
+  pairing wrote it last (0600, and the writer's group); a script or a package install keeps
+  what it finds. Which mode, owner and group it should have is not settled by this
+  contract: it is the operator's open decision 13 (side-2026-11-03-0084), and until it is
+  decided no writer changes what it does, but for one: a package install stopped choosing
+  a mode (side-2026-11-03-0158), so it no longer takes a 0600 file to 0644 (0664 from a shell).
 * **One backup namer.** A script that changes this file backs it up through
   `fnd_app/scripts/_authority_backup.stamped_backup_path` (`config.json`, slug of the act),
   which disambiguates a same-second stamp. Seventeen scripts predate the rule and name

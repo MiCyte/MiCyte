@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A triangle over a square and a circle, each in outline: things of different kinds. It
+       is the side bar's mark for Applications as the operator's mock-up draws it
+       (2026-12-10). Its own stem: `four_shapes` is the Gadgets page's, filled, and holds
+       the instruments too. -->
+  <path d="M12 3.4 16 10.2H8Z"/>
+  <rect x="3.6" y="13.6" width="6.8" height="6.8" rx="1.3"/>
+  <circle cx="17" cy="17" r="3.4"/>
+</svg>

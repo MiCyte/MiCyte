@@ -17,11 +17,14 @@ from __future__ import annotations
 # — ``_registry.all_tools()`` sorts by ``tool_id`` on read.
 from . import (
     agronomics_viewer,  # noqa: F401  (composite: farm_profile + lcl structure)
+    almanac,  # noqa: F401  (DECLARED app: fields and plots on the domain, the taxa browsed; descends from oveure)
     artifacts_viewer,  # noqa: F401  (INSTRUMENT: the instance's files, listed from the index)
     brevat,  # noqa: F401  (CORE composite ERP: overview + products + supply + sales + offering)
     calendar_viewer,  # noqa: F401  (CORE: this sandbox's own schedule, read by CLASS)
     contacts_manager,  # noqa: F401  (writable contact list)
     convention,  # noqa: F401  (CORE: the local domain convention — the library's tree, and every tree's standing)
+    devices,  # noqa: F401  (INSTRUMENT: every device seated in the instance, and what it last said)
+    director,  # noqa: F401  (DECLARED app: a host's instances and their profiles; descends from enchir)
     enchir,  # noqa: F401  (the datum-doc manager: documents by archetype, drawn by viewscope)
     export_manager,  # noqa: F401  (preview-then-take CSV; the one surface data leaves by)
     farm_profile_viewer,  # noqa: F401  (consolidated: profile_card + geospatial_projection)
@@ -50,6 +53,8 @@ from . import (
     samras_structure_viewer,  # noqa: F401  (unified txa/msn/lcl structure viewer)
     sources_manager,  # noqa: F401  (CORE: what this sandbox declares it reads from others)
     stock_ledger,  # noqa: F401  (brevat's Stock tab: what came in, what went out)
+    taxes,  # noqa: F401  (DECLARED app: a tax ledger written by entry, receipts kept with each)
+    taxonomy_browser,  # noqa: F401  (the Almanac's taxa: tree, search, profile; one renderer with micyte.com)
     taxonomy_domain_viewer,  # noqa: F401  (txa taxonomy graph w/ produce icons; taxonomy sandbox)
     viewscope_view,  # noqa: F401  (the archetype-driven renderer; replaces per-kind viewers)
 )
@@ -96,9 +101,10 @@ from . import (
 #     once the cts_gis sandbox data was migrated to mycelium_network — they gated on a
 #     near-universal `sandbox_source` bucket with no honest per-doc eligibility and were
 #     already unreachable from the palette/surface/registry.)
-from ._contract import WorkbenchTool
+from ._contract import Act, WorkbenchTool
 from ._registry import (
     TOOL_REGISTRY,
+    acts_for_archetype,
     all_tools,
     declared_writes,
     declaring_tool,
@@ -112,8 +118,10 @@ from ._registry import (
 )
 
 __all__ = [
+    "Act",
     "WorkbenchTool",
     "TOOL_REGISTRY",
+    "acts_for_archetype",
     "all_tools",
     "declared_writes",
     "declaring_tool",

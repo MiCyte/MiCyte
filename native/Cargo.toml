@@ -1,0 +1,29 @@
+# The MSS core: the format a datum is written in, once, in Rust, for every client that
+# decodes it. Python (`micyte_native`), the browser and Mobile (WebAssembly) bind the same
+# crate. The Python implementation in `micyte/core/mss/` stays the reference; the shared
+# vectors in `docs/standards/mss/vectors/` are the contract both pass. See README.md.
+[workspace]
+resolver = "3"
+members = ["mss", "mss-python", "mss-wasm"]
+
+[workspace.package]
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/MiCyte/MiCyte"
+rust-version = "1.100.0"
+
+[workspace.dependencies]
+mss = { path = "mss", version = "4.0.0" }
+sha2 = { version = "0.10.9", default-features = false }
+serde_json = { version = "1.0.145", features = ["arbitrary_precision"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

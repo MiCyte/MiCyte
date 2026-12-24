@@ -111,10 +111,10 @@ ANY_LOG = ToolRequirement(
             why="money owed or paid, which happens on a date"),
         DocumentRequirement(
             name="invoices", archetype="invoice",
-            why="money owed or paid, which happens on a date — Brevat's ledger name"),
+            why="money owed or paid, which happens on a date — ERP's ledger name"),
         DocumentRequirement(
             name="sales", archetype="invoice",
-            why="a sale happens on a date — Brevat's ledger name"),
+            why="a sale happens on a date — ERP's ledger name"),
         # The stock log (2026-09-12): a delivery, a sale and a loss are each a dated
         # event, and a seller's week is largely made of them. An instance whose only log
         # is this one still has a calendar's worth of days, which is what this list
@@ -150,9 +150,11 @@ def structural_document_names(*, sandbox: str = "") -> frozenset[str]:
 
     DERIVED, never restated. Every entry comes from the declaration that already exists —
     the reserved anchor and local-domain names, the baseline floor, every registered tool's
-    ``requires``, every package's own sandbox documents, the sources manifest and the record
-    spec. A hand-kept list here would be a list nobody maintains, and the first tool to
-    declare a new requirement would be the one whose document got renamed out from under it.
+    ``requires``, every package's own sandbox documents, the sources manifest, the record
+    spec and the document that keeps the instance's seats (the door an MPI call is
+    answered at reads it by that name, and no call changes it). A hand-kept list here would
+    be a list nobody maintains, and the first tool to declare a new requirement would be the
+    one whose document got renamed out from under it.
 
     ``sandbox`` adds what is structural about ONE sandbox: the archetype library's names ARE
     the registry's keys, so every document in it is structural.
@@ -164,6 +166,7 @@ def structural_document_names(*, sandbox: str = "") -> frozenset[str]:
         LOCAL_DOMAIN_DOCUMENT_NAMES,
     )
     from micyte.core.sources import MANIFEST_DOCUMENT
+    from micyte.domains.system_tree.rows import SEATS_DOCUMENT
 
     from ._packages import catalogue
     from ._registry import TOOL_REGISTRY
@@ -174,6 +177,7 @@ def structural_document_names(*, sandbox: str = "") -> frozenset[str]:
     names.add(MANIFEST_DOCUMENT)
     names.update(LEGACY_MANIFESTS.values())
     names.add(SPEC_DOCUMENT)
+    names.add(SEATS_DOCUMENT)
     names.update(r.name for r in _baseline.BASELINE_DOCUMENTS)
     for tool in TOOL_REGISTRY.values():
         requires = getattr(tool, "requires", None)

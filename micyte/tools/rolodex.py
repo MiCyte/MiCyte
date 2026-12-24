@@ -20,12 +20,12 @@ the row names its sandbox and opening that sandbox's contacts is one click.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops.datum_resolve import as_text
 from micyte.core.instance_scope import use_instance
+from micyte.engine import Engine, engine_handed
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -77,7 +77,7 @@ class Rolodex:
     tool_id = TOOL_ID
     schema = _SCHEMA
     container = "record_table"
-    label = "Rolodex"
+    label = "Contacts"
     route = WORKBENCH_UI_TOOL_ROUTE
     summary = "Everyone this instance deals with, across every sandbox it keeps."
     tenant_id = _TENANT
@@ -98,16 +98,16 @@ class Rolodex:
         )
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id, datum_address
-        if authority_db_file is None:
+        if not engine.configured:
             return _notice("authority database not configured")
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         msn, sandboxes = instance_msn_and_sandboxes(
             store, tenant_id=self.tenant_id, active_sandbox=as_text(sandbox_id))
         with use_instance(msn) if msn else _no_scope():
@@ -126,7 +126,7 @@ class Rolodex:
                           titles=titles)),
             search_placeholder="Search contacts",
         )
-        table = _table("Rolodex", list(COLUMNS), rows, noun="contact")
+        table = _table("Contacts", list(COLUMNS), rows, noun="contact")
         table["schema"] = self.schema
         table["filters"] = controls
         # WHERE each row is kept, as a link. An instrument spans sandboxes, so "which

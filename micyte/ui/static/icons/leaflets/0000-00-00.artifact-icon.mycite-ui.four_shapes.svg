@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Four shapes in a square: a disc, a frame, a block and a wedge, no two alike. It is the
+       Gadgets page's mark as the operator's mock-ups draw it in the bar (2026-12-10): the
+       page holds things of different kinds. Its own stem: the pool's `gallery` is four
+       frames alike. -->
+  <circle fill="#020202" stroke-width="1.6" cx="6.9" cy="6.9" r="3.5"/>
+  <rect x="13.7" y="3.5" width="6.8" height="6.8" rx="1.5" stroke-width="1.8"/>
+  <rect fill="#020202" stroke-width="1.6" x="3.4" y="13.7" width="7" height="7" rx="1"/>
+  <path fill="#020202" stroke-width="1.6" d="M17.1 14.3 20.5 20.5H13.7Z"/>
+</svg>

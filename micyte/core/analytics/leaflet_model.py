@@ -451,6 +451,32 @@ def finalize_month(month: dict[str, Any], *, generated_at: str) -> dict[str, Any
     return month
 
 
+def month_totals(month: dict[str, Any]) -> dict[str, int]:
+    """The four counts a month is reported as: ``visitors``, ``sessions``, ``views``, ``bots``.
+
+    THE PORT'S RULE, stated once. ``fnd_service:analytics.read`` derives these from the leaflet
+    for the client's books, and the correction script reports a month before and after it
+    strikes events; two loops over the same visitors would be two readers of one fact, and
+    the day one of them changed the script would print a number the port never reports.
+
+    A visitor the UA rules flagged counts as one ``bot`` and nothing else — none of its
+    sessions or views reach the other three. ``views`` is the sum of each session's recorded
+    ``page_view_count``, not a count of event rows, so a heartbeat-only synthetic page view
+    and a real one weigh the same here as they do on the Analytics tab.
+    """
+    totals = {"visitors": 0, "sessions": 0, "views": 0, "bots": 0}
+    for visitor in month.get("visitors") or []:
+        context = visitor.get("visitor_context") or {}
+        if (context.get("bot_assessment") or {}).get("is_bot"):
+            totals["bots"] += 1
+            continue
+        totals["visitors"] += 1
+        for session in visitor.get("sessions") or []:
+            totals["sessions"] += 1
+            totals["views"] += _int((session.get("session_summary") or {}).get("page_view_count"))
+    return totals
+
+
 def flatten_events(month: dict[str, Any]) -> list[dict[str, Any]]:
     """Yield flat event dicts in the shape :mod:`derivations` consumes.
 
@@ -565,4 +591,5 @@ __all__ = [
     "flatten_events",
     "link_prior_month",
     "merge_event",
+    "month_totals",
 ]

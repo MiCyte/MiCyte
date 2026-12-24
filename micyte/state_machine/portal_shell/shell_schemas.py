@@ -72,9 +72,13 @@ UTILITIES_APPS_SURFACE_ID = "utilities.apps"
 UTILITIES_CONTRACTS_SURFACE_ID = "utilities.contracts"
 # The operator's "Resource Management" tab: the ENFORCED publication surface.
 UTILITIES_PUBLISHED_SURFACE_ID = "utilities.published"
+#: The gadget marketplace. A TAB, not the root — the root was the marketplace from the
+#: 2026-10-18 brief until the operator superseded it on 2026-10-24: "the market place
+#: should not be the landing tab of the utilities page". The landing is now what this
+#: instance HOLDS, and shopping is one place you can go from it.
+UTILITIES_MARKETPLACE_SURFACE_ID = "utilities.marketplace"
 
 WORKBENCH_UI_TOOL_SURFACE_ID = "system.tools.workbench_ui"
-AGRO_ERP_TOOL_SURFACE_ID = "system.tools.agro_erp"
 
 # Canonical sandbox tokens (underscore form per
 # docs/contracts/datum_document_naming_taxonomy.md §"URL Slug vs
@@ -134,7 +138,6 @@ def sandbox_display_name(token: str) -> str:
 
 PORTAL_SHELL_ENTRYPOINT_ID = "portal.shell"
 WORKBENCH_UI_TOOL_ENTRYPOINT_ID = "portal.system.tools.workbench_ui"
-AGRO_ERP_TOOL_ENTRYPOINT_ID = "portal.system.tools.agro_erp"
 
 # The Compendium — renamed from "System" (operator directive 2026-08-16) so the
 # PAGE stops colliding with the `system` SANDBOX every instance carries. The
@@ -156,6 +159,32 @@ NETWORK_PROFILE_ROUTE = f"{NETWORK_ROOT_ROUTE}/profile"
 GADGETS_ROOT_ROUTE = "/portal/gadgets"
 PROFILE_ROOT_ROUTE = "/portal/profile"
 UTILITIES_ROOT_ROUTE = "/portal/utilities"
+#: WHAT THE UTILITIES ROOT HAS OPEN (2026-11-18). The root draws the instance, and `group`
+#: in its query names the part of it drawn open -- so a row of the side bar ("Ports",
+#: "Extensions") is an address: it reloads, and it can be handed on.
+#: Declared once, here. The diagram builder validates against it, the canonical query keeps
+#: only a member of it, and a page's menu may name no other.
+#: Since 2026-12-11 the root draws the instance as a graph and each value is a LEVEL of it
+#: (`micyte.tools.instance_graph`); `settings`, the pages an instance is set on, is the
+#: fifth. A door that has no such pages draws its first level for it. `devices`, the parties
+#: seated in the instance's own tree, is the sixth (2026-12-12): the chip of his picture.
+UTILITIES_GROUP_QUERY_KEY = "group"
+UTILITIES_GROUPS: tuple[str, ...] = ("apps", "ports", "extensions", "sandboxes", "settings",
+                                     "devices")
+#: WHAT THE PROFILE PAGE HAS OPEN IN ITS PLACE (2026-11-30). The operator's mock-up and
+#: words: the profile's tabs "don't make a lot of sense ... uses pages that can be backed out
+#: of instead", the accounts on the phone belong "on a page that is accessed via selecting
+#: the session bar at the top where any signed in instances can be switched to", and "the
+#: bottom row show 'Account settings' and having that on a page that can be backed out of".
+#: So `view` names one of three pages the profile opens in its own place: the instances to
+#: switch to (`accounts`), the account's settings (`settings`), and the profile's two
+#: documents to edit (`edit`). Declared once, here: the page's views, the canonical query and
+#: a client door's allowlist read this, and no value outside it is kept in an address.
+PROFILE_VIEW_QUERY_KEY = "view"
+PROFILE_VIEW_ACCOUNTS = "accounts"
+PROFILE_VIEW_SETTINGS = "settings"
+PROFILE_VIEW_EDIT = "edit"
+PROFILE_VIEWS: tuple[str, ...] = (PROFILE_VIEW_ACCOUNTS, PROFILE_VIEW_SETTINGS, PROFILE_VIEW_EDIT)
 UTILITIES_TOOL_EXPOSURE_ROUTE = "/portal/utilities/tool-exposure"
 # Phase 14b: per-surface canonical routes.
 UTILITIES_EXTENSIONS_ROUTE = "/portal/utilities/extensions"
@@ -167,9 +196,9 @@ UTILITIES_PORTS_ROUTE = "/portal/utilities/ports"
 UTILITIES_APPS_ROUTE = "/portal/utilities/apps"
 UTILITIES_CONTRACTS_ROUTE = "/portal/utilities/contracts"
 UTILITIES_PUBLISHED_ROUTE = "/portal/utilities/published"
+UTILITIES_MARKETPLACE_ROUTE = "/portal/utilities/marketplace"
 
 WORKBENCH_UI_TOOL_ROUTE = "/portal/system/tools/workbench-ui"
-AGRO_ERP_TOOL_ROUTE = "/portal/system/tools/agro-erp"
 
 SYSTEM_ANCHOR_FILE_KEY = "anthology"
 TOOL_ANCHOR_FILE_KEY = "anchor"
@@ -249,7 +278,6 @@ ROOT_SURFACE_IDS = frozenset(
 TOOL_SURFACE_IDS = frozenset(
     {
         WORKBENCH_UI_TOOL_SURFACE_ID,
-        AGRO_ERP_TOOL_SURFACE_ID,
     }
 )
 SYSTEM_SURFACE_IDS = frozenset({SYSTEM_ROOT_SURFACE_ID, *TOOL_SURFACE_IDS})
@@ -275,6 +303,7 @@ UTILITIES_SURFACE_IDS = frozenset(
         UTILITIES_APPS_SURFACE_ID,
         UTILITIES_CONTRACTS_SURFACE_ID,
         UTILITIES_PUBLISHED_SURFACE_ID,
+        UTILITIES_MARKETPLACE_SURFACE_ID,
     }
 )
 # Phase A (function-forward refactor): the focus-path reducer is being

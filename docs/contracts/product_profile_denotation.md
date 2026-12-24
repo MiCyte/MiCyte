@@ -15,7 +15,7 @@ read-only, 2026-09-02) to decide.
 |---|---|---|---|
 | `offering_record` archetype | `lcl_id, txa_id, title, hyphae_ref` (layer 4) | `micyte/channels/agnet.py` (`_product_titles`), by marker | `fnd_app/scripts/build_market_product_profiles.py` — a script |
 | agro_erp `product_profiles` rows | 12 value-group pairs (`product_id … propagule_density`) | `product_document_view.build_product_rows` and its three consumers | nobody — an offline ingest, retired |
-| `offer` archetype | `lcl_id, price, nominal?, title?` | Brevat's Offering tab, `offer_catalog`, the commerce port | `set_offer` (`ledger_write_runtime`) |
+| `offer` archetype | `lcl_id, price, nominal?, title?` | ERP's Offering tab, `offer_catalog`, the commerce port | `set_offer` (`ledger_write_runtime`) |
 
 ### `offering_record` is not unread, and its 217 rows are agnet's `product_profiles`
 
@@ -96,7 +96,7 @@ system / 2-1-1  agnet-…  anthology  calendar  farm_profile  grantor-…
 
 Three things follow, and together they are the whole reason the Products tab is blank:
 
-* **The Brevat install landed in a sandbox named `brevat`**, as `AppSandbox` intends and as
+* **The ERP install landed in a sandbox named `brevat`**, as `AppSandbox` intends and as
   `bootstrap_farm_sandbox.py` records ("two [instances] name a sandbox `brevat`"). The
   four ledger documents are there.
 * **`product_document_view.py:145-159` resolves `product_profiles` inside the *active*
@@ -119,11 +119,11 @@ be able to *append* to it.
 * The write is DECLARED by **`ProductCatalog`** (`micyte/tools/ledger_books.py`):
   `DeclaredWrite(document_kind="product_profile", action="add_product")`. An undeclared
   action is denied and has no document kind to measure a grant against.
-* `ProductCatalog` is **Brevat's Products tab**, replacing `ProductDocumentViewer` there.
+* `ProductCatalog` is **ERP's Products tab**, replacing `ProductDocumentViewer` there.
   That viewer was already retired as a tool ("renders a document's own values, which is a
   viewscope's job") and survives as the library `build_product_rows` — which keeps feeding
   `_consumption` and the Flora & Fauna table untouched.
-* The Brevat **package** now declares `product_profiles`, so installing it provisions the
+* The ERP **package** (`brevat`) now declares `product_profiles`, so installing it provisions the
   document instead of leaving a tab that cannot be filled.
 
 ### The reader is shape-filtered, and `build_product_rows` now refuses foreign rows

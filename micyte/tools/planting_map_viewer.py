@@ -17,9 +17,9 @@ Rendered by ``renderGeospatialProjection`` (same map), which reads the extra key
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
@@ -56,14 +56,15 @@ class PlantingMapViewer:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         eq = extra_query or {}
         # ONE sandbox when the request names it; the whole catalog only for the blank
         # request the resolver answers with the first farm by shape (2026-09-25).
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
+        docs, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
         if err:
             return {"schema": _SCHEMA, "error": err,
                     "feature_collection": {"type": "FeatureCollection", "features": []},

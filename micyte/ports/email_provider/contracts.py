@@ -48,6 +48,15 @@ OPERATION_MESSAGE_SEND = "message.send"
 #: The call that hands a received message to an address configured in advance.
 OPERATION_MESSAGE_FORWARD = "message.forward"
 
+#: The call that delivers a message the forwarder WITHHELD to the destination its own
+#: mailbox already forwards to. Narrower than `message.forward` on every axis a grant
+#: could widen: the message is named by a held-marker key and nothing else can be
+#: opened through it, the destination is the mailbox's own forward-to and never the
+#: caller's, and the sender is the mailbox the message was addressed to. It exists so a
+#: client's app can release its own held mail without employing the operation that
+#: forwards anything anywhere — the PIM lineage tests keep that line (2026-10-19).
+OPERATION_HELD_DELIVER = "held.deliver"
+
 # ---------------------------------------------------------------------------
 # ADMINISTRATION — the mailboxes themselves, as opposed to the mail in them.
 #
@@ -374,6 +383,7 @@ __all__ = [
     "OPERATION_ALIAS_LIST",
     "OPERATION_ALIAS_REMOVE",
     "OPERATION_FORWARDING_SET",
+    "OPERATION_HELD_DELIVER",
     "OPERATION_IDENTITY_REMIND",
     "OPERATION_IDENTITY_VERIFY_REQUEST",
     "OPERATION_MAILBOX_LIST",

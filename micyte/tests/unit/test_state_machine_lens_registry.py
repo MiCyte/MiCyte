@@ -8,12 +8,12 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from micyte.state_machine.lens import BinaryTextLens, resolve_datum_lens
+from micyte.state_machine.lens import DEFAULT_DATUM_LENS_REGISTRY, resolve_datum_lens
 
 
 class StateMachineLensRegistryTests(unittest.TestCase):
     def test_binary_text_lens_decodes_printable_ascii(self) -> None:
-        self.assertEqual(BinaryTextLens().decode("0100000101000010"), "AB")
+        self.assertEqual(DEFAULT_DATUM_LENS_REGISTRY.lens_by_id("binary_text").decode("0100000101000010"), "AB")
 
     def test_registry_prefers_family_then_value_kind(self) -> None:
         self.assertEqual(

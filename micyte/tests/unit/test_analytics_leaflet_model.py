@@ -40,6 +40,21 @@ def _month():
 
 
 class LeafletModelTests(unittest.TestCase):
+    def test_month_totals_is_the_ports_rule(self):
+        # visitors = people, sessions and views over people only, bots counted apart.
+        m = _month()
+        lm.merge_event(m, _raw("2026-06-01T09:00:00+00:00"))
+        lm.merge_event(m, _raw("2026-06-01T09:01:00+00:00", page_path="/a", event_id="e2"))
+        lm.merge_event(m, _raw("2026-06-02T09:00:00+00:00", session_id="s2", event_id="e3"))
+        lm.merge_event(m, _raw("2026-06-03T09:00:00+00:00", visitor_cookie_id_hash="B",
+                               session_id="b1", event_id="e4"))
+        lm.merge_event(m, _raw("2026-06-04T09:00:00+00:00", visitor_cookie_id_hash="bot",
+                               session_id="c1", event_id="e5", is_bot=True, bot_class="crawler"))
+        lm.merge_event(m, _raw("2026-06-04T09:00:30+00:00", visitor_cookie_id_hash="bot",
+                               session_id="c1", event_id="e6", is_bot=True, page_path="/x"))
+        self.assertEqual(lm.month_totals(m), {"visitors": 2, "sessions": 3, "views": 4, "bots": 1})
+        self.assertEqual(lm.month_totals({"visitors": []}), {"visitors": 0, "sessions": 0, "views": 0, "bots": 0})
+
     def test_two_page_views_one_session(self):
         m = _month()
         lm.merge_event(m, _raw("2026-06-01T09:00:00+00:00", page_path="/"))

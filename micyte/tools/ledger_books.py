@@ -32,12 +32,12 @@ tabs until their model retires with them.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
@@ -57,6 +57,15 @@ SALES_DOC = "sales"
 #: The third invoice-shaped book. A credit is not a negative sale — it is its own
 #: direction, the way a supply entry is — so it gets a document rather than a sign.
 CREDITS_DOC = "credits"
+#: The FOURTH invoice-shaped book, and PIM's (2026-10-31). A gift is not a sale: a
+#: sale is a price someone owed and paid, a donation is money given with nothing owed
+#: back, and the two must total separately or a nonprofit's books say it sold something.
+#: Same shape, different direction, which is the rule the other three already follow --
+#: `add_sale`'s own docstring: "an invoice-SHAPED row in `sales`; the document is the
+#: direction". It belongs to PIM because PIM is the client's door between their website
+#: and their records, and a gift arrives through that door; the operator, 2026-10-31:
+#: "newsletter signups, donations, these all can add to a contact list".
+DONATIONS_DOC = "donations"
 OFFER_DOC = "offering"
 #: What each alias HAS, as opposed to what it has been charged. A `sales` row is a payment
 #: that happened; a subscription row is the standing fact a payment is generated FROM.
@@ -357,29 +366,29 @@ class _LedgerBase:
     add_label = ""
     empty_text = ""
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         doc_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=self.document_name)
         if not doc_id:
             return editable_table_error(
                 self.schema,
                 f"{sandbox} has no {self.document_name} document yet — installing the "
-                "Brevat app provisions one")
+                "ERP app provisions one")
 
         library = store.read_documents_by_sandbox(
             tenant_id=self.tenant_id, sandbox=arc.ARCHETYPE_SANDBOX)
@@ -558,28 +567,28 @@ class OfferLedger:
         DeclaredWrite(document_kind="offering", action="set_offer"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         doc_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=OFFER_DOC)
         if not doc_id:
             return editable_table_error(
                 self.schema,
-                f"{sandbox} has no {OFFER_DOC} document yet — installing the Brevat app "
+                f"{sandbox} has no {OFFER_DOC} document yet — installing the ERP app "
                 "provisions one")
 
         library = store.read_documents_by_sandbox(
@@ -707,30 +716,30 @@ class ProductCatalog:
         DeclaredWrite(document_kind="product_profile", action="add_product"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
         from micyte.core.instance_scope import resolve_msn
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         msn = resolve_msn()
         doc_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=PRODUCTS_DOC)
         if not doc_id:
             return editable_table_error(
                 self.schema,
-                f"{sandbox} has no {PRODUCTS_DOC} document yet — installing the Brevat "
+                f"{sandbox} has no {PRODUCTS_DOC} document yet — installing the ERP "
                 "app provisions one")
 
         library = store.read_documents_by_sandbox(
@@ -822,24 +831,33 @@ class SubscriptionBook:
     ))
     writes: tuple[DeclaredWrite, ...] = (
         DeclaredWrite(document_kind="subscription", action="set_subscription"),
+        # THE SERVICE DECISION (2026-10-26), declared beside the quantity because they
+        # are the two denotations of one fact and this surface is what states both: the
+        # `subscriptions` row says HOW MUCH, and a `channel_account` row in the client's
+        # own `grantee-<alias>` document says WHETHER — enabled, disabled or
+        # locked_enabled. `authorize_datum_write` judges the ACTION and takes the tool
+        # and document kind from this register, so an action nothing declares is denied:
+        # the toggle route answered `write_not_permitted` until this line existed, which
+        # is the register working rather than a fault.
+        DeclaredWrite(document_kind="channel_account", action="set_service_state"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         doc_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=SUBSCRIPTIONS_DOC)
         if not doc_id:

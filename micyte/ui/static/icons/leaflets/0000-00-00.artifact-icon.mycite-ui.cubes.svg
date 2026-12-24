@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Three cubes, one standing on two: things of one kind, stacked. It is the side bar's
+       mark for Tools as the operator's mock-up draws it (2026-12-10). Its own stem: the
+       pool's `tools` is a wrench and a hammer, a job's glyph. -->
+  <path stroke-width="1.5" d="M12 3.2L15.9 5.45L15.9 9.95L12 12.2L8.1 9.95L8.1 5.45Z M8.1 5.45L12 7.7L15.9 5.45 M12 7.7L12 12.2 M8.1 9.95L12 12.2L12 16.7L8.1 18.95L4.21 16.7L4.21 12.2Z M4.21 12.2L8.1 14.45L12 12.2 M8.1 14.45L8.1 18.95 M15.9 9.95L19.79 12.2L19.79 16.7L15.9 18.95L12 16.7L12 12.2Z M12 12.2L15.9 14.45L19.79 12.2 M15.9 14.45L15.9 18.95"/>
+</svg>

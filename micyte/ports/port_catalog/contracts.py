@@ -136,6 +136,7 @@ def _bindable() -> tuple[PortType, ...]:
         OPERATION_ALIAS_LIST,
         OPERATION_ALIAS_REMOVE,
         OPERATION_FORWARDING_SET,
+        OPERATION_HELD_DELIVER,
         OPERATION_IDENTITY_REMIND,
         OPERATION_IDENTITY_VERIFY_REQUEST,
         OPERATION_MAILBOX_LIST,
@@ -145,6 +146,7 @@ def _bindable() -> tuple[PortType, ...]:
     from micyte.ports.email_provider import (
         OPERATION_MESSAGE_SEND as EMAIL_MESSAGE_SEND,
     )
+    from micyte.ports.package_source import OPERATION_PACKAGES_PULL
     from micyte.ports.payment_instrument import (
         OPERATION_INSTRUMENT_CHARGE,
         OPERATION_INSTRUMENT_DESCRIBE,
@@ -186,6 +188,7 @@ def _bindable() -> tuple[PortType, ...]:
                 OPERATION_MESSAGE_FETCH,
                 EMAIL_MESSAGE_SEND,
                 OPERATION_MESSAGE_FORWARD,
+                OPERATION_HELD_DELIVER,
                 # the MAILBOXES — administration. Declared 2026-08-28: the capability was
                 # live behind a session guard with no port in front, so none of it could
                 # be granted or withheld and PIM had nothing to call.
@@ -278,6 +281,22 @@ def _bindable() -> tuple[PortType, ...]:
             direction=DIRECTION_BOTH,
         ),
         PortType(
+            port_id="package_source",
+            label="Package source",
+            why=(
+                "Where this instance's published packages come from — one publisher, "
+                "one manifest, pulled and cached. Outbound because the instance reaches "
+                "out: a pull discloses that this instance exists, which build it runs "
+                "and that it is looking for packages, which is the whole of what there "
+                "is to withhold. Nothing is ever pushed to an instance; the contract is "
+                "pull-only, because a push channel is a remote-execution channel wearing "
+                "a different name. UNBOUND is the shipped state and not a fault: an "
+                "instance with no source listed reads its own build's registry."
+            ),
+            direction=DIRECTION_OUTBOUND,
+            operations=(OPERATION_PACKAGES_PULL,),
+        ),
+        PortType(
             port_id="payment_instrument",
             label="Payment instrument",
             why=(
@@ -330,9 +349,38 @@ NOT_BINDABLE: dict[str, str] = {
 }
 
 
+#: The register as the first :func:`port_types` call built it, held for the process
+#: (side-2026-11-03-0061).
+#:
+#: Keyed on nothing, because :func:`_bindable` reads nothing a running process changes:
+#: this module's literals and the port modules' ``OPERATION_*`` constants, which is to say
+#: the BUILD. Nothing registers a port type at run time, and an install, an upgrade or a
+#: binding writes ``config.json``, which the register never reads. A new port type is a
+#: code change, and a code change is a new process: ``/healthz`` answers 503 while a
+#: worker runs source older than the disk's (``app._build_health``), which is the signal a
+#: deploy restarts on.
+#:
+#: MEASURED 2026-11-03 at the live config's shape: one warm client PIM Home render built
+#: it 438 times, seven validated ``PortType`` values and six imports each time, because
+#: every ``PortBinding``, ``PortFill`` and ``PortDeclaration`` checks its port id through
+#: :func:`port_type`.
+#:
+#: Still built at call time rather than at import, so the imports stay local to
+#: :func:`_bindable`. Shared safely: a tuple of frozen values. Two threads that miss at
+#: once each build an equal tuple and assign it; either one is the answer.
+_PORT_TYPES: tuple[PortType, ...] | None = None
+
+
 def port_types() -> tuple[PortType, ...]:
-    """Every port type an instance can have an extension fill, in display order."""
-    return _bindable()
+    """Every port type an instance can have an extension fill, in display order.
+
+    Built by the first call and held (:data:`_PORT_TYPES` says why that is the whole key).
+    """
+    global _PORT_TYPES
+    held = _PORT_TYPES
+    if held is None:
+        held = _PORT_TYPES = _bindable()
+    return held
 
 
 def port_type(port_id: object) -> PortType:

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -120,6 +122,31 @@ def _ensure_later_columns(connection: sqlite3.Connection) -> None:
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
 
 
+def sqlite_uri(db_file: str | Path, query: str = "mode=ro") -> str:
+    """``db_file`` as an SQLite ``file:`` URI carrying ``query``, its path percent-encoded.
+
+    SQLite reads a URI's path only up to its first ``?`` or ``#`` and decodes every ``%HH`` in
+    it, so a path written into a URI as it stands is another path: under a directory named
+    ``has?query``, ``file:/d/has?query/store.sqlite3?mode=ro`` opened ``/d/has`` and created
+    it (``mode=ro`` had become part of a query parameter SQLite does not know, so the open was
+    read-write), ``#`` did the same, and ``/d/pct%41x/...`` opened ``/d/pctAx/...``. Every
+    byte of the path but the unreserved ones and ``/`` is escaped, taken from the file
+    system's own bytes so that a name that is not UTF-8 survives, and an absolute path is
+    written after an empty authority (``file:///d/...``), which a path beginning ``//``
+    needs.
+
+    A path holding a NUL byte is refused with :class:`ValueError`, as ``sqlite3.connect``
+    refuses one: no file can be named with it, and SQLite ends a URI's path at ``%00``, so
+    its escape opened the file named by the part before it."""
+    raw = os.fsencode(db_file)
+    # 0 is the NUL byte. An int is found by memchr (16 ns on a 59-byte path); b"\x00" first
+    # fails as an int inside the lookup, which costs 135 ns on every URI built.
+    if 0 in raw:
+        raise ValueError(f"embedded null byte in a store path: {db_file!r}")
+    authority = "//" if raw.startswith(b"/") else ""
+    return f"file:{authority}{urllib.parse.quote(raw, safe='/')}?{query}"
+
+
 def connect_sqlite(db_file: str | Path, *, read_only: bool = False) -> sqlite3.Connection:
     """A connection with the schema applied — or, ``read_only``, a connection that applies
     NOTHING: no `CREATE IF NOT EXISTS`, no later column, no journal-mode change. The
@@ -128,7 +155,7 @@ def connect_sqlite(db_file: str | Path, *, read_only: bool = False) -> sqlite3.C
     A reader that only reads opens read-only and cannot."""
     path = _db_path(db_file)
     if read_only:
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection = sqlite3.connect(sqlite_uri(path), uri=True)
         connection.row_factory = sqlite3.Row
         connection.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
         return connection

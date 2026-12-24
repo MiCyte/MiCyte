@@ -15,9 +15,9 @@ Authoring lives on the Delegate sub-tab (``plot_manager``). Rendered by ``render
 from __future__ import annotations
 
 from datetime import date
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -52,11 +52,12 @@ class PlotOverviewViewer:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        doc, authority, err = resolve_farm_scene(authority_db_file, sandbox_id, document_id, tool=self)
+        doc, authority, err = resolve_farm_scene(engine, sandbox_id, document_id, tool=self)
         if err:
             return {**err, "schema": _SCHEMA}
         # The PLAN tab's one viewing date. Geometry a contract depends on is retired, not deleted,

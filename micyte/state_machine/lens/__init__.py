@@ -1,15 +1,17 @@
-"""Lens contracts for state-machine display/canonical codecs."""
+"""Lens contracts for state-machine display/canonical codecs.
 
-from .base import (
-    BinaryTextLens,
-    EmailAddressLens,
-    FiatCentsLens,
-    IdentityLens,
-    Lens,
-    NumericHyphenLens,
-    SamrasTitleLens,
-    SecretReferenceLens,
-    TrimmedStringLens,
+Every lens is a declaration in ``lenses.json``, composed from the closed set in
+:mod:`micyte.core.datum_ops.lens_transforms`; ``DEFAULT_DATUM_LENS_REGISTRY.lens_by_id`` hands one out.
+"""
+
+from .base import Lens
+from .declared import (
+    DeclaredLens,
+    LensDeclarationError,
+    declarations_document,
+    declared_lenses,
+    lens_of,
+    lenses_of,
 )
 from .registry import (
     DEFAULT_DATUM_LENS_REGISTRY,
@@ -19,17 +21,15 @@ from .registry import (
 )
 
 __all__ = [
-    "BinaryTextLens",
     "DEFAULT_DATUM_LENS_REGISTRY",
     "DatumLensRegistry",
-    "EmailAddressLens",
-    "FiatCentsLens",
-    "IdentityLens",
+    "DeclaredLens",
     "Lens",
+    "LensDeclarationError",
     "LensResolution",
-    "NumericHyphenLens",
-    "SamrasTitleLens",
-    "SecretReferenceLens",
-    "TrimmedStringLens",
+    "declarations_document",
+    "declared_lenses",
+    "lens_of",
+    "lenses_of",
     "resolve_datum_lens",
 ]

@@ -14,12 +14,12 @@ second copy of the picker rules.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
@@ -113,23 +113,23 @@ class ProjectManager:
         DeclaredWrite(document_kind="project", action="save_project"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
         from .job_manager import _people
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         projects_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=PROJECTS)
         if not projects_id:

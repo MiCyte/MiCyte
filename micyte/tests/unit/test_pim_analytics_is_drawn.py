@@ -83,13 +83,17 @@ def _analytics(context=None, query=None):
 
 
 def _panes(pane):
-    """Every leaf payload under a pane, flattened — composites nest one level."""
+    """Every CHART and table under a pane, flattened, in the order they are drawn.
+
+    The headline tiles (2026-12-04) are left out: they are figures, not charts, and every
+    test below is about what is drawn after them. `TheTabIsReadInSections` reads the tiles.
+    """
     out = []
     for entry in pane.get("panes", []):
         payload = entry.get("panel_payload") or entry
         if payload.get("container") == "composite":
-            out.extend(p.get("panel_payload") or p for p in payload.get("panes", []))
-        else:
+            out.extend(_panes(payload))
+        elif payload.get("container") != "stat_tiles":
             out.append(payload)
     return out
 
@@ -103,8 +107,9 @@ class TheOverviewIsDrawnNotTabulated(unittest.TestCase):
         self.charts = [p for p in self.leaves if p.get("container") == "chart"]
 
     def test_the_month_strip_leads(self) -> None:
-        """THE SIGNATURE, and it is first for a reason: "how am I doing" is the question
-        somebody opens an analytics tab holding, and a lone big number cannot answer it."""
+        """THE SIGNATURE, and it is the first chart for a reason: "how am I doing" is the
+        question somebody opens an analytics tab holding, and a lone big number cannot
+        answer it. (The tiles above it, since 2026-12-04, each say what they are up from.)"""
         first = self.leaves[0]
         self.assertEqual(first["container"], "chart")
         self.assertEqual(first["mode"], "series")
@@ -121,9 +126,51 @@ class TheOverviewIsDrawnNotTabulated(unittest.TestCase):
         self.assertEqual(strip["param"], ANALYTICS_PERIOD)
         self.assertEqual(strip["active"], "2026-08")
 
-    def test_the_strip_says_which_way_it_moved(self) -> None:
-        self.assertIn("up 2", self.leaves[0]["count_label"])
-        self.assertIn("Jul", self.leaves[0]["count_label"])
+    def test_the_strip_says_what_it_spans_and_which_month_is_not_finished(self) -> None:
+        """It said which way it moved ("up 2 on Jul 2026"), and four days into a month it
+        said "down 502 on Nov 2026": a part of one month against the whole of the last
+        (the owner's design review, 2026-12-05). The header says what the columns span,
+        the columns compare themselves on one scale, and the note names the month that is
+        still running, by the rollup's own last day."""
+        strip = self.leaves[0]
+        self.assertEqual(strip["title"], "Visitors by month")
+        self.assertEqual(strip["count_label"], "Jul to Aug 2026")
+        self.assertEqual(strip["note"],
+                         "Grey foot is automated traffic. August is month to date.")
+
+        def strip_for(live):
+            tab = _analytics(_context(analytics_summary=lambda days=90: live))
+            return _panes(next(t["panel_payload"] for t in tab["tabs"]
+                               if t["id"] == "overview"))[0]
+
+        # The month's last day: the month is whole, and nothing says otherwise.
+        whole = strip_for({**LIVE, "period": {"start": "2026-06-03", "end": "2026-08-31"}})
+        self.assertEqual(whole["note"], "Grey foot is automated traffic.")
+        # A rollup that reached into the next month, which has no record yet.
+        later = strip_for({**LIVE, "period": {"start": "2026-06-05", "end": "2026-09-02"}})
+        self.assertEqual(later["note"], "Grey foot is automated traffic.")
+        # No rollup, no day, no claim.
+        self.assertEqual(strip_for({})["note"], "Grey foot is automated traffic.")
+
+    def test_the_strip_draws_a_year_of_months_and_keeps_the_chosen_one(self) -> None:
+        """Every column is on screen: the strip scrolled inside itself past nine, and the
+        owner's tenth month, the one the tab opens on, was a sliver at the screen's edge."""
+        months = [{"period": f"{2025 + (m - 1) // 12}-{(m - 1) % 12 + 1:02d}",
+                   "visitors": str(m)} for m in range(1, 19)]   # Jan 2025 .. Jun 2026
+
+        def strip_for(query=None):
+            tab = _analytics(_context(analytics={"months": months}), query=query)
+            return _panes(next(t["panel_payload"] for t in tab["tabs"]
+                               if t["id"] == "overview"))[0]
+
+        latest = strip_for()
+        self.assertEqual([s["key"] for s in latest["series"]][::11], ["2025-07", "2026-06"])
+        self.assertEqual(len(latest["series"]), 12)
+        self.assertEqual(latest["count_label"], "Jul 2025 to Jun 2026")
+        older = strip_for({ANALYTICS_PERIOD: "2025-02"})
+        self.assertEqual((older["active"], older["series"][0]["key"], len(older["series"])),
+                         ("2025-02", "2025-02", 12))
+        self.assertEqual(older["count_label"], "Feb 2025 to Jan 2026")
 
     def test_the_bot_share_rides_inside_the_column(self) -> None:
         """Not beside it. A second column would read as twice the month."""
@@ -142,7 +189,7 @@ class TheOverviewIsDrawnNotTabulated(unittest.TestCase):
         """A ranked list read as a ring makes the reader compare arc lengths. Bars share
         a baseline and the eye does it for free."""
         by_title = {c["title"]: c for c in self.charts}
-        self.assertEqual(by_title["What they read"]["mode"], "rank")
+        self.assertEqual(by_title["Most read pages"]["mode"], "rank")
         self.assertEqual(by_title["Where they came from"]["mode"], "rank")
 
     def test_the_keys_are_said_the_way_a_person_says_them(self) -> None:
@@ -366,6 +413,113 @@ class FiguresAreSaidInWords(unittest.TestCase):
         self.assertEqual(_pretty("human"), "People")
         self.assertEqual(_pretty("bot"), "Machines")
         self.assertEqual(_pretty("direct"), "Typed or bookmarked")
+
+
+SEARCH = {
+    "engine": "Findr", "connected": True, "why_not": "", "domains": ["example.com"],
+    "through": "2026-08-27", "window_days": 28, "stale": False, "empty": False,
+    "totals": {"clicks": 37, "impressions": 1240, "position": 14.2, "click_rate": 0.0298},
+    "previous": {"clicks": 22, "impressions": 910, "position": 17.9, "click_rate": 0.0242},
+    "weeks": [{"key": "2026-08-14", "through": "2026-08-20", "clicks": 8, "impressions": 318},
+              {"key": "2026-08-21", "through": "2026-08-27", "clicks": 13, "impressions": 369}],
+    "queries": [{"key": "gutter cleaning", "clicks": 9, "impressions": 412, "position": 11.3},
+                {"key": "deck staining", "clicks": 0, "impressions": 61, "position": 31.0}],
+    "pages": [{"key": "https://example.com/services.html?x=1", "clicks": 14,
+               "impressions": 402, "position": 12.0}],
+}
+
+
+def _overview(live):
+    tab = _analytics(_context(analytics_summary=lambda days=90: live))
+    return next(t["panel_payload"] for t in tab["tabs"] if t["id"] == "overview")
+
+
+class TheTabIsReadInSections(unittest.TestCase):
+    """Operator, 2026-12-04: the tab "may need revampped to offer select user friendly
+    information viual GUI sections", and the host's search figures join it."""
+
+    def test_the_sections_are_named_in_the_order_a_reader_asks(self) -> None:
+        """Each chart's own title is its section's heading (2026-12-06, the owner's design
+        handoff, screen 06). A group wore a second heading over its first chart's ("At a
+        glance", "Visitors", "What people read", "Who they are"), which said one thing
+        twice at one size. The order is the grouping; only the search engine's figures
+        keep a heading of their own, and it says their span once."""
+        overview = _overview({**LIVE, "search": SEARCH})
+        self.assertEqual([p.get("label") for p in overview["panes"] if p.get("label")],
+                         ["Found on Findr: 28 days to 27 Aug"])
+        self.assertEqual(overview["panes"][0]["panel_payload"]["container"], "stat_tiles")
+        titles = [p["title"] for p in _panes(overview)]
+        self.assertEqual(titles[:2], ["Visitors by month", "How people arrived"])
+        self.assertEqual(titles[2:5], ["Times shown in results, week by week",
+                                       "What people searched for", "Pages shown in results"])
+        self.assertEqual(titles[5:9], ["Most read pages", "Where they came from",
+                                       "Devices", "People and machines"])
+
+    def test_the_tiles_say_what_each_figure_is_up_from(self) -> None:
+        # A whole month is set beside the one before it.
+        whole = {**LIVE, "period": {"start": "2026-06-03", "end": "2026-08-31"}}
+        tiles = _overview({**whole, "search": SEARCH})["panes"][0]["panel_payload"]
+        self.assertEqual(tiles["container"], "stat_tiles")
+        said = [(t["value"], t["label"]) for t in tiles["tiles"]]
+        # "Visitors", the word the section under it already wears and the one drawn for
+        # Home's tile (the design handoff, 2026-12-06); the tile said "people".
+        self.assertEqual(said[0], ("58", "visitors in Aug 2026 · 56 in Jul"))
+        self.assertEqual(said[1], ("153", "pages read in Aug 2026"))
+        # A month still running is said to be, and is set beside nothing: the whole of
+        # July next to part of August read as a fall (the fixture's rollup ends 29 Aug).
+        running = _overview({**LIVE, "search": SEARCH})["panes"][0]["panel_payload"]
+        self.assertEqual([t["label"] for t in running["tiles"]][:2],
+                         ["visitors in Aug 2026 so far", "pages read in Aug 2026 so far"])
+        self.assertEqual(said[2], ("1,240", "times shown on Findr · last 28 days"))
+        self.assertEqual(said[3], ("37", "visits from Findr · last 28 days"))
+        # A tile opens nothing here, so it names no tab: the renderer draws it as a figure.
+        self.assertFalse([t for t in tiles["tiles"] if t.get("tab")])
+
+    def test_search_is_drawn_one_measure_to_a_chart_and_says_whose_figures_they_are(self) -> None:
+        section = next(p["panel_payload"] for p in _overview({**LIVE, "search": SEARCH})["panes"]
+                       if str(p.get("label") or "").startswith("Found on Findr"))
+        tiles = section["panes"][0]["panel_payload"]
+        # The span is the section's heading; the figures wear no second one under it.
+        self.assertEqual(tiles["title"], "")
+        self.assertEqual([t["value"] for t in tiles["tiles"]], ["1,240", "37", "3%", "14.2"])
+        self.assertIn("910 the 28 days before", tiles["tiles"][0]["label"])
+        weeks, searched, shown = _panes(section)
+        self.assertEqual((weeks["mode"], [s["count"] for s in weeks["series"]]),
+                         ("series", [318, 369]))
+        # No `param`: nothing can be picked from it, and the renderer draws no button.
+        self.assertNotIn("param", weeks)
+        self.assertIn("Findr's own, through 27 Aug", weeks["note"])
+        self.assertEqual([(s["key"], s["count"]) for s in searched["series"]],
+                         [("gutter cleaning", 412), ("deck staining", 61)])
+        self.assertEqual(searched["note"], "1 of these 2 searches brought 9 visits.")
+        # A page is named by its path; its host is kept only when two sites are covered.
+        self.assertEqual(shown["series"], [{"key": "/services.html?x=1", "count": 402}])
+        self.assertTrue(searched["one_hue"] and shown["one_hue"])
+
+    def test_a_host_with_no_search_source_draws_no_section_about_one(self) -> None:
+        for search in ({}, {"connected": False, "why_not": "not_set_up"},
+                       {"connected": False, "why_not": "no_site"}):
+            panes = _overview({**LIVE, "search": search} if search else LIVE)["panes"]
+            self.assertFalse([p for p in panes if str(p.get("label") or "").startswith("Found")],
+                             search)
+
+    def test_a_site_not_connected_or_not_yet_reported_says_which(self) -> None:
+        def said(search):
+            section = next(p["panel_payload"]
+                           for p in _overview({**LIVE, "search": search})["panes"]
+                           if str(p.get("label") or "").startswith("Found"))
+            return section["empty_text"]
+
+        self.assertIn("not connected for this site yet",
+                      said({"connected": False, "why_not": "not_shared", "engine": "Findr"}))
+        self.assertIn("Findr has no figures for this site yet",
+                      said({"connected": True, "empty": True, "engine": "Findr"}))
+
+    def test_a_ranking_is_one_colour(self) -> None:
+        ranked = [p for p in _panes(_overview({**LIVE, "search": SEARCH}))
+                  if p.get("container") == "chart" and p.get("mode") == "rank"]
+        self.assertGreaterEqual(len(ranked), 5)
+        self.assertTrue(all(p.get("one_hue") for p in ranked), [p["title"] for p in ranked])
 
 
 if __name__ == "__main__":

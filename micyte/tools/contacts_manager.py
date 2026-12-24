@@ -51,22 +51,30 @@ which is the point: an action has one owning tool and every other surface is a c
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops import field_registry as _fr
+from micyte.core.datum_ops import local_domain as _ld
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
+from micyte.core.datum_ops.local_domain_convention import CONTACT_TAG_KIND
+from micyte.core.instance_baseline import is_local_domain
 from micyte.domains.registry import levels as lv
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from . import _address_space as asp
 from . import _node_names as nn
-from ._editable_table import editable_table, editable_table_error, field, param_action
+from ._editable_table import (
+    editable_table,
+    editable_table_error,
+    field,
+    param_action,
+)
 from ._export import table_export
-from ._place import place_of, postal
+from ._place import address_of, humanise, place_of, postal
 from ._record_view import back, facet, facet_param, narrow, opened, pick, seed_param, views
 from ._registry import register
 from ._requirements import CONTACT_FIELDS, CRM
@@ -80,6 +88,9 @@ CONTACT_ARCHETYPE = "natural_entity_profile"
 
 _SCHEMA = "mycite.v2.portal.workbench.tool.contacts_manager.v1"
 _SAVE_ROUTE = "/portal/api/v2/contacts/save_contact"
+#: A contact's tags, set as a whole on the one row (2026-11-29).
+SET_TAGS = "set_tags"
+_TAGS_ROUTE = f"/portal/api/v2/contacts/{SET_TAGS}"
 _TENANT_DEFAULT = "fnd"
 
 #: WHAT A CONTACT'S ADDRESS IS CALLED ON A JOB. Left is a key `contact_rows` builds, right
@@ -179,6 +190,34 @@ def client_form(
     return form
 
 
+def class_words(store: Any, kind: str, *, tenant_id: str, sandbox: str,
+                msn_id: str = "") -> dict[str, str]:
+    """``{lcl node: word}`` under the class ``kind`` of the sandbox's own tree, or ``{}``.
+
+    The one reader for every class vocabulary a contact row names a word of: its email
+    stage (`contact_status`) and its tags (`contact_tags`). Read off the tree, never off
+    the constants, so the words offered are the ones THIS instance keeps.
+    """
+    try:
+        documents = store.read_documents_by_sandbox(
+            tenant_id=tenant_id, sandbox=sandbox, msn_id=as_text(msn_id))
+    except Exception:
+        return {}
+    tree = next((d for d in documents
+                 if is_local_domain(as_text(getattr(d, "canonical_name", "")))), None)
+    if tree is None:
+        return {}
+    log = _ld.read_log(tree)
+    if not log.class_root:
+        return {}
+    root = next((node for node, entry in log.children_of(log.class_root).items()
+                 if as_text(entry.label).strip().lower() == kind), "")
+    if not root:
+        return {}
+    return {node: as_text(entry.label).strip()
+            for node, entry in log.children_of(root).items() if as_text(entry.label).strip()}
+
+
 def _contacts_document_id(store: Any, *, tenant_id: str, sandbox: str) -> str:
     return store.document_id_for(tenant_id=tenant_id, sandbox=sandbox, name=CONTACTS)
 
@@ -190,13 +229,43 @@ def _contacts_document_id(store: Any, *, tenant_id: str, sandbox: str) -> str:
 CONTACT_ROW_KEYS: tuple[str, ...] = (
     "datum_address", "identity", "row", "node", "address", "name", "email", "phone",
     "birthday", "website",
+    # The EMAIL-VERIFICATION STAGE (D5, 2026-10-26): `stage_ref` is what the row STORES —
+    # the lcl address of a `contact_status` word on this sandbox's tree — and `stage` is
+    # that word's title, resolved through the name index the way the jobs table resolves
+    # its own `status_ref`. Two keys for one cell, the rule `job_manager` records: the
+    # column draws the word, the edit key keeps the address.
+    "stage", "stage_ref",
+    # THE LOCAL IDENTITY (D6, 2026-10-30): `local_id` is the lcl node a contact with no
+    # postal address is known by on THIS instance's tree, and `local` is that node's title.
+    # The same two-keys-for-one-cell rule as `stage`, and keys rather than COLUMNS for the
+    # same reason the stage is: six columns on a 118-row list is the list, and identity
+    # belongs on the card, where the archetype's slot grid now draws it as a chip.
+    #
+    # `address` stays EMPTY for such a row. A contact known only locally has no address,
+    # and writing the node's title into the address column would answer a question nobody
+    # asked with the person's own name.
+    "local", "local_id",
+    # THE TAGS a contact is filed under (2026-11-29): `tag_refs` is what the row STORES —
+    # the `contact_tags` words' lcl addresses, a run — and `tags` their titles. The same
+    # two-keys rule as the stage; the book's Tag face groups by `tags`.
+    "tags", "tag_refs",
     # DERIVED from `node` — see micyte.tools._place. The `_msn` pair is what the place
     # facets match on; the titles are what they draw and what the search box reads.
     "city", "city_msn", "county", "county_msn",
     # What the address FIELD prefills with: the state and city are prefixes of the same
     # node, the street line is the house's own title said out loud.
     "node_state", "node_city", "node_address",
+    # THE ADDRESS PROFILE (operator, 2026-11-30: "address profiles are kept similar to that of
+    # an msn_id profile, except from the viewers perspective, the contact doesn't show the
+    # msn_id and also shows the address profile as a section"): the msn lens's parts
+    # (`_place.address_of`) WITHOUT the msn, so nothing drawn from it can show one.
+    "address_profile",
 )
+
+#: The parts of an address the contact card's Address section draws, in its order, with the
+#: words it draws them under. The msn is the lens's input and is never one of them.
+ADDRESS_PROFILE_PARTS: tuple[tuple[str, str], ...] = (
+    ("house", "Street"), ("town", "City"), ("county", "County"), ("state", "State"))
 
 
 def contact_rows(document: Any, *, sandbox: str, archetype: Any,
@@ -214,6 +283,20 @@ def contact_rows(document: Any, *, sandbox: str, archetype: Any,
         values = _row_values(ash._row_head(row.raw), namespace=sandbox)
         parts = [decode_label(v) for v in values.get("ruiqi_id", ()) if v]
         node = next((v for v in values.get("msn_id", ()) if v), "")
+        # The stage is an lcl ADDRESS; its word is on the sandbox's own tree, which the
+        # name index folds under `lcl_id`. Qualified by that space — the index is flat
+        # and the spaces overlap — and humanised the way the jobs table says a stage.
+        stage_ref = next((v for v in values.get("status_ref", ()) if v), "")
+        stage = (humanise(names.label(stage_ref, key_field="lcl_id"))
+                 if names and stage_ref else stage_ref)
+        # The local identity, resolved out of the same flat index under the same space —
+        # it IS an lcl address, like the stage, and unlike the stage its title is a
+        # person's name, so it is humanised the same way and means something to read.
+        local_id = next((v for v in values.get("lcl_id", ()) if v), "")
+        local = (humanise(names.label(local_id, key_field="lcl_id"))
+                 if names and local_id else local_id)
+        tag_refs = [v for v in values.get("tag_ref", ()) if v]
+        tags = [humanise(names.label(t, key_field="lcl_id")) if names else t for t in tag_refs]
         # WHERE, derived from the one address the row holds. Nothing about the city or the
         # county is stored; both are prefixes of `node`.
         where = place_of(names, node) if names else {}
@@ -239,13 +322,58 @@ def contact_rows(document: Any, *, sandbox: str, archetype: Any,
             "node_state": lv.ancestor(node, lv.STATE),
             "node_city": where.get("city_msn", ""),
             "node_address": where.get("house", ""),
+            "address_profile": address_profile(names, node),
             "name": " ".join(parts),
             "email": next((v for v in values.get("email", ()) if v), ""),
             "phone": next((v for v in values.get("nominal", ()) if v), ""),
             "birthday": next((v for v in values.get("utc", ()) if v), ""),
             "website": next((v for v in values.get("website", ()) if v), ""),
+            "stage": stage,
+            "stage_ref": stage_ref,
+            "local": local,
+            "local_id": local_id,
+            "tags": [t for t in tags if t],
+            "tag_refs": tag_refs,
         })
     return rows
+
+
+def address_profile(names: Any, node: str) -> dict[str, str]:
+    """A contact's address as the parts a person reads — street, city, county, state — and
+    the state's postal code; ``{}`` for a contact with no address. Never the msn."""
+    if not names or not as_text(node):
+        return {}
+    lens = address_of(names, node)
+    parts = {key: as_text(lens.get(key)) for key, _label in ADDRESS_PROFILE_PARTS}
+    parts["state_code"] = as_text(lens.get("state_code"))
+    return parts if any(parts.values()) else {}
+
+
+def contact_choices(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The contacts a new job may be booked for, as the New job page searches them.
+
+    ``{value, name, where, person, site}``: ``value`` is the ROW (two people at one house are
+    two choices — see `_client_options`), ``where`` the address said out loud, and
+    ``person``/``site`` the two addresses a job document is booked against — the person's
+    node and the house it sits under. A contact with no HOUSE (no address, or one that stops
+    at the street or the town) carries neither, and the page asks for the address the job is
+    at instead: a town is not a place a job can be booked at. Sorted as a contact list is: by
+    name.
+    """
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        value = as_text(row.get("datum_address"))
+        name = as_text(row.get("name")).strip() or as_text(row.get("local")).strip()
+        if not value or not name:
+            continue
+        node = as_text(row.get("node"))
+        house = lv.ancestor(node, lv.HOUSE)
+        out.append({
+            "value": value, "name": name, "where": as_text(row.get("address")).strip(),
+            "person": node if house else "", "site": house,
+        })
+    out.sort(key=lambda c: c["name"].casefold())
+    return out
 
 
 def unwritable_fields(sandbox: str) -> tuple[str, ...]:
@@ -305,7 +433,7 @@ def _client_options(rows: list[dict[str, Any]]) -> list[dict[str, str]]:
     return out
 
 
-def _jobs_for(authority_db_file: Path | None, *, sandbox: str,
+def _jobs_for(engine: Engine, *, sandbox: str,
               node: str) -> tuple[list[dict[str, Any]], str]:
     """``(this client's jobs, why not)`` — the jobs table's OWN rows, cut to one customer.
 
@@ -330,12 +458,13 @@ def _jobs_for(authority_db_file: Path | None, *, sandbox: str,
     The whole log is read to answer for one client, and that is paid ONCE per drill-in
     rather than on every render of the Clients table — the list itself never calls this.
     """
+    engine = as_engine(engine)
     who = as_text(node)
     if not who:
         return [], ("This client has no address in the network yet, and a job is booked "
                     "against one — so there is nothing to look their work up by.")
     payload = JobManager().build_table(
-        authority_db_file=authority_db_file, sandbox_id=sandbox,
+        engine=engine, sandbox_id=sandbox,
         narrowed=False, exported=False)
     if payload.get("error"):
         # The jobs table's own refusal, in its own words — "no job log yet", "no sandbox
@@ -396,7 +525,7 @@ def _client_pane(row: dict[str, Any], *, prefix: str, jobs: list[dict[str, Any]]
         "rows": [{column: as_text(job.get(column)) for column in _JOB_COLUMNS}
                  for job in jobs],
         "row_count": len(jobs),
-        "count_label": f"{len(jobs)} job(s)",
+        "count_label": f"{len(jobs):,} {'job' if len(jobs) == 1 else 'jobs'}",
         # Written for whoever opens the Clients tab, which is the person who books the
         # work — so it says what is true and what to do, and names no other surface by a
         # name only an operator would recognise.
@@ -407,8 +536,25 @@ def _client_pane(row: dict[str, Any], *, prefix: str, jobs: list[dict[str, Any]]
             "panes": [{"panel_payload": facts}, {"panel_payload": work}]}
 
 
+#: The faces of the table, ``(view id, label)``. The standalone tool is the table and its
+#: map; the CRM's Contacts tab opens on the BOOK (operator, 2026-11-29: *"a simple
+#: redesigned surface for listing the contacts in alphabetical order and selecting them to
+#: view and edit them there in that page (Similar to a contact app on the iphone.) ... a view
+#: changing glyph ... so a viewer of this app can see their contacts via address"*). Every
+#: face draws the same narrowed rows (`_record_view.views`), so the book, the streets, the
+#: map and the table can never show different people.
+TABLE_FACES: tuple[tuple[str, str], ...] = (("table", "Table"), ("map", "Map"))
+BOOK_FACES: tuple[tuple[str, str], ...] = (
+    ("list", "List"), ("address", "Address"), ("tag", "Tag"), ("map", "Map"),
+    ("table", "Table"))
+
+
 class ContactsManager:
     """The sandbox's own contact list, editable."""
+
+    def __init__(self, *, book: bool = False) -> None:
+        #: The book's faces (list, address, map, table) rather than the table's own.
+        self.faces = BOOK_FACES if book else TABLE_FACES
 
     tool_id = TOOL_ID
     label = "Contacts"
@@ -452,17 +598,20 @@ class ContactsManager:
     derived_columns: tuple[str, ...] = ("city", "city_msn", "county", "county_msn")
     writes: tuple[DeclaredWrite, ...] = (
         DeclaredWrite(document_kind="contact", action="save_contact"),
+        # A contact's tags, as a whole (2026-11-29): the book's card posts them.
+        DeclaredWrite(document_kind="contact", action=SET_TAGS),
     )
     # `create_site` is NOT declared here. `job_manager` owns it, and `_write_owners` RAISES
     # on a second declaration — an action has one owning tool, and a second surface that
     # posts the same route is simply a caller of it.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
@@ -481,9 +630,8 @@ class ContactsManager:
                 f"{', '.join(unwritable)}. Contacts need those fields added to the anchor "
                 "before this instance can keep them.")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         contacts_id = _contacts_document_id(store, tenant_id=self.tenant_id, sandbox=sandbox)
         if not contacts_id:
             return editable_table_error(
@@ -548,7 +696,7 @@ class ContactsManager:
             if open_address else None
         if chosen is not None:
             node = as_text(chosen.get("node"))
-            jobs, why_not = _jobs_for(authority_db_file, sandbox=sandbox, node=node)
+            jobs, why_not = _jobs_for(engine, sandbox=sandbox, node=node)
             # HOW MANY CONTACTS SHARE THE HOUSE this one is an occupant of. Derived here
             # rather than kept on the row: `place_of` already computes the house msn per
             # row and `CONTACT_ROW_KEYS` deliberately carries the city and county prefixes
@@ -588,8 +736,7 @@ class ContactsManager:
             filters=controls,
             **({"pick": picker} if picker else {}),
             **({"notice": stale} if stale else {}),
-            views=views(self.filter_prefix, query=extra_query,
-                        options=(("table", "Table"), ("map", "Map"))),
+            views=views(self.filter_prefix, query=extra_query, options=self.faces),
             region_map=mapped,
             export=table_export(self.tool_id),
             columns=list(self.table_columns),
@@ -629,22 +776,36 @@ class ContactsManager:
             # have been a second write surface for `save_job`, which `_write_owners` refuses
             # — see the module docstring, and `quiar_overview`, which embeds the same table
             # for the same reason.
-            row_actions=[param_action(
-                "schedule", label="Schedule", param=SCHEDULE_PARAM,
-                title="Book a job for this contact, at this address")],
+            row_actions=[
+                param_action(
+                    "schedule", label="Schedule", param=SCHEDULE_PARAM,
+                    title="Book a job for this contact, at this address"),
+            ],
             state_options=state_options(space, names),
             city_options=city_options(space, names),
             editing=editing,
+            # What a contact may be filed under, read off THIS instance's tree. The book
+            # draws a Tag face and a card's tag toggles from it; with no `contact_tags`
+            # class the options are empty and the card says where to add one.
+            tags={"options": sorted(
+                      ({"value": node, "label": humanise(word)}
+                       for node, word in class_words(
+                           store, CONTACT_TAG_KIND, tenant_id=self.tenant_id,
+                           sandbox=sandbox).items()),
+                      key=lambda o: o["label"].casefold()),
+                  "route": _TAGS_ROUTE,
+                  "missing_text": "Add a contact_tags class in the LCL Editor (family, "
+                                  "client, peer ...) and each word will be a tag here."},
         )
         if booking_for is None:
             return table
         return self._booking_composite(
             table, contact=booking_for, sandbox=sandbox,
-            authority_db_file=authority_db_file, extra_query=extra_query)
+            engine=engine, extra_query=extra_query)
 
     def _booking_composite(
         self, table: dict[str, Any], *, contact: dict[str, Any], sandbox: str,
-        authority_db_file: Path | None, extra_query: dict[str, Any] | None,
+        engine: Engine, extra_query: dict[str, Any] | None,
     ) -> dict[str, Any]:
         """The contacts table with `job_manager`'s own booking row open above it.
 
@@ -659,10 +820,11 @@ class ContactsManager:
         `quiar_overview`'s is: nothing on screen here is the whole job log, so a filter bar
         and an export href built from the filter params would describe a different set.
         """
+        engine = as_engine(engine)
         seed = schedule_seed(contact)
         who = as_text(contact.get("name")) or as_text(contact.get("address")) or "this contact"
         booking = JobManager().build_table(
-            authority_db_file=authority_db_file, sandbox_id=sandbox,
+            engine=engine, sandbox_id=sandbox,
             extra_query=extra_query,
             title=f"Book a job for {who}",
             seed_new=True, seed=seed, narrowed=False, exported=False,
@@ -697,6 +859,7 @@ class ContactsManager:
 
 register(ContactsManager())
 
-__all__ = ["CONTACTS", "CONTACT_ARCHETYPE", "SCHEDULE_PARAM",
-           "SCHEDULE_PREFILL", "ContactsManager", "client_form", "contact_rows",
-           "schedule_seed", "unwritable_fields"]
+__all__ = ["ADDRESS_PROFILE_PARTS", "BOOK_FACES", "CONTACTS", "CONTACT_ARCHETYPE",
+           "SCHEDULE_PARAM", "SCHEDULE_PREFILL", "SET_TAGS",
+           "ContactsManager", "address_profile", "class_words", "client_form",
+           "contact_choices", "contact_rows", "schedule_seed", "unwritable_fields"]

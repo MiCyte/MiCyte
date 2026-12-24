@@ -23,6 +23,7 @@ written down.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from micyte.ports.external_call_policy import DeclaredCall
@@ -40,6 +41,7 @@ from micyte.ports.tool_package import (
     installable_tools,
 )
 
+from . import _archetype_lock, _registry
 from ._registry import declared_writes, requirements_for
 
 
@@ -164,6 +166,11 @@ def register_host_package(package_id: str, builder: Any) -> None:
     the catalogue is built at CALL time because it reads the tool registry, and a built
     package handed in here would freeze whatever happened to be imported first — the
     exact mistake `micyte_packages`' docstring was written against.
+
+    The builder runs when the catalogue is built, which is when something it is built from
+    has changed (`_BUILT`), so it may read the tool registry and its own constants and
+    nothing else; a builder that read anything more would need that input in
+    `_offered_inputs`, or the catalogue would go on answering what it built before.
     """
     token = str(package_id or "").strip()
     if not token:
@@ -190,16 +197,26 @@ def micyte_packages() -> tuple[ToolPackage, ...]:
     deployment's private business in the public package's lockfile.
 
     Built at call time rather than at import, because it reads the tool registry — and a
-    module-level constant would freeze whatever happened to be imported first.
+    module-level constant would freeze whatever happened to be imported first. Remembered
+    on the registry it read (`_BUILT`), so a tool that registers later is in the next
+    answer, and a call that finds nothing changed builds nothing.
     """
+    return _built_for("micyte_packages", _shipped_inputs, _build_micyte_packages)
+
+
+def _build_micyte_packages() -> tuple[ToolPackage, ...]:
     return (
         _quiar_package(),
         _brevat_package(),
         _oveure_package(),
         _enchir_package(),
+        _almanac_package(),
+        _taxes_package(),
+        _director_package(),
         _pim_package(),
         _fnd_service_package(),
         _claude_package(),
+        _published_catalogue_package(),
     )
 
 
@@ -210,8 +227,107 @@ def catalogue() -> tuple[ToolPackage, ...]:
     which is why this keeps the name its thirty-odd callers already use. The narrower
     question, "what does MiCyte ship", is `micyte_packages()`, and only two callers ask
     it: the lock and the public exporter.
+
+    Remembered on what it is built from (`_BUILT`): a package a host registers, registers
+    again at a new version, or removes is in the next answer.
     """
-    return micyte_packages() + host_packages()
+    return _built_for("catalogue", _offered_inputs, _build_catalogue)
+
+
+def _build_catalogue() -> tuple[ToolPackage, ...]:
+    packages = micyte_packages() + host_packages()
+    _check_lineage(packages)
+    return packages
+
+
+#: What `micyte_packages()` and `catalogue()` last built, and what they built it from:
+#: ``name -> (inputs, packages)``, one entry each (side-2026-11-03-0061).
+#:
+#: MEASURED 2026-11-03 at the live config's shape: one warm client PIM Home render built
+#: the catalogue 15 times, with 120 `build_package` calls: twelve for the binding readers'
+#: installed extensions, two for the rail's known gadgets, one for the gadget gallery.
+#: Nothing it reads had changed between any two of them.
+#:
+#: KEYED ON WHAT A BUILD READS THAT A RUNNING PROCESS CAN CHANGE (`_shipped_inputs`,
+#: `_offered_inputs`), and never on who asked: nothing in the key names an asker, so every
+#: instance a portal serves gets the one answer. Everything else a builder reads is the
+#: BUILD (its own literals, the port modules' operation constants, `OVEURE_PROVIDERS`, the
+#: port register), and a code change is a new process.
+#:
+#: What an instance has INSTALLED is not an input. An install, an update or an uninstall
+#: writes ``installed_packages`` in that instance's ``config.json``, which its readers
+#: (`port_bindings._installed_extensions`) read on every call, after taking this answer.
+#:
+#: The answer is shared by every caller, which is safe: a tuple of frozen packages. One
+#: entry per name and no eviction, so no lock: an entry is replaced in one assignment, and
+#: two callers that miss at once each build and store an answer for the inputs they read.
+_BUILT: dict[str, tuple[tuple[Any, ...], tuple[ToolPackage, ...]]] = {}
+
+
+def _shipped_inputs() -> tuple[Any, ...]:
+    """What `micyte_packages()` reads that a running process can change.
+
+    * The tool REGISTRY's entries. `build_package` takes each package's ``requires`` and
+      ``writes`` from the tools it names, looked up in ``TOOL_REGISTRY`` as it runs. A
+      tool joins when its module is imported; a test takes one out of the dict directly,
+      with no `register()` call anything could count. So the entries, not a counter.
+    * The archetype LOCK's mapping, which `_pinned` fills each document requirement's
+      hash from. Read once and held by ``_archetype_lock.lock`` until its cache is cleared.
+
+    Compared item by item, by identity first, so a hit costs one tuple of the registry's
+    items.
+    """
+    return (tuple(_registry.TOOL_REGISTRY.items()), _archetype_lock.lock())
+
+
+def _offered_inputs() -> tuple[Any, ...]:
+    """What `catalogue()` reads that a running process can change: MiCyte's inputs, and the
+    host's BUILDERS by package id, which a host registers at its import time and a test
+    registers, replaces or removes. A builder is called on a miss; the four a host
+    registers today read the registry and their own constants, and one that read anything
+    else would need that input here."""
+    return (_shipped_inputs(), tuple(sorted(_HOST_PACKAGES.items())))
+
+
+def _built_for(name: str, inputs: Callable[[], tuple[Any, ...]],
+               build: Callable[[], tuple[ToolPackage, ...]]) -> tuple[ToolPackage, ...]:
+    """``build()``, or what it answered the last time ``inputs()`` read the same.
+
+    A build is remembered only when the inputs read after it equal those read before it.
+    A tool or a host package that registers while a build runs leaves an answer built
+    from some of the registry before the change and some after: the answer for neither,
+    and kept under the inputs read first, it would be answered again whenever the registry
+    was put back as it was.
+    """
+    key = inputs()
+    held = _BUILT.get(name)
+    if held is not None and held[0] == key:
+        return held[1]
+    built = build()
+    if inputs() == key:
+        _BUILT[name] = (key, built)
+    return built
+
+
+def _check_lineage(packages: tuple[ToolPackage, ...]) -> None:
+    """A descendant names a core THIS catalogue holds, and that core is no descendant.
+
+    One hop, by rule: the marketplace draws a descendant under its core, and a chain would
+    put a card under a card under a card with nothing on screen saying where it ends.
+    """
+    by_id = {p.package_id: p for p in packages}
+    for p in packages:
+        core = p.descends_from
+        if not core:
+            continue
+        if core not in by_id:
+            raise ToolPackageError(
+                f"package {p.package_id!r} descends from {core!r}, which this catalogue "
+                "does not hold")
+        if by_id[core].descends_from:
+            raise ToolPackageError(
+                f"package {p.package_id!r} descends from {core!r}, itself a descendant of "
+                f"{by_id[core].descends_from!r}; lineage is one hop")
 
 
 # --------------------------------------------------------------------------- #
@@ -263,9 +379,13 @@ def _fnd_service_package() -> ToolPackage:
     TWO fills. Email came first; `site_hosting` joined it 2026-08-26 when client
     authoring arrived, and it belongs on the SAME extension because it is the same
     intermediary: FND holds the mail account and FND serves the tree, and an instance
-    holds neither. `sms_provider` still has no fill and stays a port type with no eligible
-    extension — declaring one because SMS is coming would put a row on the Ports surface
-    an operator could select and that would then do nothing.
+    holds neither. `sms_provider` is NOT a third fill here, and after 2026-10-27 that is a
+    different decision than it was: SMS now HAS a fill
+    (`fnd_app/instances/_shared/grantor/sms_fill.py`), as a HOST package. The reason is the
+    one `paypal_fill` and `stripe_fill` give — a message sent at FND's cost is FND's own
+    account, and an extension in the public catalogue would offer every instance in the
+    world a way to spend it. The intermediary pattern is the same; the catalogue it
+    belongs in is not.
 
     SIXTEEN functions, and the number is not an ambition — it is the two adapters' own
     authorized method lists, said out loud. Until 2026-08-29 this manifest declared SEVEN
@@ -288,8 +408,9 @@ def _fnd_service_package() -> ToolPackage:
     client's site binding and PIM's Site tab grew the controls that reach them. A
     declaration describes what something PERFORMS, so it may only be widened in that
     direction: what made this safe was a form posting to both, not a plan to build one.
-    A fill may still honestly be partial — the rule stands, and `sms_provider` is the
-    live example — but this one no longer is.
+    A fill may still honestly be partial — the rule stands — but this one no longer is,
+    and `sms_provider` stopped being the live example of it on 2026-10-27, when SNS filled
+    it with the one operation the port names.
 
     ORDER IS LOAD-BEARING, so the two lists are sorted rather than appended to.
     `check_fnd_service_grants --print-grant` emits `operations` in declaration order and
@@ -305,6 +426,7 @@ def _fnd_service_package() -> ToolPackage:
         OPERATION_ALIAS_LIST,
         OPERATION_ALIAS_REMOVE,
         OPERATION_FORWARDING_SET,
+        OPERATION_HELD_DELIVER,
         OPERATION_IDENTITY_REMIND,
         OPERATION_IDENTITY_VERIFY_REQUEST,
         OPERATION_MAILBOX_LIST,
@@ -347,7 +469,14 @@ def _fnd_service_package() -> ToolPackage:
         # agreed to is what `installed_packages` holds, and this has to be chosen.
         # 1.7.0 (2026-10-06): `contact.set_subscription` — one reader on or off a site's
         # list, through the runtime's one subscription writer.
-        version="1.7.0",
+        # 1.8.0 (2026-10-19): `held.deliver` — a held message released to the inbox its
+        # own mailbox forwards to; the narrower operation PIM employs in place of
+        # `message.forward`.
+        # 1.8.1 (2026-12-10): three functions' descriptions name Client Portal, as the
+        # application that was PIM is called now. No function was added, removed or
+        # widened, so there is nothing new to grant; the descriptions are declared, so the
+        # digest moved with the word.
+        version="1.8.1",
         label="FND Service",
         summary=(
             "Connect this instance to what FND already runs for it: the mail — read "
@@ -386,7 +515,7 @@ def _fnd_service_package() -> ToolPackage:
                             "each hands its mail on to, and how far each has got "
                             "through send-as confirmation. Discloses the shape of "
                             "somebody's mail and none of its contents. Withhold it and "
-                            "PIM's Email tab has nothing to draw."
+                            "Client Portal's Email tab has nothing to draw."
                         ),
                     ),
                     # ---- ADMINISTRATION: changes the client's own arrangements, and
@@ -396,7 +525,7 @@ def _fnd_service_package() -> ToolPackage:
                         why=(
                             "Bring a new address into existence on a domain this client "
                             "owns. Withhold it and minting addresses stays the "
-                            "operator's job, which is where it was before PIM."
+                            "operator's job, which is where it was before Client Portal."
                         ),
                     ),
                     PortFunction(
@@ -433,6 +562,16 @@ def _fnd_service_package() -> ToolPackage:
                             "Hand a message to an address configured in advance. "
                             "Separate from sending because handing work to the owner "
                             "and writing to anyone are different permissions."
+                        ),
+                    ),
+                    PortFunction(
+                        operation=OPERATION_HELD_DELIVER,
+                        why=(
+                            "Deliver a message the forwarder withheld to the inbox its "
+                            "own mailbox already forwards to. Narrower than forwarding: "
+                            "only a held message, only to the address's own destination, "
+                            "only as the mailbox it was for. The one way a client's app "
+                            "releases its own held mail (2026-10-19)."
                         ),
                     ),
                     PortFunction(
@@ -560,7 +699,7 @@ def _fnd_service_package() -> ToolPackage:
                         why=(
                             "Put one reader on this site's newsletter list, or take one "
                             "off, by hand — through the newsletter runtime's one "
-                            "subscription writer, so a toggle from PIM and a click on an "
+                            "subscription writer, so a toggle from Client Portal and a click on an "
                             "unsubscribe link leave the same shape. Refuses an address the "
                             "roster does not hold: a toggle is not a signup."
                         ),
@@ -623,6 +762,73 @@ def _claude_package() -> ToolPackage:
                         why=(
                             "Send the turns and pay for the answer. What it discloses "
                             "is whatever text was in them."
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+def _published_catalogue_package() -> ToolPackage:
+    """Published catalogue — the first fill of ``package_source``, and the thinnest one.
+
+    What it closes. The marketplace pull has worked since ``c040ae47``, and the thing it
+    lacked was a seam: the address lived in a ``private/config.json`` key and the act was
+    granted on the ``instance_network`` binding — the same seam every other
+    instance-to-instance call uses. So "let this instance pull a catalogue" could not be
+    permitted on its own, and the Ports surface, whose whole job is to show what an
+    instance reaches out to, did not list the marketplace at all.
+
+    It installs NO TOOLS, and that is something it SAYS rather than something a reader
+    concludes from an empty tuple. An extension is "what will this connect for me"; an
+    app is "what will this show me"; a package may honestly be both and this one is not.
+
+    THE FILL IS THIN ON PURPOSE. A package source names an address; the host's transport
+    performs the pull, because it is the transport that calls ``authorize`` first and does
+    not catch it. Phase 3's github fill will differ from this one in the address it
+    returns and in nothing else, which is what makes it a second fill of one seam rather
+    than a second implementation of the whole job.
+
+    Yes, the extension that fetches the catalogue is itself listed in a catalogue. It
+    ships with the build, so there is no bootstrap to resolve — an instance always has
+    this one before it can have any other.
+    """
+    from micyte.ports.package_source import OPERATION_PACKAGES_PULL
+
+    return _extension(
+        "published_catalogue",
+        version="1.0.0",
+        label="Published catalogue",
+        summary=(
+            "Read the package catalogue a publisher serves — micyte.com's, or a "
+            "repository's — instead of only what this build happens to ship. Pull-only: "
+            "the instance asks, and nothing is ever pushed to it."
+        ),
+        icon="marketplace",
+        port_fills=(
+            PortFill(
+                port_id="package_source",
+                adapter_id=(
+                    "fnd_app.packages.peripherals.packages.published_catalogue"
+                    ".PublishedCatalogueSource"
+                ),
+                # The SERVICE names this extension, not the port and not a vendor. FND
+                # relaying a catalogue and a repository serving one fill the same seam
+                # and are not the same disclosure, so they must not share a grant.
+                service="published_catalogue",
+                why=(
+                    "The instance reads what a publisher offers rather than only what "
+                    "it was built with. Selecting it connects nothing by itself: the "
+                    "pull refuses until a grant names it."
+                ),
+                functions=(
+                    PortFunction(
+                        operation=OPERATION_PACKAGES_PULL,
+                        why=(
+                            "Ask the publisher for its manifest. Discloses that this "
+                            "instance exists, which build it runs, and that it is "
+                            "looking for packages."
                         ),
                     ),
                 ),
@@ -701,16 +907,44 @@ def _pim_package() -> ToolPackage:
         "pim",
         # 0.2.0 (2026-10-06): Authoring is a gallery of versions, and declares
         # `contact.set_subscription` for its Contacts view. 0.3.0 (2026-10-07): declares
-        # `article.send`, which it had offered undeclared since 2026-09-13.
-        version="0.3.0",
-        label="PIM",
+        # `article.send`, which it had offered undeclared since 2026-09-13. 0.4.0
+        # (2026-10-19): Email > Held, and `held.deliver` declared for the one act it
+        # performs — delivering a held message to the client's own inbox. NOT
+        # `message.forward`: the lineage tests keep PIM off both forwarding verbs.
+        # 0.5.0 (2026-10-31): the donations book — PIM declares a second document.
+        # 0.5.1 (2026-10-31, same day): 0.5.0 also declared a WRITE on `pim_overview`,
+        # which the architecture suite refused — a writer is never listed as a
+        # derivation, and this hub only READS the book. The declaration came out, the
+        # digest moved with it, and `lock_packages.py` refuses a changed digest under an
+        # unchanged version. That refusal is the rule working, not an obstacle: 0.5.0
+        # had already reached the published catalogue, so the correction gets a version
+        # an instance can compare rather than a silent edit under the old one.
+        # 0.5.2 (2026-12-06): the tab "Resources" is "Files" (the owner's design handoff:
+        # "four nouns for stored things"), and the summary below, which names the tabs,
+        # says so. Nothing declared changed and the digest is the same; the PUBLISHED
+        # declaration carries the summary, so the changed words get a version an instance
+        # can compare rather than an edit under 0.5.1.
+        # 0.5.3 (2026-12-06): four heads. The owner: "Design, Files, and Analytics are all
+        # tabs under Website, then the order will be; Home, Website, Email, Payment." The
+        # tabs and their ids are the same; the strip groups them, and the summary, which
+        # names the tabs, says how. Nothing declared changed.
+        # 0.5.4 (2026-12-10): the application is called Client Portal. The owner, with the
+        # pictures of the pages as he wants them: "Rename PIM to be called 'Client Portal'".
+        # The LABEL changed and the sentences that named it; the id is still `pim`, and so
+        # are its sandbox, its hub (`pim_overview`) and every tab id, which is why this
+        # module, its comments and its tests still say PIM of the code. Its sandbox's
+        # declared reason names the application, so the digest moved with the word.
+        version="0.5.4",
+        label="Client Portal",
         summary=(
             "The client's own record of their provider-service relationship, held as "
             "datum documents in an isolated sandbox and fed through the ports their own "
-            "service key permits. Home says what the sandbox keeps and what the client "
-            "pays; Authoring and Design are their site and the writing published to it; "
-            "Analytics, Email, Resources, Storage, Payment and Domain each light when "
-            "the seam that feeds them is bound and say why when it is not."
+            "service key permits. Four tabs: Home says what the client pays and what their "
+            "site and records occupy against the plan; Website holds Design and Authoring "
+            "(their site and the writing published to it), Files, Analytics and Domain; "
+            "Email is their addresses; Payment holds what their site takes and Donations, "
+            "the book of gifts given through it, drawn when the instance keeps one. Each "
+            "lights when the seam that feeds it is bound and says why when it is not."
         ),
         # ITS OWN tool, and only its own. The first draft borrowed `contacts_manager`
         # from quiar and `artifacts` from the Compendium's shelf. Both were wrong:
@@ -741,17 +975,30 @@ def _pim_package() -> ToolPackage:
                     why="people who signed up on the client's website — the client's own "
                         "record of them, in their own sandbox. NOT quiar's CRM contacts: "
                         "same archetype, different record"),
+                # THE GIFT BOOK (2026-10-31). The operator: "PIM is mostly where I'd like
+                # any website information to be handled from and to the website. So
+                # newsletter signups, donations, these all can add to a contact list."
+                # A gift arriving on the client's site is a PIM event, so the book that
+                # records it is PIM's. It is deliberately NOT on the instance floor (a
+                # farm takes no donations) and NOT on Brevat (that is the produce app's
+                # trade); a money book lives in the sandbox of the app that declares it,
+                # which is what `brevat` and `grantor` already do with theirs.
+                DocumentRequirement(
+                    name="donations", archetype="invoice",
+                    why="gifts given to this instance through its own website — "
+                        "invoice-SHAPED, because a gift is the same cells as a sale and "
+                        "a different direction, and the DOCUMENT is the direction"),
             ),
             # INHERIT — the one thing about PIM decided before it was designed. Oveure
             # shipped a static "system", the namespace of exactly ONE instance's core
-            # anchor (FND's) and one with no lcl-node vocabulary, so its Domain tab could
-            # never have minted on a farm or a client instance. A PIM sandbox is copied
+            # anchor (FND's) and, then, one with no lcl-node vocabulary, so its Domain tab
+            # could never have minted on a farm or a client instance. A PIM sandbox is copied
             # from the instance's own core anchor the same way, so the same token would be
             # wrong in the same way — and PIM is meant to run on CLIENT instances, which
             # is precisely where that token fails.
             namespace="",
             why=(
-                "a PIM sandbox's anchor is copied verbatim from the instance's own core "
+                "a Client Portal sandbox's anchor is copied verbatim from the instance's own core "
                 "anchor, so its namespace is INHERITED and resolved at install — never "
                 "stated as a token that could disagree with the copy"
             ),
@@ -772,11 +1019,22 @@ def _pim_package() -> ToolPackage:
                 # was written. Naming a vendor here would pin PIM to one extension and
                 # quietly stop matching the moment somebody chose another.
                 #
-                # READ ONLY, deliberately. The operator's words: "I don't yet want to
-                # mess up anyone's emails or websites." `message.send` and
+                # READ ONLY at first, deliberately. The operator's words: "I don't yet
+                # want to mess up anyone's emails or websites." `message.send` and
                 # `message.forward` are the two operations that put words outside the
-                # box, and PIM employs neither — so there is no grant an operator could
+                # box, and PIM employed neither — so there was no grant an operator could
                 # write, however generous, that would let this app send anything.
+                #
+                # `held.deliver` joined 2026-10-19, for ONE act: Email > Held lists the
+                # messages the client's own spam settings kept back, and "Deliver to my
+                # inbox" hands one to the destination that client's own address already
+                # forwards to — the same inbox the forwarder would have reached. It is a
+                # NARROWER operation than `message.forward`, not a use of it: only a
+                # message a forwarder marker names, only to the mailbox's own forward-to
+                # (`require_forward_target` holds it to the credential's allowlist), only
+                # as the mailbox it was addressed to. `message.send` and `message.forward`
+                # — a message to anyone, a forward of anything — stay off, and still no
+                # grant can reach either.
                 # `alias.list` joined 2026-08-28 — a READ of which addresses exist on
                 # this instance's domain, where each forwards, and how far each has got
                 # through send-as confirmation. PIM's Email tab is what replaces the
@@ -790,10 +1048,11 @@ def _pim_package() -> ToolPackage:
                 # `identity.remind` (nudge its owner). Each is a separate grant, and the
                 # two that SEND are confirmed by typing the address. `alias.create` and
                 # `alias.remove` stay off — they change what exists on a domain FND
-                # answers for, and remain the operator's — as do `message.send` and
-                # `message.forward`, for the reason above.
+                # answers for, and remain the operator's — as does `message.send`, for
+                # the reason above.
                 operations=("mailbox.list", "message.fetch", "alias.list",
-                            "forwarding.set", "identity.verify_request", "identity.remind"),
+                            "forwarding.set", "identity.verify_request", "identity.remind",
+                            "held.deliver"),
             ),
             PortDeclaration(
                 port_id="site_hosting",
@@ -850,17 +1109,33 @@ def _pim_package() -> ToolPackage:
             # above stopped naming a written-down pair and started deriving the absent
             # set from the register:
             #
-            #   sms_provider — nothing fills it. It is a port type with no eligible
-            #                  extension anywhere in the catalogue, so declaring it would
-            #                  put a row on this app's Ports table that could never be
-            #                  bound. An app employing a seam nothing can stand in is the
-            #                  decoration this codebase refuses.
+            #   sms_provider — RE-DECIDED 2026-10-27, because the reason recorded here
+            #                  is spent. It said "nothing fills it… an app employing a
+            #                  seam nothing can stand in is the decoration this codebase
+            #                  refuses", and that held until `sms_fill` and
+            #                  `peripherals/sms` shipped. It is still absent, and now for
+            #                  the symmetric reason: PIM has no surface that SENDS a text
+            #                  message. Declaring the seam would put a row on this app's
+            #                  Ports table that no PIM code reaches — the same decoration
+            #                  with the arrow reversed. What would make it right is a PIM
+            #                  surface that sends one; a client's app reaches the rail
+            #                  today through the service-key door
+            #                  (`POST /__fnd/service/sms/send`), which needs no
+            #                  declaration here because that door is FND's, not the app's.
             #   ai_provider  — a different app's. `oveure` declares it because knowledge
             #                  work is what asks a model a question; PIM is a client's
             #                  record of a service relationship, and relaying their words
             #                  to a vendor is not part of that relationship. If it ever
             #                  becomes part of it, it is a decision with a conversation
             #                  behind it, not a line added here.
+            #
+            #   package_source — WHOSE DECISION IT IS (2026-10-25). Where an instance
+            #                  reads its packages from is a supply-chain choice belonging
+            #                  to whoever runs the instance, made once on Ports. An app
+            #                  that employed this seam would be an app with an opinion
+            #                  about where its own updates come from, which is the one
+            #                  opinion a package must never hold. No app declares it, and
+            #                  the absence is uniform rather than particular to PIM.
             #
             #   payment_instrument — the OTHER side of the relationship (2026-09-16).
             #                  It is the seam FND charges a CLIENT through: vault the
@@ -884,7 +1159,14 @@ def _pim_package() -> ToolPackage:
 
 
 def _quiar_package() -> ToolPackage:
-    """Quiar – Freelancer — book work, group it, keep the people, see the week.
+    """CRM — see the week, book work, keep the people (Quiar – Freelancer until 2026-11-29).
+
+    ## Called CRM
+
+    The operator, 2026-11-29: *"rename the Quiar application to CRM and use the handshake
+    glyph"*. The package id stays ``quiar`` — install records key on it — and the label, the
+    summary and the hub's tabs changed: it opens on Home (the week, a new job, a new
+    contact), Contacts is the book, and Domain is the last tab.
 
     A BUILDER FUNCTION since 2026-10-04, and that is the only change: the declaration
     below is the one that was inline in `catalogue()`. Quiar and brevat were the two
@@ -930,12 +1212,42 @@ def _quiar_package() -> ToolPackage:
         # because the tab is that tool, and `quiar_overview`/`project_manager`
         # stay in it although their tabs went — a package lists what an instance
         # may reach, and both are still reachable from the menubar.
-        version="2.4.0",
-        label="Quiar – Freelancer",
+        #
+        # 2.6.0 (2026-10-28): `contacts_manager` declares a second write,
+        # `request_contact_verification` — the confirmation link's SEND — and the act
+        # that offers it on a person's profile. A declaration changed, so the version
+        # moves with it (the lock refuses a changed digest under a kept version).
+        #
+        # 2.6.1 (2026-10-30): no new tool, no new write — the `contacts` requirement's
+        # ARCHETYPE PIN moved, because `natural_entity_profile` gained an optional
+        # `lcl_id` (D6: a contact with no postal address is kept by a node of its
+        # instance's own tree). The pin is part of what a declaration says, so the
+        # version moves with it — and it is the point: an instance whose library has not
+        # taken that mint is REFUSED this update rather than shown a contacts tool whose
+        # addressless row its own store would decline.
+        #
+        # 2.7.0 (2026-11-29): called CRM, and the hub's tabs changed (Home first, the
+        # Calendar tab gone into Home, Contacts the book, Domain last). No new tool, no new
+        # write; the label and summary are part of what a declaration says.
+        # 2.8.0 (2026-11-29): a contact is filed under tags — the book's Tag face and the
+        # card's toggles, through a new declared write (`set_tags`).
+        # 2.9.0 (2026-11-30): Home is one page with New contact and New job as pages of
+        # their own; a job holds any number of days and times (`dated_event` rows) and may
+        # be marked as waiting on its customer, through a new declared write
+        # (`set_job_open`). The `job` archetype's pin moved with its two optional fields.
+        # 2.9.1 (2026-12-02): no new tool, no new write — the `contacts` requirement's pin
+        # moved, because `natural_entity_profile` gained an optional `bio` and `photo_ref`,
+        # so a person's profile has the fields a business's has.
+        # 2.10.0 (2026-12-04): `contacts_manager` no longer declares
+        # `request_contact_verification`, nor the act that offered it. The confirmation
+        # link was removed whole (the operator: "I don't like that feature at actually.
+        # Just remove it."): a write a package stops declaring is a changed declaration.
+        version="2.10.0",
+        label="CRM",
         summary=(
-            "Book work, group it into projects, keep the people you book it for, and "
-            "see the week. Nothing in it is trade-specific: a job's kind is a node the "
-            "instance mints for itself."
+            "See the week, book work, and keep the people you book it for — the list, "
+            "their addresses and a map of them. Nothing in it is trade-specific: a job's "
+            "kind is a node the instance mints for itself."
         ),
         # `lcl_editor` is deliberately NOT here. A tool has ONE owning package —
         # `_tool_owners` refuses a second claim by name — and Oveure owns it. The
@@ -1019,8 +1331,12 @@ def _brevat_package() -> ToolPackage:
         "brevat",
         # 1.1.0 (2026-09-12): the Stock tab and its `stock_log` document — what came
         # in and what went out, and the on-hand figure summed from it.
-        version="1.3.0",
-        label="Brevat",
+        # 1.3.1 (2026-12-10): the application is called ERP (the owner: "Rename Brevat to
+        # ERP"). The label only: the id, the sandbox and the hub are still `brevat`, the
+        # class is still `Brevat`, and nothing declared changed. The published declaration
+        # carries the label, so the new word gets a version an instance can compare.
+        version="1.3.1",
+        label="ERP",
         summary=(
             "Products, supply, sales and the standing offer, for an instance that "
             "sells goods. The commerce seam is DECLARED here and bound — and "
@@ -1135,6 +1451,9 @@ def _oveure_package() -> ToolPackage:
             # speaks REGISTRAR. Measured in the gates follow-through, with the seeding
             # decision it gated: the installer now seeds a provisioned local domain with
             # its type root and refuses, by name, a namespace that cannot express one.
+            # (`system` names an `lcl_id` since 2026-11-20, so it is no longer such a
+            # namespace. INHERIT stays right for its own reason: the numbering is the
+            # copied anchor's, whichever that is.)
             namespace="",
             why=(
                 "A knowledge sandbox's anchor is copied verbatim from the instance's "
@@ -1207,6 +1526,149 @@ def _oveure_package() -> ToolPackage:
     )
 
 
+def _almanac_package() -> ToolPackage:
+    """Almanac — fields and plots on the local domain, and the taxa the registry holds.
+
+    Operator, 2026-10-19: "The Almanac is meant to allow for the creation of farm fields
+    and plots via LCL domain graph and also interfacing and filtering search for the TXA
+    domain nodes. Viewing TXA profiles etc." The first DECLARED app (`_declared_hub`),
+    and the first with a LINEAGE: it descends from Oveure, the local-domain core it
+    specializes into fields and plots, and the marketplace draws it under Oveure's card.
+
+    The farm tools (`farm_profile`, `object_manager`, `plot_overview`, `plot_manager`,
+    `planting_map`, `planting_calendar`, `taxa_product_table`) are composed, never
+    installed: this package does not declare them, the posture Brevat held for them
+    until today. Kept for the reason measured on 2026-10-19 at 1-0-0: a package that
+    INSTALLS them carries their requirements, so installing the Almanac on an instance
+    that is not a farm provisioned a blank farm profile there and made that sandbox read
+    as a farm to every reader that judges by shape. The hub lifts the farm tabs where the sandbox holds a
+    farm profile document and nowhere else; the package installs the hub and the taxa browser,
+    requires the local domain, and provisions nothing a farm has not already written.
+    NO app sandbox: a farm's fields are nodes of the sandbox's own local domain, and the
+    taxa are the network's.
+    """
+    return build_package(
+        "almanac",
+        # 1.1.0 (2026-10-19): the farm tools are composed, not installed — see above.
+        version="1.1.0",
+        label="Almanac",
+        summary=(
+            "Your fields and plots as nodes of your own domain, planned on a map and a "
+            "calendar; and every taxon the registry holds, searched, with its level, its "
+            "lineage and the profile written for it. Farm and Plan appear where the "
+            "sandbox holds a farm profile; Taxa appears everywhere."
+        ),
+        tools=("almanac", "taxonomy_browser"),
+        icon="almanac",
+        hub_tool="almanac",
+        descends_from="oveure",
+    )
+
+
+def _taxes_package() -> ToolPackage:
+    """Taxes: a ledger of what was earned, spent, driven and paid, with the receipts.
+
+    A DECLARED app (`_declared_hub`) on a sandbox of its own. Its own, because a tax
+    ledger is one person's private paper: on an instance that shares its core sandbox
+    with members or a channel, the ledger and every receipt would otherwise sit among
+    documents those others read.
+
+    One ledger holds several PROFILES (yourself, and a business you run as yourself), so
+    a year is read with them side by side. A profile is a node of the sandbox's own tree
+    and so is every line an entry can be; installing provisions the blank ledger, and the
+    app's first act there ("Set up the ledger") adds the two lists. They are not part of
+    the base vocabulary every tree is given: a tree that keeps no ledger has no use for
+    twenty-seven tax lines.
+
+    Descends from Oveure for the reason the Almanac does: its substance is nodes of the
+    local domain.
+
+    1.1.0 adds ``tax_compile``: the year added up against a year's figures
+    (:mod:`micyte.domains.tax`). It reads the same ledger and writes nothing, so an
+    instance that installed 1.0.0 needs no new document.
+    """
+    return build_package(
+        "taxes",
+        version="1.1.0",
+        label="Taxes",
+        summary=(
+            "Write down what you earned, spent, drove and paid, one entry at a time, "
+            "with a photo or a PDF of the receipt kept beside each. Yourself and a "
+            "business you run as yourself sit in one ledger, and Compile adds the year "
+            "up with them side by side: each business's profit, self-employment tax, "
+            "income tax, and what to have paid by each date, every rate named with "
+            "where it was read. A worksheet, not tax advice."
+        ),
+        tools=("taxes", "tax_ledger", "tax_compile"),
+        icon="taxes",
+        hub_tool="taxes",
+        descends_from="oveure",
+        app_sandbox=AppSandbox(
+            # INHERIT, as Oveure's is and for its reason: the sandbox's anchor is a copy
+            # of the instance's own core anchor, so its numbering is that anchor's.
+            namespace="",
+            why=(
+                "A tax ledger and its receipts are private paper, kept on a sandbox of "
+                "their own so nothing that reads the instance's shared sandbox reads "
+                "them. Its anchor is copied from the instance's core anchor, so its "
+                "namespace is inherited and resolved at install."
+            ),
+        ),
+    )
+
+
+def _director_package() -> ToolPackage:
+    """Director — a hosting instance managing the profiles of the instances it hosts.
+
+    Operator, 2026-10-19: "The director application being used by hosting instances to
+    manage profiles of interfacing instances, like CVCC and FND and soon others." A
+    DECLARED app (`_declared_hub`) descending from Enchir — the documents-by-archetype
+    manager, specialized to the profiles a host keeps for the instances it established.
+
+    Its tools were LIVE as loose palette entries in no package until today:
+    `profile_admin_edit`, `farm_onboarding`, `entity_profile_table`; the Instances tab is
+    its own (the roster by relationship — every instance this store holds is one this host
+    established — never a list in code). Requires REGISTRAR (a `legal_entity` document)
+    through its tools. PUBLISHABLE: any hosting instance is a registrar to the instances
+    it hosts; FND's own books stay in the host-only `grantor` package.
+    """
+    # 1.0.1 (2026-11-11): `legal_entity_profile` took the registrar's standard fields
+    # (email and the phone, `nominal`, on every legal row), so the archetype this package
+    # pins through REGISTRAR has a new hash.
+    # 1.0.2 (2026-11-29): `legal_entity_profile` gained two optional cells, a legal entity's
+    # mailing address (`mailing_msn`) and its brand colours (`brand_color`, a run), so the
+    # pinned archetype has a new hash again.
+    # 1.0.3 (2026-11-30): two changes in one release. `legal_entity_profile` gained its
+    # monogram (`monogram`, optional, after the colours), so its hash moved a third time; and
+    # the Directory writes no events: a farm's hours moved to AgNet with the rest of the farm
+    # material, edited on its AgNet profile, so `registrar_event`'s three writes leave this
+    # package's declaration.
+    # 1.0.4 (2026-12-02): `legal_entity_profile` gained a business's bio (`bio`, a run of
+    # title lines) and its photo (`photo_ref`, an image slot on the registrar's tree), both
+    # optional, after the monogram; its hash moved a fourth time, and the profile editor
+    # declares the photo's own write (`set_profile_photo`).
+    # 1.0.5 (2026-12-10): the application is called Channel Admin. The owner: "it's not just
+    # for Handywork, it's a channel admin app. Call it 'Channel Admin'", used over each
+    # sandbox a host administers (its own configurations here are Instances and Registrar;
+    # a host adds its own). The label only: the id and the hub are still `director`, and
+    # nothing declared changed.
+    return build_package(
+        "director",
+        version="1.0.5",
+        label="Channel Admin",
+        summary=(
+            "One application over each sandbox a host administers, chosen at its top: "
+            "the instances it established and each one's profile, a way to establish "
+            "another, the registrar's entity table, and any channel the host keeps. For "
+            "an instance that hosts others; it holds the registrar's legal-entity document."
+        ),
+        tools=("director", "profile_admin_edit", "farm_onboarding", "entity_profile_table"),
+        icon="director",
+        hub_tool="director",
+        descends_from="enchir",
+    )
+
+
 def _enchir_package() -> ToolPackage:
     """Enchir — the projects a client keeps, and how their website offers them up.
 
@@ -1230,7 +1692,10 @@ def _enchir_package() -> ToolPackage:
 
     return build_package(
         "enchir",
-        version="1.2.0",
+        # 1.2.1 (2026-12-10): the reason its `site_hosting` port gives names Client Portal,
+        # as the application that was PIM is called now. No operation changed; the reason is
+        # declared, so the digest moved with the word.
+        version="1.2.1",
         label="Enchir",
         summary=(
             "The projects, commissions and pieces of work an instance keeps, grouped by "
@@ -1248,7 +1713,7 @@ def _enchir_package() -> ToolPackage:
                     "the client's own site: which profiles it allocates, the one "
                     "edit that arranges and describes a project on it, and the upload "
                     "that adds a photograph to one. Reading is `page.list` — the same "
-                    "disclosure PIM's Design tab makes — the edit is fenced to the "
+                    "disclosure Client Portal's Design tab makes — the edit is fenced to the "
                     "profile's own gallery, and the upload to the site's own pool"
                 ),
                 operations=(OPERATION_PAGE_LIST, OPERATION_PROFILE_EDIT,

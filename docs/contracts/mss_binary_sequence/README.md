@@ -42,6 +42,11 @@ layout, VG0 row grammar) is, per the author, "still a design choice." A correct
 codec must (a) honor the firm rules above and round-trip, and (b) be validated
 against the `anthology-notes.txt` worked example.
 
+**Fixed since:** the micro-grammar the shipping codecs write is specified, field by field, in
+`docs/standards/mss/` (v3 document wire, v4 transport, MYC1 container), with test vectors
+generated from the codecs and a JavaScript decoder held to them. These files stay as the
+recovered originals: the firm rules above are what that specification implements.
+
 > Status: spec-of-record (recovered). The shipping codec under
 > `micyte/core/mss/` is being built against these rules; today's
 > `mos.mss_sha256_v1` (JSON-of-rows + SHA-256) is a canonical-ish **stand-in**,

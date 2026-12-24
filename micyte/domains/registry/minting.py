@@ -12,21 +12,23 @@ The whole operation is two decisions and one append:
 3. Then :meth:`~micyte.adapters.sql.datum_store.SqliteSystemDatumStoreAdapter.append_document_rows`,
    which does not touch the 138 MB catalog blob — see its docstring for why that matters.
 
-**An msn_id is a POSITION, not an identifier.** Read off three live entities:
+**An msn_id is a POSITION, not an identifier.** The positions are the convention's,
+written once in ``docs/contracts/msn_address_convention.md`` and carried as data by
+:mod:`micyte.domains.registry.levels`:
 
-    <city> / <street> / <house> / <entity>
+    county / municipal class / municipality / street / house / OCCUPANT
 
-Three live entities were read off to establish that shape. Their addresses are not
-reproduced here: the SHAPE is the fact this docstring needs, and printing a real entity
-beside its street address turns an example into a directory entry.
-
-city -> street -> house -> ENTITY. A business is an OCCUPANT of a house, at the same depth
-as the people there. Minting one as a child of a city puts a company where a street
-belongs — which is what happened to a client's sandbox on 2026-08-08, and it made
-the sandbox's whole address chain a lie before anything read it.
+A business is an OCCUPANT of a house, at the same depth as the people there. Minting one
+as a child of a city puts a company where a street belongs — which is what happened to a
+client's sandbox on 2026-08-08, and it made the sandbox's whole address chain a lie before
+anything read it. Minting a government at ``<place>-1-1-1`` under a street and a house
+nothing defines is the same mistake one level up — it happened 2,131 times on 2026-10-13
+and the convention now says what to do instead: a government with no sourced seat has no
+msn of its own, and a parent that does not exist is not a parent.
 
 So the caller chooses the PARENT, and the parent is a claim. `mint_child` cannot check it
-— an address space has no types — which is exactly why the caller has to know the rule.
+— an address space has no types — which is exactly why the caller has to know the rule,
+and refuses a parent the space does not hold.
 
 **The next free child is not `len(children) + 1`.** A gap in the sequence is a DELETION,
 not a vacancy: reusing `3-2-3-17-18-1-7` because nothing occupies it re-points every
@@ -37,6 +39,7 @@ highest is read from the space rather than from a row count.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -157,13 +160,84 @@ def mint_child(
     )
 
 
+def mint_children(
+    store: Any,
+    *,
+    tenant_id: str,
+    children: Sequence[tuple[str, str]],
+    names: Any,
+    space: Any,
+    sandbox: str = SANDBOX,
+) -> list[Minted]:
+    """Several new named children, ``(parent, title)`` in order, in ONE append per table.
+
+    :func:`mint_child` appends once per node, and every append rewrites the name table: a
+    window that minted 102 street, house and occupant nodes (2026-11-11) spent ~6 s on each,
+    ten minutes with the portal stopped. The decisions are the same — the next free child
+    of the parent, the table its siblings are in, the same `record` row — and so are the
+    refusals, plus one: the same name twice under one parent in one call. A parent may be a
+    node minted EARLIER IN THE SAME CALL, which is how a street, its house and the house's
+    occupant go in together. Nothing is written when anything is refused.
+    """
+    planned: dict[tuple[str, str], str] = {}        # (parent, title) -> address, this call
+    planned_children: dict[str, list[str]] = {}
+    tables: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    order: list[tuple[tuple[str, str], str, str]] = []
+    for parent, title in children:
+        parent_token = as_text(parent)
+        label = as_text(title)
+        if not label:
+            raise MintRefused("a node needs a name; an unnamed one renders as its address")
+        if parent_token and parent_token not in space.depth_of and parent_token not in planned.values():
+            raise MintRefused(f"{parent_token!r} is not an address the space holds")
+        for sibling in space.children.get(parent_token, ()):
+            if names.name_for(sibling) == label:
+                raise MintRefused(f"{parent_token or 'the top'} already has a child named {label!r}")
+        if (parent_token, label) in planned:
+            raise MintRefused(f"{label!r} is asked for twice under {parent_token or 'the top'}")
+        highest = 0
+        for sibling in [*space.children.get(parent_token, ()), *planned_children.get(parent_token, ())]:
+            tail = sibling.rsplit("-", 1)[-1]
+            if tail.isdigit():
+                highest = max(highest, int(tail))
+        address = f"{parent_token}-{highest + 1}" if parent_token else str(highest + 1)
+        planned[(parent_token, label)] = address
+        planned_children.setdefault(parent_token, []).append(address)
+        table = _table_for(names, parent_token)
+        tables.setdefault(table, []).append((address, label))
+        order.append((table, address, label))
+
+    written: dict[tuple[str, str], tuple[str, str]] = {}
+    staged: list[tuple[tuple[str, str], str, list[AuthoritativeDatumDocumentRow]]] = []
+    for (table_sandbox, document_name), entries in tables.items():
+        document_id = _document_id(store, tenant_id=tenant_id, sandbox=table_sandbox, name=document_name)
+        if not document_id:
+            raise MintRefused(f"{table_sandbox}/{document_name} is not in the store")
+        first = _next_datum_address(store, tenant_id=tenant_id, document_id=document_id)
+        family, start = first.rsplit("-", 1)
+        rows = [
+            _record_row(store, tenant_id=tenant_id, document_id=document_id, sandbox=table_sandbox,
+                        address=address, title=label, datum_address=f"{family}-{int(start) + i}")
+            for i, (address, label) in enumerate(entries)
+        ]
+        staged.append(((table_sandbox, document_name), document_id, rows))
+    for table, document_id, rows in staged:
+        result = store.append_document_rows(tenant_id=tenant_id, document_id=document_id, rows=rows)
+        written[table] = (result["document_id"], result["prior_document_id"])
+    return [
+        Minted(address=address, title=label, document_id=written[table][0],
+               prior_document_id=written[table][1], document_name=table[1])
+        for table, address, label in order
+    ]
+
+
 def _document_id(store: Any, *, tenant_id: str, sandbox: str, name: str) -> str:
     return store.document_id_for(tenant_id=tenant_id, sandbox=sandbox, name=name)
 
 
 def _record_row(
     store: Any, *, tenant_id: str, document_id: str, sandbox: str, address: str, title: str,
-    msn_id: str = "",
+    msn_id: str = "", datum_address: str = "",
 ) -> AuthoritativeDatumDocumentRow:
     """One `record` row: ``[self, msn_id, <address>, title, <encoded label>]``.
 
@@ -174,9 +248,11 @@ def _record_row(
     read back as itself through `decode_label` and still be the only row that is different.
     """
     namespace = _fr.namespace_for_sandbox(sandbox, msn_id=msn_id)
-    msn_marker = "rf." + _fr.address(namespace, "msn_id")
-    title_marker = "rf." + _fr.address(namespace, "title")
-    datum_address = _next_datum_address(store, tenant_id=tenant_id, document_id=document_id)
+    msn_marker = "rf." + _fr.address_in(namespace, "msn_id")
+    title_marker = "rf." + _fr.address_in(namespace, "title")
+    # A batch (`mint_children`) numbers its rows itself: each would otherwise be handed the
+    # same next address, because none of them is in the document yet.
+    datum_address = datum_address or _next_datum_address(store, tenant_id=tenant_id, document_id=document_id)
     return AuthoritativeDatumDocumentRow(
         datum_address=datum_address,
         raw=[[datum_address, msn_marker, address, title_marker, encode_label_bits(title)]],
@@ -231,4 +307,4 @@ def _next_datum_address(store: Any, *, tenant_id: str, document_id: str) -> str:
     return f"{family}-{highest[family] + 1}"
 
 
-__all__ = ["PREFERRED_TABLES", "MintRefused", "Minted", "mint_child", "next_child"]
+__all__ = ["PREFERRED_TABLES", "MintRefused", "Minted", "mint_child", "mint_children", "next_child"]

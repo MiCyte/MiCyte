@@ -30,7 +30,9 @@ A map is a claim of completeness in a way a table is not: an operator looking at
 shaded counties reads "these are my jobs", and if eleven rows had no county they are simply
 absent from the picture with nothing to notice. So the payload carries `unplaced` (rows
 whose msn does not reach the level) and `unoutlined` (regions the rows name that the
-registrar has no polygon for), and the renderer states both.
+registrar has no polygon for), and the renderer states both. A ``backdrop`` (every county of
+the state, drawn behind the counted ones) is drawn and never counted: `region_count` and
+`unoutlined` are about the rows.
 """
 
 from __future__ import annotations
@@ -64,20 +66,7 @@ def _document_ids_named(store: Any, *, tenant_id: str, sandbox: str,
     wanted = [n for n in dict.fromkeys(names) if n]
     if not wanted:
         return {}
-    out: dict[str, str] = {}
-    chunk = 400  # SQLite's default parameter ceiling is 999; stay well under it
-    with store._connect() as connection:
-        for start in range(0, len(wanted), chunk):
-            batch = wanted[start:start + chunk]
-            placeholders = ",".join("?" for _ in batch)
-            rows = connection.execute(
-                "SELECT name, document_id FROM documents "
-                f"WHERE tenant_id=? AND sandbox=? AND name IN ({placeholders})",
-                (tenant_id, sandbox, *batch),
-            ).fetchall()
-            for row in rows:
-                out[row["name"]] = row["document_id"]
-    return out
+    return store.document_ids_by_name(tenant_id=tenant_id, sandbox=sandbox, names=wanted)
 
 
 def region_map(
@@ -88,8 +77,14 @@ def region_map(
     level: str = "county",
     facet_param: str = "",
     active: str = "",
+    backdrop: Any = (),
 ) -> dict[str, Any]:
     """The regional map of ``rows`` — one shaded polygon per place they are in.
+
+    ``backdrop`` is ``(node, label)`` pairs drawn UNSHADED beneath the rows' places — a whole
+    state's counties, say — so a map of three counties is still a map of the state, and a
+    map of nothing yet is the place it will fill. A backdrop region counts zero, is listed
+    in ``regions`` after the counted ones, and never moves ``placed`` or the shading scale.
 
     ``facet_param`` is the table's own facet parameter for this level, carried so a click
     on a region sets the SAME filter the dropdown does. That is what makes the map a facet
@@ -114,6 +109,12 @@ def region_map(
         if shown:
             titles.setdefault(node, shown)
 
+    for node, label in backdrop or ():
+        node = as_text(node).strip()
+        if node:
+            counts.setdefault(node, 0)
+            titles.setdefault(node, as_text(label).strip())
+
     ids = _document_ids_named(store, tenant_id=tenant_id, sandbox=BOUNDARY_SANDBOX,
                               names=sorted(counts))
 
@@ -133,7 +134,9 @@ def region_map(
             document = read_document(store, tenant_id=tenant_id, document_id=document_id)
             if document is not None:
                 rings = _boundary_rings(document)
-        if not rings:
+        if not rings and count:
+            # Only a region the ROWS name is a hole: a backdrop county with no polygon is
+            # simply not drawn, and nothing claimed it.
             unoutlined.append(label)
         regions.append({"node": node, "label": label, "count": count,
                         "has_outline": bool(rings)})
@@ -170,7 +173,9 @@ def region_map(
         "regions": regions,
         "placed": sum(counts.values()),
         "unplaced": unplaced,
-        "region_count": len(counts),
+        # The regions the rows name — not the backdrop drawn behind them, which would make
+        # "N of <region_count> have no outline" read 88 on a map of three counties.
+        "region_count": sum(1 for count in counts.values() if count),
         # Named, not silently absent: a region with rows and no polygon is a hole in the
         # picture that the picture cannot show.
         "unoutlined": unoutlined,

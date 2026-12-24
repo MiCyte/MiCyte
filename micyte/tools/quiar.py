@@ -1,9 +1,21 @@
-"""Quiar — the generalized CRM hub: the domain, the work, the people and the week.
+"""CRM — the generalized hub: the week, the work, the people, the doors and the domain.
 
-    ┌─ Quiar ─[ DOMAIN ][ JOBS ][ CLIENTS ][ CANVASSING ][ CALENDAR ]─┐
-    │  write what you know · book work and read one · keep people ·   │
-    │           knock doors · see when                                │
+    ┌─ CRM ─[ HOME ][ JOBS ][ CONTACTS ][ CANVASSING ][ DOMAIN ]──────┐
+    │  the week and what to add · book work and read one · keep       │
+    │  people · knock doors · write what you know                     │
     └─────────────────────────────────────────────────────────────────┘
+
+**Quiar is called CRM** (operator, 2026-11-29: *"rename the Quiar application to CRM and use
+the handshake glyph"*). The hub's id stays ``quiar``: install records and rail pins name it,
+and an id nobody sees is not worth a re-key. It opens on **Home** — the week beside a new job
+and a new contact (`_crm_home_pane`) — and the Calendar tab went with that ("the calendar
+tab is useless and can be removed": the week is on Home). **Contacts** is the book: an
+alphabetical list with the one search box, a contact opened and edited in place, and a view
+switch to see the same people by address, on the map, or as the table. **Domain** moved to
+the end ("the CRM application doesn't need it much").
+
+The history below is the hub's as Quiar, kept because it says why the parts are where they
+are.
 
 **The domain is the first** (operator, 2026-08-19). It was five tabs. Overview
 was a synopsis of tabs a click away, which is a third statement of facts two surfaces
@@ -48,13 +60,14 @@ package offered to trade instances is **Quiar – Freelancer**, and the parts ar
 `contacts_manager` edits `natural_entity_profile` rows, `project_manager` keeps the
 standing things jobs are done against, and `calendar` reads whatever classes under `log`.
 
-## The calendar tab is PINNED — the scoped-feature rule, implemented
+## Home's calendar is PINNED — the scoped-feature rule, implemented
 
 The standalone `calendar` tool is the cross-sandbox surface: the instance's whole week,
-with per-sandbox toggles. This hub's tab is the same payload builder pinned to the app's
-own sandbox with no toggle — which is exactly what the package manifest's
+with per-sandbox toggles. The calendar on Home (a tab of its own until 2026-11-29) is the
+same payload builder pinned to the app's own sandbox with no toggle — which is exactly what the package manifest's
 ``ScopedFeature("calendar", "app_sandbox")`` declares. One primitive, two declarations,
-and `test_quiar_hub` pins that the tab and the tool agree about one sandbox's events.
+and `test_quiar_hub` pins that Home's calendar and the tool agree about one sandbox's
+events.
 
 ## The cost, stated
 
@@ -66,11 +79,11 @@ truncated rather than quietly shipping 44,316 rows into a tab nobody clicked.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import as_text
 from micyte.core.instance_baseline import LCL_DOCUMENT
+from micyte.engine import Engine, engine_handed
 from micyte.ports.tool_package import (
     DocumentRequirement,
     SourceRequirement,
@@ -79,12 +92,12 @@ from micyte.ports.tool_package import (
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from ._composition import composed_ids
-from ._quiar_clients_pane import ClientsPane
+from ._crm_home_pane import HomePane
 from ._quiar_jobs_pane import JobsPane
 from ._registry import register
 from ._requirements import CRM
-from .calendar_viewer import CalendarViewer
 from .canvass_manager import CANVASS_ARCHETYPE, CANVASS_LOG, CanvassManager
+from .contacts_manager import ContactsManager
 from .lcl_editor import LclEditorViewer
 
 TOOL_ID = "quiar"
@@ -92,32 +105,43 @@ _SCHEMA = "mycite.v2.portal.workbench.tool.quiar.v1"
 _TENANT_DEFAULT = "fnd"
 
 #: ``(tab id, label, a FACTORY for the tool that fills it)``. Order is the order of the
-#: work: write down what you know, book it against that, know who it is for, see when.
-#: Factories rather than classes so a tab can declare a configured instance — the calendar
-#: tab is the standalone tool PINNED to this sandbox (see the module docstring).
+#: work as the CRM has it (2026-11-29): see the week and add to it, book work, keep the
+#: people, knock doors — and the domain last, because a person running their books opens it
+#: least. Factories rather than classes so a tab can declare a configured instance — the
+#: contacts tab is the standalone tool with the BOOK's faces.
 TABS: tuple[tuple[str, str, Any], ...] = (
-    ("domain", "Domain", LclEditorViewer),
+    # The week beside a new job and a new contact. The pinned calendar that was its own tab
+    # until 2026-11-29 stands here (`_crm_home_pane`).
+    ("home", "Home", HomePane),
     # ONE jobs tab. `Jobs` and `Job` sat here side by side until 2026-09-06 — the log of
     # `job_event` rows, and the view of a `job` document — and the operator read them as
     # what they looked like: "there are duplicate job tab". `JobsPane` is both, stacked,
     # with the profile appearing only when a job is actually open. See its docstring.
     ("jobs", "Jobs", JobsPane),
-    # The client form that also STARTS A JOB stands above the contacts table here, at the
-    # tab — the same move JobsPane makes for the job document (2026-09-17). The tool
-    # itself stays the editable table it declares.
-    ("contacts", "Clients", ClientsPane),
-    # Knocking comes BEFORE a client exists, which is why it sits beside Clients rather
+    # The BOOK: the same rows the table holds, drawn as an alphabetical list first (the
+    # client form that stood above the table moved to Home as "New contact").
+    ("contacts", "Contacts", lambda: ContactsManager(book=True)),
+    # Knocking comes BEFORE a client exists, which is why it sits beside Contacts rather
     # than inside it: a door you have knocked and nobody answered is not a contact.
     ("canvass", "Canvassing", CanvassManager),
-    ("calendar", "Calendar", lambda: CalendarViewer(pinned=True)),
+    ("domain", "Domain", LclEditorViewer),
 )
+
+#: The glyph each tab wears (operator, 2026-11-30: "I want the tabs to have designed glyphs.
+#: See the rough mock up for the contacts."): a house, a hard hat, a person, a door, a tree.
+#: A logical icon name the shell resolves to a leaflet (`portal.js`, `MC_ICONS`); the label
+#: stays the tab's name, read aloud and shown beside the glyph where there is room.
+TAB_GLYPHS: dict[str, str] = {
+    "home": "crm_home", "jobs": "crm_jobs", "contacts": "crm_contacts",
+    "canvass": "crm_canvass", "domain": "crm_domain",
+}
 
 #: The query parameter the client switches on, kept distinct from `agronomics`' own so the
 #: two hubs cannot read each other's active tab out of one URL. The TOKEN stays `erp_tab`
 #: across the rename: it is a URL detail three test files and the shell's query round-trip
 #: already speak, and renaming it buys nothing an operator can see.
 TAB_QUERY = "erp_tab"
-DEFAULT_TAB = "domain"
+DEFAULT_TAB = "home"
 
 #: What this hub composes, DERIVED from the table above rather than typed beside it.
 #: `quiar_overview` and `project_manager` are NOT here and must not be: their tabs were
@@ -133,10 +157,10 @@ class Quiar:
     """The surfaces an instance that sells work needs, in one place."""
 
     tool_id = TOOL_ID
-    label = "Quiar"
+    label = "CRM"
     # UI copy: the rail hover. One sentence from the user's side — the each-tab-is-
     # the-standalone-tool rule lives in the class docstring, not in a tooltip.
-    summary = "Write your own tree of work, and book jobs and clients against it."
+    summary = "Your week, your jobs and the people you work for, in one place."
     route = WORKBENCH_UI_TOOL_ROUTE
     container = "tabbed"
     applies_to_archetype: tuple[str, ...] = ()
@@ -178,8 +202,9 @@ class Quiar:
     # what stops a composite from quietly becoming a second authorization surface for a
     # write its panes already govern.
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         query = dict(extra_query or {})
@@ -192,7 +217,7 @@ class Quiar:
             instance = tool()
             try:
                 payload = instance.build_panel_payload(
-                    authority_db_file=authority_db_file,
+                    engine=engine,
                     sandbox_id=sandbox,
                     # Only the pane the operator is editing gets the row address; handing it
                     # to every tab would open an edit row in every table at once.
@@ -209,6 +234,7 @@ class Quiar:
             panes.append({
                 "id": tab_id,
                 "label": label,
+                "icon": TAB_GLYPHS.get(tab_id, ""),
                 "tool_id": instance.tool_id,
                 "panel_payload": payload,
             })
@@ -220,7 +246,7 @@ class Quiar:
         return {
             "schema": _SCHEMA,
             "container": "tabbed",
-            "title": "Quiar",
+            "title": "CRM",
             "sandbox_id": sandbox,
             "active_tab": active,
             "tab_query_param": TAB_QUERY,
@@ -230,4 +256,4 @@ class Quiar:
 
 register(Quiar())
 
-__all__ = ["COMPOSES", "DEFAULT_TAB", "TABS", "TAB_QUERY", "Quiar"]
+__all__ = ["COMPOSES", "DEFAULT_TAB", "TABS", "TAB_GLYPHS", "TAB_QUERY", "Quiar"]

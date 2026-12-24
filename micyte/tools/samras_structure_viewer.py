@@ -25,7 +25,6 @@ one that can make a tree quietly smaller than its corpus.
 from __future__ import annotations
 
 from collections import defaultdict
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import (
@@ -41,6 +40,7 @@ from micyte.core.datum_ops.samras_deps import (
     discover_samras_structures as core_discover_samras_structures,
 )
 from micyte.core.structures.samras.codec import decode_canonical_bitstream
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -185,7 +185,7 @@ def build_magnitude_tree(
     return {"denoted": denoted, "defined": defined, "undenoted": undenoted, "nodes": nodes}
 
 
-def _defining_document(docs: Any, *, sandbox: str, structure: str) -> Any:
+def defining_document(docs: Any, *, sandbox: str, structure: str) -> Any:
     """The document whose rows NAME the nodes of ``structure``, or ``None``.
 
     A structure's name comes from the anchor row's label minus ``-SAMRAS`` — ``txa``,
@@ -237,10 +237,11 @@ class SamrasStructureViewer:
     # Opt in to receiving the surface_query so the panel <select> can pick the structure.
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -248,7 +249,7 @@ class SamrasStructureViewer:
     ) -> dict[str, Any]:
         # ONE sandbox when the request names it; the whole catalog only for the blank
         # request the resolver answers with the first farm by shape (2026-09-25).
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
+        docs, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT, sandbox=_as_text(sandbox_id))
         if err:
             return _error(err)
         sandbox = resolve_tool_sandbox(sandbox_id, docs=docs)
@@ -267,7 +268,7 @@ class SamrasStructureViewer:
         by_name: dict[str, tuple[str, Any]] = {}
         struct_meta: list[dict[str, Any]] = []
         for s in structures:
-            defining = _defining_document(docs, sandbox=sandbox, structure=s["name"])
+            defining = defining_document(docs, sandbox=sandbox, structure=s["name"])
             by_name[s["name"]] = (s["magnitude_addr"], defining)
             struct_meta.append({"name": s["name"], "has_titles": defining is not None})
 

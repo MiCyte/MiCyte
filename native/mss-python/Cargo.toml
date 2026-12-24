@@ -1,0 +1,26 @@
+[package]
+name = "mss-python"
+# Equal to `micyte`'s version: `micyte-native` is released with the package it speeds up
+# (`micyte/tests/unit/test_the_native_core_is_laid_out_once.py` holds the two equal).
+version = "0.7.0"
+description = "Python bindings to the MSS core, imported as micyte_native."
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "micyte_native"
+crate-type = ["cdylib"]
+# An extension module never links libpython, so a Rust test binary of it cannot be built.
+# It is tested from Python, against the reference, on the same vectors.
+test = false
+doctest = false
+
+[dependencies]
+mss.workspace = true
+pyo3 = { version = "0.30.1", features = ["abi3-py313"] }
+
+[lints]
+workspace = true

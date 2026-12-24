@@ -19,10 +19,13 @@ from .event_schema import (
     COLLECTOR_VERSION,
     EVENT_SCHEMA,
     KNOWN_EVENT_TYPES,
+    PORTAL_PREVIEW_CAMPAIGN_PARAM,
+    PORTAL_PREVIEW_CAMPAIGN_TOKEN,
     REQUIRED_EVENT_FIELDS,
     RawEvent,
     coarse_ip_prefix,
     compute_quality_flags,
+    is_portal_preview_event,
     salted_hash,
 )
 
@@ -31,10 +34,13 @@ __all__ = [
     "COLLECTOR_VERSION",
     "EVENT_SCHEMA",
     "KNOWN_EVENT_TYPES",
+    "PORTAL_PREVIEW_CAMPAIGN_PARAM",
+    "PORTAL_PREVIEW_CAMPAIGN_TOKEN",
     "REQUIRED_EVENT_FIELDS",
     "RawEvent",
     "classify_user_agent",
     "coarse_ip_prefix",
     "compute_quality_flags",
+    "is_portal_preview_event",
     "salted_hash",
 ]

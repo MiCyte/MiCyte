@@ -41,10 +41,10 @@ the page shows them from the site, which is the only copy there is.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.site_hosting import OPERATION_ASSET_UPLOAD, OPERATION_PROFILE_EDIT
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 from micyte.tools._registry import register
@@ -115,10 +115,11 @@ class Enchir:
     #: published package to be handed something it cannot reach for itself.
     wants_host_context = True
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None = None,
+        engine: Engine = None,
         sandbox_id: str = "",
         document_id: str = "",
         datum_address: str = "",
@@ -132,7 +133,7 @@ class Enchir:
         tabs = [
             {"id": DOMAIN_TAB, "label": "Domain", "tool_id": "lcl_editor",
              "panel_payload": self._domain_pane(
-                 authority_db_file=authority_db_file, sandbox=sandbox,
+                 engine=engine, sandbox=sandbox,
                  document_id=document_id, datum_address=datum_address, query=query)},
             {"id": PROJECTS_TAB, "label": "Projects", "tool_id": self.tool_id,
              "panel_payload": self._projects_pane(host_context, sandbox=sandbox, wanted=wanted)},
@@ -154,7 +155,7 @@ class Enchir:
 
     # ---- Domain ------------------------------------------------------------------------
 
-    def _domain_pane(self, *, authority_db_file: Path | None, sandbox: str,
+    def _domain_pane(self, *, engine: Engine, sandbox: str,
                      document_id: str, datum_address: str, query: dict[str, Any]) -> dict[str, Any]:
         """The tree, opened for a project.
 
@@ -163,15 +164,16 @@ class Enchir:
         renderer takes when the person has not chosen otherwise — a selection in the query
         is theirs and is left alone.
         """
+        engine = as_engine(engine)
         from micyte.tools.lcl_editor import LclEditorViewer
 
-        if not authority_db_file or not sandbox:
+        if not engine.configured or not sandbox:
             return {"schema": _SCHEMA, "container": "record_table", "title": "Domain",
                     "columns": ["node"], "rows": [], "row_count": 0,
                     "empty_text": "Enchir opens one sandbox's tree, and this render named none."}
         try:
             payload = LclEditorViewer().build_panel_payload(
-                authority_db_file=authority_db_file, sandbox_id=sandbox,
+                engine=engine, sandbox_id=sandbox,
                 document_id=document_id, datum_address=datum_address, extra_query=query)
         except Exception as exc:                       # reported, never raised at a client
             return {"schema": _SCHEMA, "container": "record_table", "title": "Domain",
@@ -179,7 +181,11 @@ class Enchir:
                     "empty_text": f"this sandbox's tree could not be read ({exc})"}
         nodes = [n for n in (payload.get("nodes") or []) if isinstance(n, dict)]
         collapse, focus = self._opening(nodes)
-        payload["collapse"] = collapse
+        # EXTENDED, not replaced: the editor folds the meta root for every host
+        # (2026-10-26), and a list that overwrote it would keep that fold only for as
+        # long as `_opening` happened to name the same node by its own label.
+        payload["collapse"] = list(dict.fromkeys(
+            [*(as_text(s) for s in (payload.get("collapse") or ())), *collapse]))
         if focus and not as_text(payload.get("selected_node")):
             payload["selected_node"] = focus
         return payload

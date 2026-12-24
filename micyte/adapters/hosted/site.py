@@ -63,9 +63,17 @@ class HostedSiteAdapter:
         answer = self._call(OPERATION_PAGE_LIST, "pages")
         return tuple(_row(EditablePage, r) for r in answer.get("rows") or [] if isinstance(r, dict))
 
-    def list_articles(self, *, site: str = "") -> tuple[PublishedArticle, ...]:
+    def list_articles(self, *, site: str = "", bodies: bool = True) -> tuple[PublishedArticle, ...]:
+        # `bodies` is accepted and not sent: the service's answer carries them either way,
+        # which the port allows (a listing that carries bodies is slower, not wrong).
+        del bodies
         answer = self._call(OPERATION_PAGE_LIST, "articles")
         return tuple(_row(PublishedArticle, r) for r in answer.get("rows") or [] if isinstance(r, dict))
+
+    def read_article(self, *, site: str = "", slug: str) -> PublishedArticle | None:
+        """One piece: the service has no single-piece read, so it is picked from the list."""
+        wanted = str(slug or "").strip()
+        return next((a for a in self.list_articles(site=site) if a.slug == wanted), None)
 
     def read_analytics(self, *, site: str = "") -> tuple[dict[str, str], ...]:
         answer = self._call(OPERATION_ANALYTICS_READ, "analytics")

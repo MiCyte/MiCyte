@@ -45,23 +45,26 @@ Two writes, both already owned by somebody else's runtime where one existed:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops import archetype_shape as ash
 from micyte.core.datum_ops.datum_resolve import as_text, decode_label
+from micyte.core.datum_ops.local_domain_convention import CONTACT_TYPE_KIND
 from micyte.domains.registry import levels as lv
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from . import _address_space as asp
+from . import _canvass_map
 from . import _node_names as nn
-from ._place import humanise
+from ._place import address_of, humanise
 from ._record_view import facet_param
 from ._registry import register
 from ._requirements import CRM
 from ._viewscope import _row_values, read_document
+from .contacts_manager import class_words
 from .job_manager import _document_named, _lcl_options, _readable
 
 #: The document a sandbox keeps its knocks in, and the archetype every row in it must be.
@@ -76,6 +79,9 @@ CANVASS_ARCHETYPE = "canvass_visit"
 TOOL_ID = "canvass_manager"
 _SCHEMA = "mycite.v2.portal.workbench.tool.canvass_manager.v1"
 _SAVE_ROUTE = "/portal/api/v2/canvass/save_canvass"
+#: Several doors at once, each with how it was reached (2026-11-29). The same route family
+#: and the same log as the knock; a second ACTION, so the gate names it.
+_CONTACTED_ROUTE = "/portal/api/v2/canvass/save_contacted"
 #: The CONTACTS route, posted by this surface and declared by `contacts_manager`. An
 #: action has one owning tool and a second surface that posts it is simply a caller —
 #: `_registry._write_owners` raises on a second declaration precisely so that a second
@@ -165,6 +171,26 @@ def outcome_options(options: list[dict[str, str]]) -> list[dict[str, str]]:
             if any(as_text(o["value"]).startswith(root + "-") for root in roots)]
 
 
+def contact_types(store: Any, *, tenant_id: str, sandbox: str,
+                  msn_id: str = "") -> dict[str, str]:
+    """``{node: word}``: the ways a door was reached, read off the tree's `contact_types` CLASS.
+
+    The operator (2026-11-29): *"each entry toggles the contact types ... each a boolean"*.
+    The convention seeds the class on every tree (in person, mailer, flyer, door hanger) and
+    an instance adds `postcard` in the LCL Editor with no code anywhere. A tree without it
+    offers NOTHING, never everything: a review of forty doors whose toggles were every trade
+    the instance sells would file a mailer under `roof_soft_wash`. The pane says the class
+    is missing and the write refuses a node outside it -- ONE READER, BOTH SIDES.
+
+    Not through :func:`~micyte.tools.job_manager._lcl_options`, which drops the base
+    structure -- classes included -- on purpose, so a class read that way offers nothing.
+    The rows these become are ``canvass_visit`` rows like any knock, the type as the outcome
+    node, so the street's "last knock" reads *Mailer*.
+    """
+    return class_words(store, CONTACT_TYPE_KIND, tenant_id=tenant_id, sandbox=sandbox,
+                       msn_id=msn_id)
+
+
 def latest_visits(
     document: Any, *, sandbox: str, archetype: Any, authority: Any,
     names: Any, outcomes: dict[str, str],
@@ -249,6 +275,9 @@ def house_rows(
             "result": as_text(visit.get("result")),
             "outcome": as_text(visit.get("outcome")),
             "note": as_text(visit.get("note")),
+            # The address as its parts, by THE MSN LENS -- what an export of the selected
+            # doors writes, read from the registrar's titles rather than copied anywhere.
+            "lens": address_of(names, house),
         })
     return rows
 
@@ -259,7 +288,15 @@ def house_rows(
 #: this list lacks, and this list may not drift from what :func:`house_rows` builds.
 CANVASS_ROW_KEYS: tuple[str, ...] = (
     "house", "address", "street_line", "occupant", "occupants",
-    "knocked", "result", "outcome", "note",
+    "knocked", "result", "outcome", "note", "lens",
+)
+
+#: The columns an export of selected doors writes, each a key of the row's ``lens``.
+#: ``postal_town`` before ``town``: a mailer goes to *Hudson*, not to *Hudson City*, and a
+#: township (no postal name of its own) falls back to its title in the browser.
+EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("number", "Number"), ("street", "Street"), ("postal_town", "Town"),
+    ("state_code", "State"), ("county", "County"), ("msn", "msn_id"),
 )
 
 
@@ -315,18 +352,20 @@ class CanvassManager:
     #: runtime that did not exist.
     writes: tuple[DeclaredWrite, ...] = (
         DeclaredWrite(document_kind="canvass", action="save_canvass"),
+        DeclaredWrite(document_kind="canvass", action="save_contacted"),
     )
     #: What the renderer draws, declared here rather than inline so
     #: `CANVASS_ROW_KEYS` can be checked against it — a column naming a key nothing
     #: builds is a column that is blank on every row forever.
     table_columns: tuple[str, ...] = ("address", "occupant", "knocked", "result", "note")
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id, datum_address
-        if authority_db_file is None:
+        if not engine.configured:
             return _panel_error("authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
@@ -334,12 +373,11 @@ class CanvassManager:
             # guess about whose canvassing this is.
             return _panel_error("no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from .job_manager import city_options, state_options
 
         query = dict(extra_query or {})
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         library = store.read_documents_by_sandbox(
             tenant_id=self.tenant_id, sandbox=arc.ARCHETYPE_SANDBOX)
         registry = arc.registry_for(library)
@@ -360,6 +398,10 @@ class CanvassManager:
         outcomes = {o["value"]: o["label"]
                     for o in _lcl_options(store, tenant_id=self.tenant_id, sandbox=sandbox,
                                          services_first=False)}
+        # A knock recorded by the contacted review names a contact type's node, which the
+        # options above leave out with the rest of the base; its result reads the word.
+        reached_by = contact_types(store, tenant_id=self.tenant_id, sandbox=sandbox)
+        outcomes.update(reached_by)
 
         log_id = _document_named(
             store, tenant_id=self.tenant_id, sandbox=sandbox, name=CANVASS_LOG)
@@ -385,11 +427,17 @@ class CanvassManager:
         # look identical as an empty table, and only one of them is anything to worry
         # about — so each says which it is rather than leaving a blank pane to be read as
         # a fault.
+        # THE MAP (2026-11-29), the default face: the town's streets, and the doors of the
+        # one being walked, each drawn as its row so both faces choose the same doors.
+        town_map = _canvass_map.town_map(
+            engine, town=chosen_city, street=chosen_street, rows=rows, names=names,
+            params={"street": street_param()}, tenant_id=self.tenant_id)
         if not chosen_city:
             empty_text = "Pick a city, then a street, to see the doors on it."
         elif not chosen_street:
-            empty_text = (
-                f"Pick a street in {humanise(names.label(chosen_city, key_field='msn_id'))}.")
+            town_name = humanise(names.label(chosen_city, key_field="msn_id"))
+            empty_text = (f"Choose a street on the map of {town_name}, or pick one above."
+                          if town_map.get("paths") else f"Pick a street in {town_name}.")
         elif not rows:
             empty_text = (
                 "No addresses are on file for this street yet. Adding a client at one "
@@ -398,6 +446,9 @@ class CanvassManager:
             empty_text = ""
 
         knocked = sum(1 for row in rows if row["knocked"])
+        types = sorted(
+            ({"value": node, "label": humanise(word)} for node, word in reached_by.items()),
+            key=lambda o: o["label"])
         # A `composite` of two containers that ALREADY HAVE CLIENT RENDERERS, rather than
         # a `canvass` container that has none. This payload was written for a bespoke
         # renderer nobody wrote — measured 2026-09-03, `__MYCITE_V2_CONTAINER_RENDERERS`
@@ -437,6 +488,9 @@ class CanvassManager:
                 key=lambda o: o["label"]),
             "save_route": _SAVE_ROUTE,
             "contact_route": _CONTACT_ROUTE,
+            "selection": self._selection(sandbox=sandbox, writable=bool(log_id),
+                                         types=types) if rows else None,
+            "map": town_map or None,
             "empty_text": empty_text,
             # Recording a knock needs somewhere to put it. Said as the thing the reader
             # can do about it — reinstalling Quiar provisions the log — rather than as the
@@ -474,6 +528,41 @@ class CanvassManager:
                                                    outcomes=table["outcome_options"])]
         return {"schema": self.schema, "container": "composite", "direction": "column",
                 "panes": panes}
+
+    def _selection(self, *, sandbox: str, writable: bool,
+                   types: list[dict[str, str]]) -> dict[str, Any]:
+        """Doors chosen together: an export of their addresses, and "mark contacted".
+
+        The operator, 2026-11-29: *"multi-select, 'Mark contacted' -> a review list where
+        each entry toggles the contact types ... 'Export addresses' -> CSV"*. Both act on
+        the rows already on screen, so the export is built in the browser from each row's
+        ``lens`` (nothing on the server, nothing copied), and the review posts
+        ``{house, types}`` per door to ONE append. An untoggled type writes nothing: the
+        day's rows ARE the booleans.
+        """
+        from datetime import UTC, datetime
+
+        if not writable:
+            review_off = "This instance has no canvassing log yet, so contact cannot be recorded."
+        elif not types:
+            # The convention seeds the class (2026-11-29), so a tree without it is one
+            # brought up before then, or one whose words were all deleted.
+            review_off = ("Add a contact_types class in the LCL Editor (in person, mailer, "
+                          "flyer ...) and each word will be a toggle here.")
+        else:
+            review_off = ""
+        return {
+            "key": "house",
+            "label_key": "address",
+            "export": {"label": "Export addresses", "filename": "addresses.csv",
+                       "source": "lens", "fallback": {"postal_town": "town"},
+                       "columns": [{"key": k, "label": lbl} for k, lbl in EXPORT_COLUMNS]},
+            "review": {"label": "Mark contacted", "title": "How was each door reached?",
+                       "toggles": types, "route": _CONTACTED_ROUTE, "sandbox_id": sandbox,
+                       "day": datetime.now(UTC).date().isoformat(),
+                       "submit_label": "Save contacted", "success_label": "Saved",
+                       "disabled_text": review_off},
+        }
 
     def _door_forms(self, rows: list[dict[str, Any]], *, sandbox: str,
                     outcomes: list[dict[str, str]]) -> list[dict[str, Any]]:
@@ -535,11 +624,13 @@ __all__ = [
     "CANVASS_ARCHETYPE",
     "CANVASS_LOG",
     "CANVASS_ROW_KEYS",
+    "EXPORT_COLUMNS",
     "MAX_HOUSES",
     "OUTCOME_BRANCH_LABELS",
     "CanvassManager",
     "children_at",
     "city_param",
+    "contact_types",
     "house_rows",
     "latest_visits",
     "outcome_options",

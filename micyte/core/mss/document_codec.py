@@ -89,6 +89,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 
+from . import native
 from .invariants import check_datums, sentence
 from .magnitude import decode_magnitude, decode_text, encode_text
 
@@ -164,25 +165,45 @@ def bits_required(max_value: int) -> int:
     return max_value.bit_length()
 
 
-def _g_encode(value: int) -> str:
-    if value < 0:
-        raise MssFormatError("cannot encode a negative integer")
+def _g_spelled(value: int) -> str:
     payload = bin(value + 1)[2:]            # starts with '1'
     return "0" * (len(payload) - 1) + payload
 
 
+#: The codes of the small integers, spelled once. Nearly every integer a document carries is
+#: small (all but 96 of the 4,180,993 gamma codes encoding a 3,961-document store on
+#: 2026-11-25), and a lookup costs a fraction of spelling one; the strings are the same.
+_G_SMALL = tuple(_g_spelled(v) for v in range(4096))
+
+
+def _g_encode(value: int) -> str:
+    if 0 <= value < 4096:
+        return _G_SMALL[value]
+    if value < 0:
+        raise MssFormatError("cannot encode a negative integer")
+    return _g_spelled(value)
+
+
 def _g_decode(bits: str, cursor: int) -> tuple[int, int]:
-    zeros = 0
-    i = cursor
     n = len(bits)
-    while i < n and bits[i] == "0":
-        zeros += 1
-        i += 1
-    width = zeros + 1
+    # The leading zeros, found in C rather than one character at a time. The count check
+    # keeps the old loop's stop on ANY non-'0' character, so a malformed stream fails
+    # where it always did.
+    i = bits.find("1", cursor)
+    if i < 0:
+        i = n
+    if bits.count("0", cursor, i) != i - cursor:
+        i = cursor
+        while i < n and bits[i] == "0":
+            i += 1
+    width = i - cursor + 1
     if i + width > n:
         raise MssFormatError("truncated gamma integer")
     value = int(bits[i:i + width], 2) - 1
     return value, i + width
+
+
+_FIXED_SPEC = tuple(f"0{width}b" for width in range(65))
 
 
 def _fixed_encode(value: int, width: int) -> str:
@@ -192,7 +213,7 @@ def _fixed_encode(value: int, width: int) -> str:
         return ""
     if value < 0 or value >= (1 << width):
         raise MssFormatError(f"value {value} does not fit in {width} bits")
-    return format(value, f"0{width}b")
+    return format(value, _FIXED_SPEC[width] if width < 65 else f"0{width}b")
 
 
 def _fixed_decode(bits: str, cursor: int, width: int) -> tuple[int, int]:
@@ -328,7 +349,23 @@ def _datums_in_canonical_order(datums: list[MssDatum]) -> list[MssDatum]:
 # Encode
 # --------------------------------------------------------------------------- #
 def encode_document(datums: list[MssDatum]) -> EncodedMss:
-    """Encode a *canonical* (reindexed) datum set into the MSS bitstream."""
+    """Encode a *canonical* (reindexed) datum set into the MSS bitstream. The Rust core
+    when it is installed (``native.py``); the reference for whatever it declines."""
+    if native.NATIVE is not None:
+        try:
+            bitstream = native.NATIVE.encode_document([
+                (d.layer, d.value_group, d.iteration, list(d.refs),
+                 [(t.ref, t.kind, t.magnitude) for t in d.tuples], d.title)
+                for d in datums
+            ])
+        except native.DECLINED:
+            native.note_declined()
+        else:
+            return EncodedMss(bitstream=bitstream, datum_count=len(datums))
+    return _encode_document_reference(datums)
+
+
+def _encode_document_reference(datums: list[MssDatum]) -> EncodedMss:
     _validate_canonical(datums)
     ordered = _datums_in_canonical_order(datums)
     meta = _build_metadata(ordered)
@@ -410,6 +447,23 @@ def encode_document(datums: list[MssDatum]) -> EncodedMss:
 # Decode
 # --------------------------------------------------------------------------- #
 def decode_document(bitstream: str) -> list[MssDatum]:
+    """The datums a bitstream holds. The Rust core when it is installed; the reference for
+    whatever it declines."""
+    if native.NATIVE is not None and isinstance(bitstream, str):
+        try:
+            decoded = native.NATIVE.decode_document(bitstream)
+        except native.DECLINED:
+            native.note_declined()
+        else:
+            return [
+                MssDatum(layer, group, iteration, refs=tuple(refs),
+                         tuples=tuple(MssTuple(r, k, m) for r, k, m in tuples), title=title)
+                for layer, group, iteration, refs, tuples, title in decoded
+            ]
+    return _decode_document_reference(bitstream)
+
+
+def _decode_document_reference(bitstream: str) -> list[MssDatum]:
     cursor = 0
     layer_count, cursor = _g_decode(bitstream, cursor)
     vg_count_per_layer, cursor = _g_decode_list(bitstream, cursor, layer_count)

@@ -12,10 +12,10 @@ each is behind is the operator's view (the `convention` surface), not the networ
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
+from micyte.engine import Engine, engine_handed
 
 from . import register
 
@@ -32,11 +32,14 @@ class ConventionChannel:
     summary = ("The local domain convention every tree is seeded from: the library tree's "
                "current version, and what it says. Compare your pin to it.")
     access = "open"
+    #: Not a channel app: a published protocol surface, so it is held to no channel type.
+    channel_type = ""
     sandbox = arc.ARCHETYPE_SANDBOX
     tabs = TABS
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str,
     ) -> dict[str, Any]:
         del sandbox_id, document_id, datum_address
@@ -45,16 +48,15 @@ class ConventionChannel:
             "title": "The convention", "tabs": list(TABS), "active_tab": TABS[0],
             "columns": ["role", "label", "wears"], "rows": [], "row_count": 0,
         }
-        if authority_db_file is None:
+        if not engine.configured:
             payload["empty_text"] = "no authority store configured"
             return payload
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
         from micyte.core.datum_ops import local_domain as ld
         from micyte.core.datum_ops import local_domain_convention as ldc
         from micyte.core.document_naming import parse_canonical_document_id
         from micyte.core.instance_baseline import LOCAL_DOMAIN_NAMES
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file), allow_legacy_writes=False)
+        store = engine.store
         documents = list(store.read_documents_by_sandbox(tenant_id="fnd", sandbox=arc.ARCHETYPE_SANDBOX))
         tree = next((d for d in documents if d.canonical_name in LOCAL_DOMAIN_NAMES), None)
         if tree is None:

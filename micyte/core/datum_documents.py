@@ -11,7 +11,8 @@ unaffected.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import copy
+from dataclasses import dataclass, field
 from typing import Any
 
 from micyte.core.identities import require_plain_domain
@@ -166,6 +167,25 @@ class AuthoritativeDatumDocument:
     rows: tuple[AuthoritativeDatumDocumentRow | dict[str, Any], ...] = ()
     warnings: tuple[str, ...] = ()
     schema: str = AUTHORITATIVE_DATUM_DOCUMENT_SCHEMA
+    #: The version hash the STORE recorded for these rows, when the document came from a
+    #: store read that had it in hand (``read_documents_by_sandbox`` joins the semantics
+    #: row that holds it); ``""`` means "not carried", never "no content".
+    #:
+    #: Not content, so not compared, not serialized and not an ``__init__`` argument: a
+    #: document is CONSTRUCTED from its rows, and the hash of those rows is the store's to
+    #: compute (``build_document_version_identity``). ``init=False`` is what keeps the
+    #: carried hash honest through ``dataclasses.replace(document, rows=...)`` — the shape
+    #: every write runtime uses for an edit — because ``replace`` does not copy an
+    #: ``init=False`` field, so an edited copy carries no hash rather than the hash of the
+    #: rows it no longer has. A reader keying a memo on ``(document_id, version_hash)``
+    #: therefore sees an edit as a new key or as no key, never as the old one.
+    #:
+    #: The canonical id's last segment is NOT this: ``replace_authoritative_document`` and
+    #: ``replace_documents_efficient`` keep a document's id while its rows change. An edit
+    #: written through ``replace_document_content`` does leave the two equal (2026-11-20,
+    #: :func:`micyte.core.mss.content_addressed`), but a reader cannot tell which door
+    #: wrote the document it holds, so it reads this field and not the id.
+    version_hash: str = field(default="", init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         document_id = _as_text(self.document_id)
@@ -227,6 +247,19 @@ class AuthoritativeDatumDocument:
         object.__setattr__(self, "anchor_rows", tuple(normalized_anchor_rows))
         object.__setattr__(self, "rows", tuple(normalized_rows))
         object.__setattr__(self, "warnings", tuple(_as_text(item) for item in self.warnings if _as_text(item)))
+        object.__setattr__(self, "version_hash", _as_text(self.version_hash))
+
+    def with_version_hash(self, version_hash: str) -> AuthoritativeDatumDocument:
+        """This document carrying the version hash the store recorded for its rows.
+
+        The store's door is the caller: it is the one party that has the hash in hand
+        beside the rows it hashes, so it is the one party that can stamp a document
+        without recomputing anything. A shallow copy, so the caller's object is untouched
+        and the rows (immutable tuples) are shared, not duplicated.
+        """
+        stamped = copy.copy(self)
+        object.__setattr__(stamped, "version_hash", _as_text(version_hash))
+        return stamped
 
     @property
     def row_count(self) -> int:

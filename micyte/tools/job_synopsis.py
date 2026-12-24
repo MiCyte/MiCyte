@@ -18,12 +18,12 @@ treating it as zero would make an honest total indistinguishable from a lossy on
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops.datum_resolve import as_text
 from micyte.core.datum_ops.fiat_datum import format_cents
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from . import _node_names as nn
@@ -91,10 +91,11 @@ class JobSynopsis:
     schema = _SCHEMA
     tenant_id = _TENANT_DEFAULT
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -104,17 +105,16 @@ class JobSynopsis:
             return {"schema": self.schema, "container": self.container, "items": [],
                     "item_count": 0, "title": "Jobs", "empty_text": reason}
 
-        if authority_db_file is None:
+        if not engine.configured:
             return empty("authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return empty("no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         document_id = store.document_id_for(
             tenant_id=self.tenant_id, sandbox=sandbox, name=JOB_LOG)
         if not document_id:

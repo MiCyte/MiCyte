@@ -3,15 +3,27 @@
 This is the ONLY SQL-aware piece of the workbook pipeline: the pure planner
 (:mod:`micyte.core.datum_ops.migrate`) produces a :class:`MigrationPlan`;
 this module loads a sandbox into a :class:`Workbook`, backs up the DB, writes the
-touched sheets in dependency order, updates the ``documents`` index, and verifies —
-restoring from the backup if verification fails.
+touched sheets in dependency order through ONE store door call — which keys each sheet's
+``documents`` index row inside the write's own transaction — and verifies, the index row
+included, restoring from the backup if verification fails.
 
-Atomicity caveat: ``replace_single_document_efficient`` opens its own connection
-per call, so a multi-doc cascade is not a single transaction. The mitigation is the
-mandatory pre-write backup + post-write verify + restore-on-failure, and the standing
-discipline of applying in a quiet window (mirrors the ingest scripts).
+Atomicity (2026-11-03): one ``replace_documents_efficient`` call writes every touched
+sheet, so a cascade is one transaction that lands whole or not at all, and the door keeps
+the ``documents`` index and the catalog index inside it. Until then each sheet was its own
+door call: a cascade could stop half-applied, and once a door that changes the archetype
+library rebuilds the catalog index after its commit, each archetype sheet would have paid a
+whole build (2.8 s and ~600 MiB at live size), each thrown away by the next sheet's
+(review2 of side-2026-10-29-0035, finding 3). The mandatory pre-write backup +
+post-write verify + restore-on-failure still stands, as does the discipline of applying in
+a quiet window (mirrors the ingest scripts).
 
-That mitigation is the whole safety story for a half-applied cascade, and until
+The one exception (side-2026-11-03-0018): a plan whose estimated write-lock hold passes
+:data:`HOLD_BUDGET_MS`, half the store's busy_timeout, is written in consecutive runs of
+its dependency order, one door call each (:func:`door_calls`), so a door write from another
+connection gets in between them instead of failing ``database is locked``. The backup is
+what makes that safe, so an apply asked to take none stays one transaction.
+
+That mitigation is the whole safety story for a cascade that does not verify, and until
 2026-08-26 all three of its file operations were ``shutil.copy2`` — which cannot back up
 a WAL-mode store, and cannot restore one at all. See
 :mod:`micyte.adapters.sql._store_snapshot` for what each of them was actually doing. This
@@ -24,13 +36,15 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 import time
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from micyte.adapters.sql._store_snapshot import consistent_copy, restore_from_snapshot
+from micyte.adapters.sql._store_snapshot import (
+    RestoredButVersionNotRaised,
+    consistent_copy,
+    restore_from_snapshot,
+)
 from micyte.core.datum_ops import Workbook, check_step
 from micyte.core.datum_ops.migrate import MigrationPlan
 from micyte.core.document_naming import (
@@ -48,6 +62,7 @@ from micyte.core.references import (
 from micyte.core.structures.samras.codec import decode_canonical_bitstream
 from micyte.ports.datum_store import AuthoritativeDatumDocumentRequest
 
+from ._sqlite import _BUSY_TIMEOUT_MS
 from .datum_store import SqliteSystemDatumStoreAdapter
 from .mos import open_mos_store
 
@@ -173,100 +188,67 @@ def load_workbook(
     )
 
 
-def _upsert_documents_index(
-    authority_db: Path,
-    *,
-    tenant_id: str,
-    document_id: str,
-    version_hash: str,
-    is_anchor: bool,
-    prior_document_id: str | None = None,
-) -> None:
-    """Upsert the documents-index row, keyed by tenant/msn/sandbox/name.
-
-    The msn is part of the key because it is part of the document id: a sandbox
-    token identifies a scope only WITHIN an instance. Today no two instances share
-    one, so this changes nothing — a save re-keys the same row either way, since a
-    save changes content (and so the hash) but never the msn. It matters the moment
-    two instances do share a token (each instance's own `system`, say), where
-    keying on the token alone would delete the other instance's row and leave this
-    one duplicated.
-
-    ``prior_document_id`` is for the one write that moves the KEY rather than the
-    value: a rename. Every other caller changes a document's hash while its name
-    stays put, so deleting on the new key is enough to replace the row. A rename
-    changes the name, so the old key survives untouched and the index ends up
-    holding both — the document listed twice, once under an id that no longer
-    resolves. Passing the prior id drops that row in the same transaction.
-    """
-    parsed = parse_canonical_document_id(document_id)
-    now = int(time.time() * 1000)
-    conn = sqlite3.connect(authority_db)
-    try:
-        if prior_document_id and prior_document_id != document_id:
-            prior = parse_canonical_document_id(prior_document_id)
-            conn.execute(
-                "DELETE FROM documents WHERE tenant_id=? AND msn_id=? AND sandbox=? AND name=?",
-                (tenant_id, prior.msn_id, prior.sandbox, prior.name),
-            )
-        conn.execute(
-            "DELETE FROM documents WHERE tenant_id=? AND msn_id=? AND sandbox=? AND name=?",
-            (tenant_id, parsed.msn_id, parsed.sandbox, parsed.name),
-        )
-        conn.execute(
-            "INSERT INTO documents (tenant_id, document_id, prefix, msn_id, sandbox, name, "
-            "version_hash, is_anchor, origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'local', ?)",
-            (tenant_id, document_id, parsed.prefix, parsed.msn_id, parsed.sandbox, parsed.name,
-             f"sha256:{version_hash}", 1 if is_anchor else 0, now),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+#: The write lock ONE door call of an apply may hold, by estimate: half the store's
+#: busy_timeout, so a door write from another connection that arrives while a call holds it
+#: waits at most about this long and goes through (side-2026-11-03-0018).
+HOLD_BUDGET_MS = _BUSY_TIMEOUT_MS / 2
+#: What a door call holds the write lock for, estimated from the sheets it writes. Measured
+#: at live size on 2026-11-03 on snapshot copies of the live store, with the door's
+#: catalog-index edit made once per call and its catalog order read before the lock (26 calls
+#: of 1-150 sheets at da86c03c, BEGIN IMMEDIATE to COMMIT;
+#: store-door-followups-2026-11-03/verifier_regressions): the call's own BEGIN, prior checks,
+#: index edit and commit 20-58 ms; a sheet ~3 ms plus 190-410 ms per MiB of its rows' JSON,
+#: by what its rows hold (the taxonomy's txa 192, its registry 323, the 7.1 MiB state sheet
+#: 352, a 24.7 MiB sheet 407). The rate per MiB sits between those, so the estimate puts
+#: every measured plan on the side of the budget its hold is on: the widest plan a live
+#: workbook builds by bytes (a taxonomy plan: 7 sheets, 6.6 MiB) is
+#: estimated at 2.24 s and held 1.60-1.63 s, ONE call; the state sheet with 49 registrar
+#: sheets at 2.69 s, which held 2.75-2.79 s, is cut. It is 0.80 to 2.3 times every hold measured
+#: (these 26 and the fix report's 23), never under one by half, so a call estimated within the
+#: budget holds less than the busy_timeout. (Until then 100 ms, 3 ms and 450 ms per MiB: 1.1 to
+#: 2.9 times every hold, which cut that taxonomy plan in two.)
+_CALL_HOLD_MS = 50.0
+_SHEET_HOLD_MS = 3.0
+_HOLD_MS_PER_MB = 330.0
 
 
-def _upsert_documents_index_batch(
-    authority_db: Path,
-    *,
-    tenant_id: str,
-    entries: Sequence[tuple[str, str, str, bool]],
-) -> None:
-    """Re-key SEVERAL documents-index rows at once. ``(document_id, version_hash,
-    prior_document_id, is_anchor)``.
+def estimated_hold_ms(document: Any) -> float:
+    """What writing ``document`` adds to a door call's write-lock hold (see
+    :data:`_HOLD_MS_PER_MB`): its size is the JSON of its rows."""
+    size = len(json.dumps([row.raw for row in document.rows], separators=(",", ":")))
+    return _SHEET_HOLD_MS + _HOLD_MS_PER_MB * size / 2**20
 
-    **Every delete happens before every insert**, and that ordering is the whole point.
-    The index is keyed by NAME, so applying :func:`_upsert_documents_index` in a loop lets
-    one rename delete the row another just wrote: renaming ``note_1-1-4 -> note_1-1-4-1``
-    while ``note_1-1-4-1 -> note_1-1-4-1-1`` moves out of the way makes the second call
-    delete the target key the first had already claimed, and the document vanishes from
-    the index while remaining perfectly correct in the catalog. That is a shift by one —
-    the commonest restructure there is.
 
-    Ordering the calls instead would work only until two renames swapped names, which the
-    catalog side handles natively. Deleting first handles both.
-    """
-    now = int(time.time() * 1000)
-    conn = sqlite3.connect(authority_db)
-    try:
-        for document_id, _version_hash, prior_document_id, _is_anchor in entries:
-            for key in filter(None, (prior_document_id, document_id)):
-                parsed = parse_canonical_document_id(key)
-                conn.execute(
-                    "DELETE FROM documents WHERE tenant_id=? AND msn_id=? AND sandbox=? "
-                    "AND name=?",
-                    (tenant_id, parsed.msn_id, parsed.sandbox, parsed.name),
-                )
-        for document_id, version_hash, _prior, is_anchor in entries:
-            parsed = parse_canonical_document_id(document_id)
-            conn.execute(
-                "INSERT INTO documents (tenant_id, document_id, prefix, msn_id, sandbox, "
-                "name, version_hash, is_anchor, origin, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'local', ?)",
-                (tenant_id, document_id, parsed.prefix, parsed.msn_id, parsed.sandbox,
-                 parsed.name, f"sha256:{version_hash}", 1 if is_anchor else 0, now),
-            )
-        conn.commit()
-    finally:
-        conn.close()
+def door_calls(plan: MigrationPlan, *, budget_ms: float | None = None) -> list[list[str]]:
+    """The plan's write order cut into the sheets of each door call: ONE call -- one
+    transaction, the whole plan or nothing -- unless its estimated hold passes ``budget_ms``
+    (:data:`HOLD_BUDGET_MS`); then consecutive runs of that order, each estimated within the
+    budget. A sheet whose own estimate passes it is a call of its own, since the door writes
+    a sheet in one transaction: nothing here can hold the lock for less.
+
+    What a reader sees between two calls: the sheets of the calls before it under their new
+    ids and the rest under their prior ids -- the plan half-applied, in its dependency order
+    (``order_sheets``: anchor first, then taxonomy and classification, then the referrers)
+    -- with the ``documents`` index and the catalog index each describing exactly that state,
+    since every call keeps both inside its own transaction. It lasts one call: within the
+    budget, unless that call is one sheet past it. The verify reads the store after the
+    last call, and a failure in any call or in the verify restores the backup taken before
+    the first: which takes back, too, whatever another connection committed in between, as
+    it would after one call."""
+    budget = HOLD_BUDGET_MS if budget_ms is None else budget_ms
+    calls: list[list[str]] = []
+    current: list[str] = []
+    held = _CALL_HOLD_MS
+    for name in plan.write_order:
+        cost = estimated_hold_ms(plan.touched[name].new_document)
+        if current and held + cost > budget:
+            calls.append(current)
+            current, held = [], _CALL_HOLD_MS
+        current.append(name)
+        held += cost
+    if current:
+        calls.append(current)
+    return calls
 
 
 def _plan_msn_id(plan: MigrationPlan) -> str:
@@ -324,7 +306,57 @@ def _verify(authority_db: Path, plan: MigrationPlan, *, tenant_id: str) -> list[
     for name, ts in plan.touched.items():
         if name in wb.sheets and wb.sheet(name).document_id != ts.new_document.document_id:
             failures.append(f"{name} id {wb.sheet(name).document_id} != planned {ts.new_document.document_id}")
+    # ... and so must their `documents` index rows, which the catalog read above LEFT JOINs
+    # (a sheet without one still lists, at the end of the catalog order), so the sheet
+    # check cannot see a missing or doubled row.
+    failures.extend(_index_disagreements(store, plan, tenant_id=tenant_id))
     return failures
+
+
+def _index_disagreements(store: SqliteSystemDatumStoreAdapter, plan: MigrationPlan, *, tenant_id: str) -> list[str]:
+    """What the ``documents`` index says about each written sheet, as disagreements — an
+    empty list is the verdict "one row per touched sheet, keyed under its new id".
+
+    Read-only. The store door writes that row inside the write's own transaction — a
+    re-keyed sheet keeps the row id it had (its place in the catalog order), the row is
+    stamped with the write's clock, and the persisted projection is edited in place and
+    stamped with the tables' version. Until 2026-11-01 ``execute_migration`` wrote the row
+    AGAIN after each sheet, on a second connection: a new row id (the sheet moved to the
+    end of the catalog order), a later stamp, and a stale projection that the first index
+    read after every apply rebuilt whole and re-stamped — 3.9 s on the live-size store
+    (3185 documents, measured 2026-11-01); the reads after it were served.
+    The same read-only check the mint scripts make after their writes; keyed on the
+    canonical id's name SEGMENT, as the door keys it.
+
+    It sits on the restore path, so a correct migration it disagreed with would put the
+    backup back over a good write. None can: no op adds, removes or renames a sheet (each
+    edits a sheet's rows in place, and the planner re-mints only the hash segment of the
+    id), the executor's one write is the replace door, which leaves exactly one row under
+    the new id's name key, and the key here is the door's own — tenant, prefix, msn,
+    ``sandbox IS``, name. Coarser, it would trip on shapes every store holds: one sheet
+    name in many sandboxes of an instance (each sandbox's ``anchor``, which every
+    address-changing migration recompiles), one sandbox name in many instances (each
+    instance's ``system``). Pinned by
+    ``test_the_migration_leaves_the_index_row_the_store_wrote.NoCorrectMigrationTripsTheCheck``.
+    """
+    tenant = str(tenant_id or "").strip().lower()
+    out: list[str] = []
+    with store._connect() as connection:
+        for name, ts in plan.touched.items():
+            new_id = str(ts.new_document.document_id)
+            try:
+                parsed = parse_canonical_document_id(new_id)
+            except Exception:
+                continue  # a legacy id has no name key; the door indexes no row for it
+            held = [str(record[0]) for record in connection.execute(
+                "SELECT document_id FROM documents WHERE tenant_id=? AND prefix=? AND msn_id=? "
+                "AND sandbox IS ? AND name=? ORDER BY id",
+                (tenant, parsed.prefix, parsed.msn_id, parsed.sandbox, parsed.name),
+            )]
+            if held != [new_id]:
+                out.append(f"{name}: the documents index holds {len(held)} row(s) under this "
+                           f"name {held}, not one under {new_id}")
+    return out
 
 
 def _restore(backup_path: Path | None, authority_db: Path) -> str:
@@ -333,18 +365,32 @@ def _restore(backup_path: Path | None, authority_db: Path) -> str:
     The old code raised ``"apply failed (...); restored from backup"`` from a branch that
     restored only ``if backup_path is not None``. Called with ``backup=False`` — which the
     signature allows — it reported a restore it had not performed, on the one message an
-    operator reads to decide whether the store is safe to touch. Three states, three
-    phrases, and the caller interpolates whichever is true.
+    operator reads to decide whether the store is safe to touch. Each state has its own
+    phrase, and the caller interpolates whichever is true.
 
     A failure to restore is reported as part of the phrase rather than swallowed or
     allowed to replace the original error: the operator needs both the reason the apply
     failed AND the fact that the rollback did not work, and losing either one of those to
     the other is how a half-applied cascade gets left in place.
+
+    A restore that put the pages back and failed only to raise the door version
+    (:class:`RestoredButVersionNotRaised`) IS a restore, and is reported as one: the store
+    holds the backup's rows. Caught with every other error, it read as a failed restore and
+    told the operator the store may be half-applied when it was not. What it leaves is the
+    memos of the processes that read the store, and the phrase says so.
     """
     if backup_path is None:
         return "NOT restored — this apply was asked to take no backup"
     try:
         restore_from_snapshot(backup_path, authority_db)
+    except RestoredButVersionNotRaised as unraised:
+        memos = ("a memo filled during this apply can answer for the restored store once later "
+                 "door commits bring the version back to the one it carries, so restart the "
+                 f"processes that read {authority_db}")
+        _log.error("restored %s from %s, but its door version was not raised past %s (%s): %s",
+                   authority_db, backup_path, unraised.held, unraised.cause, memos)
+        return (f"restored from {backup_path}, but its door version was not raised past "
+                f"{unraised.held} ({unraised.cause}): {memos}")
     except Exception as restore_exc:  # broad ON PURPOSE — reported, never swallowed
         _log.error("restore from %s failed: %s", backup_path, restore_exc)
         return (
@@ -362,10 +408,18 @@ def execute_migration(
     backup: bool = True,
     backup_suffix: str = "",
 ) -> dict[str, Any]:
-    """Apply a planned migration to the live DB: backup → write → index → verify.
+    """Apply a planned migration to the live DB: backup → write → verify.
 
     Returns a summary dict. On a verify failure (and ``backup=True``) the DB is
     restored from the backup and :class:`WorkbookApplyError` is raised.
+
+    The write is the store door's, and the door keeps the ``documents`` index in step
+    inside its own transaction; ``_verify`` reads that index back. The "index" step this
+    docstring used to name was a second writer of the row the door had just keyed — see
+    :func:`_index_disagreements` for what it cost. It is one door call unless the plan's
+    estimated write-lock hold passes :data:`HOLD_BUDGET_MS` and there is a backup to put a
+    half-written plan back: :func:`door_calls` says where it is cut, and what a reader sees
+    between the calls.
     """
     authority_db = Path(authority_db)
     if not authority_db.exists():
@@ -385,20 +439,23 @@ def execute_migration(
 
     store = open_mos_store(authority_db)
     written: list[str] = []
+    # Without a backup nothing could put back a plan written in several calls and stopped
+    # between them, so an apply asked to take none is ONE call whatever it holds.
+    calls = door_calls(plan) if backup_path is not None else [list(plan.write_order)]
     try:
-        for name in plan.write_order:
-            ts = plan.touched[name]
-            store.replace_single_document_efficient(
-                tenant_id=tenant_id, prior_document_id=ts.prior_id or None, updated_document=ts.new_document
-            )
-            _upsert_documents_index(
-                authority_db,
+        # ONE door call per run of the dependency order (see the module note), one
+        # transaction each: the whole plan in one, unless its hold would pass the budget
+        # (`door_calls`). The door keys each sheet's `documents` index row inside it -- the
+        # prior id's row goes, the new id lands under the row id the prior had, stamped with
+        # the write's clock -- and keeps the catalog index with it. Nothing writes the row
+        # after it (the post-write re-index that used to follow here is what moved every
+        # written sheet to the end of the catalog order -- `_index_disagreements`).
+        for names in calls:
+            store.replace_documents_efficient(
                 tenant_id=tenant_id,
-                document_id=ts.new_document.document_id,
-                version_hash=ts.new_hash,
-                is_anchor=ts.new_document.is_anchor,
-            )
-            written.append(name)
+                replacements=[(plan.touched[name].prior_id or None,
+                               plan.touched[name].new_document) for name in names])
+            written.extend(names)
         failures = _verify(authority_db, plan, tenant_id=tenant_id)
     except Exception as exc:
         restored = _restore(backup_path, authority_db)

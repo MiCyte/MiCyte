@@ -1,0 +1,1405 @@
+{
+ "schema": "micyte.mpi.vectors.calls.v0",
+ "generated_by": "python -m micyte.core.mpi.vectors",
+ "calls": [
+  {
+   "name": "profile",
+   "note": "Who I am, and which library version I speak.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "746e1dac"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   },
+   "bits": "10010000000101101101001100001000100000011000111111100101001000101011011101000110111000011101101011000000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "packed_hex": "6405b4c22063f948add1b876b0150c746865726d6f6d65746572"
+  },
+  {
+   "name": "define-log",
+   "note": "My log: 4,320 entries of (stamp, temperature) from 4-2-1, all empty.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1",
+     "count": 4320
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "100100110010101110000000000001000011011111101100100010100100010010001100101101010",
+   "packed_hex": "03265700086fd91489196a"
+  },
+  {
+   "name": "reading-at-cursor",
+   "note": "A reading, stamp and temperature, into the first blank entry.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "10100001110110010001010010001001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "packed_hex": "068764522468000006c45f870001ca0e"
+  },
+  {
+   "name": "reading-at-address",
+   "note": "The same reading at a named entry.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "101000100010101100000000000100001110000110110010001010010001001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "packed_hex": "0344560021c364522468000006c45f870001ca0e"
+  },
+  {
+   "name": "temperature-at-address",
+   "note": "The temperature alone, at a named entry.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   },
+   "bits": "101000100010101100000000000100001110000001010000000000000001110010100000111",
+   "packed_hex": "0d11580087028000e507"
+  },
+  {
+   "name": "temperature-at-cursor",
+   "note": "The temperature alone, into the first blank entry.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   },
+   "bits": "10100001001010000000000000001110010100000111",
+   "packed_hex": "1a128000e507"
+  },
+  {
+   "name": "temperature-at-cursor-celsius",
+   "note": "The same, as hundredths of a degree Celsius.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 2315
+    }
+   },
+   "bits": "10100001001010000000000001001000010111",
+   "packed_hex": "684a001217"
+  },
+  {
+   "name": "relayed",
+   "note": "The thermostat sends the thermometer's reading for it.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "actor": "1-4-5-3",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   },
+   "bits": "101010010000100001010110100010101100000000000100001110000001010000000000000001110010100000111",
+   "packed_hex": "35210ad1580087028000e507"
+  },
+  {
+   "name": "read-profile",
+   "note": "A party reads its own profile.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read"
+   },
+   "bits": "10000000",
+   "packed_hex": "0180"
+  },
+  {
+   "name": "read-cursor",
+   "note": "Which entry is the first blank one?",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "cursor"
+    }
+   },
+   "bits": "10000001",
+   "packed_hex": "0181"
+  },
+  {
+   "name": "read-one",
+   "note": "One datum of a named node.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-7"
+    }
+   },
+   "bits": "100001001000010000101011100010101100111",
+   "packed_hex": "c24215c567"
+  },
+  {
+   "name": "read-run",
+   "note": "Three sibling datums of a named node.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-1",
+     "count": 3
+    }
+   },
+   "bits": "10000100100001000010101111001010111010",
+   "packed_hex": "61210af2ba"
+  },
+  {
+   "name": "read-a-version",
+   "note": "Two datums of a fixed version of a source.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3-1",
+     "datum": "4-2-1",
+     "count": 2
+    }
+   },
+   "bits": "1000010010100100001010111110010101111",
+   "packed_hex": "3094857caf"
+  },
+  {
+   "name": "read-the-instance",
+   "note": "The instance's own node, named.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1"
+    }
+   },
+   "bits": "100001100",
+   "packed_hex": "030c"
+  },
+  {
+   "name": "delete-one",
+   "note": "Remove one datum.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "datum": "4-2-4320"
+    }
+   },
+   "bits": "10110010001010110000000000001000011100000",
+   "packed_hex": "0364560010e0"
+  },
+  {
+   "name": "delete-run",
+   "note": "Remove a run.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-1",
+     "count": 4320
+    }
+   },
+   "bits": "101101001000010000101011110010101110000000000001000011011111",
+   "packed_hex": "1b4842bcae0010df"
+  },
+  {
+   "name": "retire",
+   "note": "The party above retires a node.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "node": "1-4-5-3"
+    }
+   },
+   "bits": "10110100100001000010101100",
+   "packed_hex": "06d210ac"
+  },
+  {
+   "name": "profile-from-above",
+   "note": "The party above moves a module to a newer library version.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "node": "1-4-5-3"
+    },
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-4",
+       "check": "68e9ac3a"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   },
+   "bits": "1010010010000100001010110000010110110100110000100010000001100011111110010100100010100100011010001110100110101100001110100000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "packed_hex": "069210ac16d308818fe52291a3a6b0e8150c746865726d6f6d65746572"
+  },
+  {
+   "name": "profile-local-library",
+   "note": "A library the receiving instance itself holds: the cite's msn is empty. No type.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "node": "1-4-2-1-1",
+       "check": "43be96b8"
+      },
+      "type": 0,
+      "title": "bench sensor"
+     }
+    }
+   },
+   "bits": "1001000010010100100010110100001110111110100101101011100010001101011000100110010101101110011000110110100000100000011100110110010101101110011100110110111101110010",
+   "packed_hex": "0190948b43be96b88d62656e63682073656e736f72"
+  },
+  {
+   "name": "setpoint",
+   "note": "Control goes down as an edit: a setpoint, in a manager's document.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "node": "1-4-5-1",
+     "datum": "4-1-1"
+    },
+    "body": {
+     "tuple": 0,
+     "value": 29415
+    }
+   },
+   "bits": "1010010010000100001011100010101010110000000000000001110010111001111",
+   "packed_hex": "0d242171558000e5cf"
+  },
+  {
+   "name": "every-kind",
+   "note": "Integers (negative, zero, past 2^64), both booleans, text outside the Basic Multilingual Plane, a title; a table of five, so a reference is three bits.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-4-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        -1
+       ],
+       [
+        "3-1-2",
+        0
+       ],
+       [
+        "3-1-3",
+        true
+       ],
+       [
+        "3-1-3",
+        false
+       ],
+       [
+        "3-1-4",
+        {
+         "int": "1180591620717411303424"
+        }
+       ],
+       [
+        "3-1-4",
+        {
+         "int": "-18446744073709551616"
+        }
+       ],
+       [
+        "3-1-5",
+        "Café 日本 🌱"
+       ]
+      ],
+      "title": "every kind"
+     }
+    }
+   },
+   "bits": "100100100010100101110011000100010100100010010001000100110010001000100001000100010100001000000101000111010011010010011101110000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000101110000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000010001000001001001000011011000010110011011000011101010010010000011100110100101111010010111100110100111001010110000100000111100001001111110001100101100011000101101100101011101100110010101110010011110010010000001101011011010010110111001100100",
+   "packed_hex": "c914b988a44889911088a1028e9a4ee000000000000000002000000000000000005c000000000000000100000000000000004412436166c3a920e697a5e69cac20f09f8cb18b6576657279206b696e64"
+  },
+  {
+   "name": "table-of-one",
+   "note": "A table of one entry: a reference takes no bits.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-1-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-2",
+        2150
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "100100100010101011010001000100100010100000000000010000110011010",
+   "packed_hex": "c91568891400219a"
+  },
+  {
+   "name": "refs-only",
+   "note": "A refs-only datum with a title.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "5-0-1"
+    },
+    "body": {
+     "datum": {
+      "refs": [
+       "4-2-1",
+       "4-2-2"
+      ],
+      "title": "a pair"
+     }
+    }
+   },
+   "bits": "100100100011011101100101011100101011010101101100111011000010010000001110000011000010110100101110010",
+   "packed_hex": "0c91bb2b95ab67612070616972"
+  },
+  {
+   "name": "refs-only-twice",
+   "note": "The same reference twice, on a table of one: no bits each.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "5-0-2"
+    },
+    "body": {
+     "datum": {
+      "refs": [
+       "4-2-1",
+       "4-2-1"
+      ]
+     }
+    }
+   },
+   "bits": "10010010001101010101000101011110110",
+   "packed_hex": "0c91aa8af6"
+  },
+  {
+   "name": "no-references",
+   "note": "A datum that references nothing: the table is empty.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "0-0-4"
+    },
+    "body": {
+     "datum": {
+      "refs": [],
+      "title": "a rudiment"
+     }
+    }
+   },
+   "bits": "10010010110010011111000101101100001001000000111001001110101011001000110100101101101011001010110111001110100",
+   "packed_hex": "0c964f8b6120727564696d656e74"
+  },
+  {
+   "name": "empty-title",
+   "note": "The empty title is a title, not the absence of one.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-1-2"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-2",
+        ""
+       ]
+      ],
+      "title": ""
+     }
+    }
+   },
+   "bits": "10010010001010100101010001000100100010010111",
+   "packed_hex": "1922a5444897"
+  },
+  {
+   "name": "stored-table-of-three",
+   "note": "The receiver's active set has three entries, so a reference is two bits.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-9"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "10100010001010110001001110110010001010010001001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "packed_hex": "0344562764522468000006c45f870001ca0e"
+  },
+  {
+   "name": "edit-with-its-own-table",
+   "note": "An edit that carries its table: a new reference.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-9"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-9",
+        5
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "101000100010101100010011101100100010100100010000100100110100000000000000000000000011011000100010111111000011100010110",
+   "packed_hex": "3445627645221268000006c45f8716"
+  },
+  {
+   "name": "relayed-define",
+   "note": "A manager defines a module's log for it.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "actor": "1-4-5-3",
+    "target": {
+     "datum": "4-2-1",
+     "count": 4320
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "100110010000100001010110110010101110000000000001000011011111101100100010100100010010001100101101010",
+   "packed_hex": "0cc842b65700086fd91489196a"
+  },
+  {
+   "name": "relayed-from-a-sandbox-seat",
+   "note": "The relayed party is seated at a sandbox node.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "actor": "1-4-5",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "cursor"
+    }
+   },
+   "bits": "100010110010000101100100001000010101101",
+   "packed_hex": "c590b210ad"
+  },
+  {
+   "name": "run-of-two",
+   "note": "The shortest run.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1",
+     "count": 2
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   },
+   "bits": "100100110010101111101100100010100100010010001100101101010",
+   "packed_hex": "032657d91489196a"
+  }
+ ],
+ "answers": [
+  {
+   "name": "status-0",
+   "note": "Done.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0
+   },
+   "bits": "110010",
+   "packed_hex": "72"
+  },
+  {
+   "name": "status-1",
+   "note": "Refused.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 1
+   },
+   "bits": "1100010",
+   "packed_hex": "e2"
+  },
+  {
+   "name": "status-2",
+   "note": "Unknown base.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 2
+   },
+   "bits": "1100011",
+   "packed_hex": "e3"
+  },
+  {
+   "name": "status-3",
+   "note": "Unknown node.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 3
+   },
+   "bits": "110000100",
+   "packed_hex": "0384"
+  },
+  {
+   "name": "status-4",
+   "note": "No such datum.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 4
+   },
+   "bits": "110000101",
+   "packed_hex": "0385"
+  },
+  {
+   "name": "status-5",
+   "note": "Malformed.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 5
+   },
+   "bits": "110000110",
+   "packed_hex": "0386"
+  },
+  {
+   "name": "status-6",
+   "note": "Full or occupied.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 6
+   },
+   "bits": "110000111",
+   "packed_hex": "0387"
+  },
+  {
+   "name": "status-7",
+   "note": "Later.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 7
+   },
+   "bits": "11000001000",
+   "packed_hex": "0e08"
+  },
+  {
+   "name": "status-not-named",
+   "note": "A status this version does not name is still read.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 9
+   },
+   "bits": "11000001010",
+   "packed_hex": "0e0a"
+  },
+  {
+   "name": "read-profile",
+   "note": "What a read of a node itself answers.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "746e1dac"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   },
+   "bits": "11001100000101101101001100001000100000011000111111100101001000101011011101000110111000011101101011000000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "packed_hex": "7305b4c22063f948add1b876b0150c746865726d6f6d65746572"
+  },
+  {
+   "name": "read-one",
+   "note": "One datum, with the table its references index.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-7",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         14191600
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      }
+     ]
+    }
+   },
+   "bits": "11001110001010110011110110010001010010001001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "packed_hex": "738acf64522468000006c45f870001ca0e"
+  },
+  {
+   "name": "read-cursor",
+   "note": "A read of the cursor answers the blank datum, by its address.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-2160",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         ""
+        ]
+       ]
+      }
+     ]
+    }
+   },
+   "bits": "110011100010101100000000000100001110000101100100010100100010010001100101101010",
+   "packed_hex": "738ac00438591489196a"
+  },
+  {
+   "name": "read-run",
+   "note": "Three datums and one table: a filled entry, a half-filled one, a blank.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-1",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         14191600
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      },
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      },
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         ""
+        ]
+       ]
+      }
+     ]
+    }
+   },
+   "bits": "11001111001010111010101100100010100100010010001101000000000000000000000000110110001000101111110000111000000000000000111001010000011100011001011100000000000000011100101000001110001100101101010",
+   "packed_hex": "e795d5914891a000001b117e1c00072838cb8000e507196a"
+  },
+  {
+   "name": "read-no-references",
+   "note": "A datum that references nothing: an empty table.",
+   "json": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "0-0-4",
+     "datums": [
+      {
+       "refs": [],
+       "title": "a rudiment"
+      }
+     ]
+    }
+   },
+   "bits": "11001110110010011111000101101100001001000000111001001110101011001000110100101101101011001010110111001110100",
+   "packed_hex": "0e764f8b6120727564696d656e74"
+  }
+ ],
+ "also_read": [
+  {
+   "name": "a-small-integer-as-text",
+   "note": "An integer may be written {\"int\": \"...\"} at any size.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "tuple": 1,
+     "value": {
+      "int": "29315"
+     }
+    }
+   },
+   "read_as": "temperature-at-cursor"
+  },
+  {
+   "name": "a-null-title",
+   "note": "A title that is null is no title.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1",
+     "count": 4320
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ],
+      "title": null
+     }
+    }
+   },
+   "read_as": "define-log"
+  },
+  {
+   "name": "an-empty-target",
+   "note": "An empty target is the actor's own node, itself.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {}
+   },
+   "read_as": "read-profile"
+  }
+ ],
+ "refused": [
+  {
+   "name": "not-an-object",
+   "note": "A call is a JSON object.",
+   "json": [
+    "read"
+   ]
+  },
+  {
+   "name": "no-schema",
+   "note": "The schema names the version.",
+   "json": {
+    "verb": "read"
+   }
+  },
+  {
+   "name": "another-schema",
+   "note": "A call of another version.",
+   "json": {
+    "schema": "micyte.mpi.call.v1",
+    "verb": "read"
+   }
+  },
+  {
+   "name": "unknown-key",
+   "note": "A key the grammar does not have is refused, never skipped.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "traget": {
+     "datum": "cursor"
+    }
+   }
+  },
+  {
+   "name": "unknown-verb",
+   "note": "There are four verbs.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "append"
+   }
+  },
+  {
+   "name": "write-at-the-cursor",
+   "note": "A write names an address.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "edit-a-run",
+   "note": "An edit changes one datum.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-1",
+     "count": 3
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "read-with-a-body",
+   "note": "A read carries nothing.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "write-without-a-body",
+   "note": "A write carries what it writes.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1"
+    }
+   }
+  },
+  {
+   "name": "write-one-tuple",
+   "note": "One tuple is an edit's body.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "profile-at-an-address",
+   "note": "A profile is the body of the node itself.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "00000000"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "tuples-and-refs",
+   "note": "A datum is refs-only or tuple-bearing.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ],
+      "refs": [
+       "3-1-1"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "no-tuples",
+   "note": "A tuple-bearing datum has a tuple.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": []
+     }
+    }
+   }
+  },
+  {
+   "name": "a-fraction",
+   "note": "A value is an integer, text or a boolean.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 293.15
+    }
+   }
+  },
+  {
+   "name": "a-null",
+   "note": "Empty is the empty text.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "tuple": 1,
+     "value": null
+    }
+   }
+  },
+  {
+   "name": "int-with-a-leading-zero",
+   "note": "A large integer is decimal digits, one spelling.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-1"
+    },
+    "body": {
+     "tuple": 1,
+     "value": {
+      "int": "007"
+     }
+    }
+   }
+  },
+  {
+   "name": "iteration-0",
+   "note": "Iterations start at 1.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "4-2-0"
+    }
+   }
+  },
+  {
+   "name": "address-with-a-leading-zero",
+   "note": "An address has one spelling.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "04-2-1"
+    }
+   }
+  },
+  {
+   "name": "address-of-two",
+   "note": "An address is layer-group-iteration.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "4-2"
+    }
+   }
+  },
+  {
+   "name": "node-not-under-1",
+   "note": "A path of the system tree starts at its instance.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "2-4-5-3"
+    }
+   }
+  },
+  {
+   "name": "node-with-a-zero",
+   "note": "An ordinal starts at 1.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-0-3"
+    }
+   }
+  },
+  {
+   "name": "node-under-another-branch",
+   "note": "A call names the instance or a node beneath 1-4.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-3-5"
+    }
+   }
+  },
+  {
+   "name": "node-is-the-branch",
+   "note": "1-4 holds the sandboxes and names none.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4"
+    }
+   }
+  },
+  {
+   "name": "node-past-a-version",
+   "note": "A path of the system tree ends at a version.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3-1-1"
+    }
+   }
+  },
+  {
+   "name": "actor-is-the-instance",
+   "note": "A relayed actor is below the sender.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "actor": "1"
+   }
+  },
+  {
+   "name": "actor-is-a-version",
+   "note": "A version node is never a seat.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "actor": "1-4-5-3-1"
+   }
+  },
+  {
+   "name": "run-of-one",
+   "note": "A run is two or more; one datum is written as one.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "4-2-1",
+     "count": 1
+    }
+   }
+  },
+  {
+   "name": "count-at-the-cursor",
+   "note": "The cursor takes no count.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "cursor",
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "count-with-no-address",
+   "note": "A count belongs to an address.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "check-in-capitals",
+   "note": "A check is eight lowercase hex digits.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "9F3A6C01"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "cite-of-a-source",
+   "note": "A cite names a version.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1",
+       "check": "00000000"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "type-below-0",
+   "note": "A type is a source ordinal, or 0.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "00000000"
+      },
+      "type": -1,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "reference-not-below",
+   "note": "A reference names a lower layer than the datum's own.",
+   "json": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-2"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "4-2-1",
+        1
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "not-json",
+   "note": "Text that is not JSON.",
+   "text": "{verb: read}"
+  }
+ ]
+}

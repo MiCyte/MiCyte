@@ -59,8 +59,10 @@ does not carry one.
 
 from __future__ import annotations
 
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
+
+from micyte.engine import Engine, engine_handed
 
 
 @runtime_checkable
@@ -89,7 +91,7 @@ class WorkbenchTool(Protocol):
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -157,10 +159,11 @@ class DatumDocTool:
     def _error(self, message: str) -> dict[str, Any]:
         return {"schema": self.schema, "error": message, **self.empty_body()}
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -179,7 +182,7 @@ class DatumDocTool:
             return self._error("no sandbox specified")
         # ONE sandbox is read: the document is resolved in it and `shape_payload` looks up
         # its local domain, taxonomy and anchor in it. This read the whole tenant.
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=self.tenant_id, sandbox=sandbox)
+        docs, err = read_sandbox_catalog(engine, tenant_id=self.tenant_id, sandbox=sandbox)
         if err:
             return self._error(err)
         doc = resolve_tool_document(
@@ -199,4 +202,51 @@ class DatumDocTool:
             "document_id": as_text(getattr(doc, "document_id", "")),
             "selected_row_address": as_text(datum_address),
             **body,
+        }
+
+
+@dataclass(frozen=True)
+class Act:
+    """One ACT a tool offers on a document of an archetype, performed by a door it names.
+
+    A viewscope draws a document as the thing it is; an act is what a person may DO to it
+    from that drawing — a button on a person's profile, say. The tool that owns the
+    document kind declares it, beside the ``writes`` entry that authorizes it, and the
+    viewscope payload carries it to whichever face is drawing the archetype (the
+    Compendium's face and the in-card View both ask :func:`_registry.acts_for_archetype`).
+
+    Declared, never performed: an act names the ``route`` the host answers and the
+    ``action`` word that route dispatches on. The route literal is the operator's door
+    (``/portal/api/v2/...``), the same family every manager's save route is. The rule
+    :func:`_registry.acts_for_archetype` holds is that ``action`` is one the tool's own
+    ``writes`` declare — an act posting an action nobody declared would be a button whose
+    every press is denied at the gate.
+
+    ``confirm`` is the browser prompt shown before the post, for an act that sends
+    something a person cannot take back. ``icon`` is a verb of the host's icon table.
+    """
+
+    archetype: str
+    key: str
+    label: str
+    title: str
+    route: str
+    action: str
+    icon: str = ""
+    confirm: str = ""
+
+    def __post_init__(self) -> None:
+        for name in ("archetype", "key", "label", "route", "action"):
+            if not str(getattr(self, name) or "").strip():
+                raise ValueError(f"act.{name} is required")
+
+    def as_payload(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "label": self.label,
+            "title": self.title or self.label,
+            "route": self.route,
+            "action": self.action,
+            "icon": self.icon,
+            "confirm": self.confirm,
         }

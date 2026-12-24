@@ -1,30 +1,34 @@
 """What each segment of an msn address means.
 
-A SAMRAS address IS its path, and the path is the same everywhere in the registrar:
+The convention is written down once, in ``docs/contracts/msn_address_convention.md``; this
+module is its executable half. A SAMRAS address IS its path, and the path has the same
+shape at every address in the registrar:
 
     3            nwh                      hemisphere
     3-2          united_states_of_america country
     3-2-3        state                    the CLASS of subdivision
     3-2-3-17     ohio                     STATE
-    3-2-3-17-77  summit_county            COUNTY
-    …-77-1       summit_county_cities     the CLASS of municipality
+    3-2-3-17-77  summit_county            COUNTY (or county-equivalent: parish, borough,
+                                          independent city, planning region, the District)
+    …-77-1       summit_county_cities     the CLASS of municipality (a filing choice;
+                                          NOT readable from the ordinal)
     …-1-6        hudson_city              MUNICIPALITY
     …-6-34       <street>                 STREET
     …-34-1       <number>_<street>        HOUSE
     …-1-3        <a_business>             OCCUPANT
 
-The SHAPE was read off three live entities; their addresses are not reproduced,
-:mod:`micyte.domains.registry.minting`'s docstring, which needs the same fact to refuse a
-business minted where a street belongs. It was written down there in prose and nowhere as
-data, so every surface that wanted "which city is this job in?" had to re-derive it by
-counting hyphens — and a surface that counted wrong would be indistinguishable from a
-surface reading a different corpus.
+So the KIND of a node is legible from the segment count alone (:func:`kind_of`): five
+segments is a county region, seven a municipality region, eight a street, nine a house,
+ten an occupant. Two further facts the convention states and this module does not need:
+a government whose seat is sourced is occupant 1 at its seat house, and a government
+whose seat is NOT sourced has no msn of its own -- its profile carries the region msn.
+Street and house ordinals are minting order and reserve nothing.
 
 **These are POSITIONS, not types.** Nothing in an address space says a node is a city; the
-space has no types at all. What this module encodes is where the registrar's own convention
+space has no types at all. What this module encodes is where the registrar's convention
 puts one, which is exactly the claim :func:`mint_child`'s caller has to make and cannot
 check. A node at :data:`MUNICIPALITY` is a municipality because that is where the corpus
-keeps municipalities, and an address that does not reach that depth simply has no city —
+keeps municipalities, and an address that does not reach that depth simply has no city --
 answered as "" rather than as the nearest thing, because the nearest thing to a city one
 level up is a county and returning it silently would put jobs in the wrong place on a map.
 """
@@ -50,6 +54,22 @@ MUNICIPALITY = 6
 STREET = 7
 HOUSE = 8
 OCCUPANT = 9
+
+#: The kind a node is, by its depth -- the convention's "legible from the msn alone" rule,
+#: as data. Depths above the county are structural (hemisphere, country, subdivision class,
+#: state); the municipal class is a filing bucket and is named as such.
+KIND_AT_DEPTH: dict[int, str] = {
+    HEMISPHERE: "hemisphere",
+    COUNTRY: "country",
+    SUBDIVISION_CLASS: "subdivision class",
+    STATE: "state",
+    COUNTY: "county region",
+    MUNICIPAL_CLASS: "municipal class",
+    MUNICIPALITY: "municipality region",
+    STREET: "street",
+    HOUSE: "house",
+    OCCUPANT: "occupant",
+}
 
 #: The levels a surface names to a person, in the order a person says them. The
 #: `municipal class` layer — cities / townships / villages — is deliberately absent: it is
@@ -88,6 +108,13 @@ def ancestor(address: str, level: int) -> str:
     return "-".join(parts[: level + 1])
 
 
+def kind_of(address: str) -> str:
+    """What ``address`` denotes, read from its segment count alone -- ``""`` when the
+    address is empty or deeper than an occupant (a unit under a house, say), which the
+    convention does not name."""
+    return KIND_AT_DEPTH.get(depth_of(address), "")
+
+
 def is_under(address: str, root: str) -> bool:
     """Is ``address`` ``root`` itself or somewhere beneath it?"""
     a, r = as_text(address), as_text(root)
@@ -97,7 +124,7 @@ def is_under(address: str, root: str) -> bool:
 
 
 __all__ = [
-    "COUNTRY", "COUNTY", "HEMISPHERE", "HOUSE", "MUNICIPALITY", "MUNICIPAL_CLASS",
-    "NAMED_LEVELS", "OCCUPANT", "STATE", "STATE_CLASS", "STREET", "SUBDIVISION_CLASS",
-    "ancestor", "depth_of", "is_under",
+    "COUNTRY", "COUNTY", "HEMISPHERE", "HOUSE", "KIND_AT_DEPTH", "MUNICIPALITY",
+    "MUNICIPAL_CLASS", "NAMED_LEVELS", "OCCUPANT", "STATE", "STATE_CLASS", "STREET",
+    "SUBDIVISION_CLASS", "ancestor", "depth_of", "is_under", "kind_of",
 ]

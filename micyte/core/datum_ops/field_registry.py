@@ -18,13 +18,15 @@ global ``address -> address`` map that is correct across anchors — the mapping
 on ``(namespace, field)``, which is exactly what this table encodes.
 
 This is the vocabulary side of ``docs/contracts/msn_profile_and_contact_card``. It is
-pure data + lookups (``core`` layer; no I/O, no store, no ``state_machine``).
+pure data + lookups (``core`` layer; no store, no ``state_machine``). The one thing it reads
+is the MSL base table the package ships (``micyte.core.msl``), once, when imported: the
+:data:`MSL` numbering is that table's and is not written out a second time here.
 """
 
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 
 
 def _text(value: object) -> str:
@@ -45,8 +47,19 @@ ARCHETYPE = "archetype"    # the archetype library's own anchor (TASK-2026-08-06
 # `grid_point` sits at 4-1-1: that abstraction's chain is four deep, so its babelette
 # cannot live at layer 3 like every other field in this table.
 GLYPH = "glyph"
+# The theme library (2026-11-25): a portal theme as a datum document. Authored like the glyph
+# library's, and for the same reason its one new field sits off layer 3: a colour's chain is
+# five deep, so its babelette is `5-1-1`.
+THEME = "theme"
+# An anchor MADE FROM the Mycelium Standard Library's base (``micyte.core.msl``,
+# ``docs/standards/mpi/msl.md``): a store a laptop makes with ``init``, and each sandbox a
+# party is seated in. The first numbering this module does not write out. Its addresses are
+# the base table's own (:func:`_msl_fields`), so the registry and the table cannot come to
+# say two things. No sandbox NAME speaks it: a pair is claimed for it when its anchor is
+# made from the base (``micyte.engine.provision.claim_numbering``).
+MSL = "msl"
 
-NAMESPACES = frozenset({SYSTEM, REGISTRAR, TAXONOMY, FARM, ARCHETYPE, GLYPH})
+NAMESPACES = frozenset({SYSTEM, REGISTRAR, TAXONOMY, FARM, ARCHETYPE, GLYPH, THEME, MSL})
 
 # Which namespace each live sandbox anchor speaks.
 NAMESPACE_BY_SANDBOX: dict[str, str] = {
@@ -64,6 +77,10 @@ NAMESPACE_BY_SANDBOX: dict[str, str] = {
     # The grantor channel's books speak the same vocabulary as agnet's roster
     # (channel_account rows: msn_id, title, lcl_id, utc) — FARM carries all four.
     "grantor": FARM,
+    # Where the registrar's houses and streets ARE (2026-11-29, provision_canvassing): one
+    # holder, rows of the registrar's own msn_id and coordinate and the uniform
+    # government_msn, so it speaks the registrar's numbering.
+    "canvassing": REGISTRAR,
     # Onboarded INSTANCE sandboxes. `bootstrap_handyman_sandbox` copies registrar/anchor
     # verbatim, so an instance's numbering IS the registrar's — the same reason the
     # archetype library speaks REGISTRAR below 3-1-28.
@@ -90,6 +107,8 @@ NAMESPACE_BY_SANDBOX: dict[str, str] = {
     # The glyph library. Only FND holds it; every other instance IMPORTS it as a source,
     # so a consumer never speaks this namespace — it reads glyphs by lcl address.
     "glyph": GLYPH,
+    # The theme library. Held by one instance and read by every portal as a shared sandbox.
+    "theme": THEME,
 }
 
 #: ``(msn_id, sandbox) -> namespace`` — the address a namespace is really keyed on.
@@ -151,6 +170,48 @@ NAMESPACE_BY_INSTANCE: dict[tuple[str, str], str] = {
 #: silently preferring either one would relabel every cell in the sandbox.
 _REGISTERED_INSTANCE_NAMESPACES: dict[tuple[str, str], str] = {}
 
+#: Callbacks to run whenever either claim tier CHANGES — the invalidation side of a claim.
+#:
+#: A claim is the input to `_namespace`, so anything that MEMOISES a resolution computed
+#: through it is holding an answer this module can invalidate and nothing else can.
+#: `archetype_shape._field_name` is such a memo: keyed on ``(token, sandbox, scope)``, it
+#: answered ``msn_id`` for a sandbox that had just been claimed as REGISTRAR, where the same
+#: marker means ``title`` — measured 2026-10-26. Nothing raised; every ``rf.3-1-N`` cell in
+#: that sandbox simply read as a different field for the life of the process, and
+#: `apply_sandbox_namespaces` went on documenting that "an install registers its claim
+#: in-process so the running portal resolves it immediately".
+#:
+#: The dependency runs the other way — `archetype_shape` imports THIS module — so the memo
+#: SUBSCRIBES rather than being cleared by name from here. That keeps this module at the
+#: bottom of the stack (pure data + lookups, as the header promises) and makes the next memo
+#: keyed on a claim a one-line registration instead of a second thing to remember. A
+#: subscriber that was never imported holds no memo to be stale, so the empty list is the
+#: correct state, not a missing one.
+_CLAIM_INVALIDATORS: list[Callable[[], None]] = []
+
+
+def on_claims_changed(callback: Callable[[], None]) -> Callable[[], None]:
+    """Run ``callback`` whenever a namespace claim is registered, declared or rewound.
+
+    For a cache whose value depends on what the claim tiers say. Returns ``callback`` so it
+    can be used as a decorator, and ignores a repeat registration so that re-importing a
+    subscriber does not clear its memo twice per mutation.
+    """
+    if callback not in _CLAIM_INVALIDATORS:
+        _CLAIM_INVALIDATORS.append(callback)
+    return callback
+
+
+def _claims_changed() -> None:
+    """Announce that a claim tier was written. EVERY mutator funnels through here.
+
+    One call site per write rather than a ``cache_clear`` at each place that asks: a reader
+    cannot know a claim changed, and the mutators are three functions in this module while
+    the readers are the whole corpus.
+    """
+    for callback in _CLAIM_INVALIDATORS:
+        callback()
+
 
 def register_instance_namespace(
     msn_id: str, sandbox: str, namespace: str, *, source: str = ""
@@ -180,6 +241,7 @@ def register_instance_namespace(
             "silently would relabel every cell in the sandbox."
         )
     _REGISTERED_INSTANCE_NAMESPACES[(msn, key)] = ns
+    _claims_changed()
     return "registered"
 
 
@@ -214,6 +276,7 @@ def declare_instance_namespace(
             "silently would relabel every cell in the sandbox."
         )
     NAMESPACE_BY_INSTANCE[(msn, key)] = ns
+    _claims_changed()
     return "declared"
 
 
@@ -231,6 +294,13 @@ def instance_namespaces_isolated(
     Both tiers are restored, not just the one a caller touched, because the tiers consult
     each other — a conflict check reads the verified tier and the registered tier together,
     so leaving either dirty makes the NEXT test's refusal depend on test order.
+
+    THE REWIND IS ALSO AN INVALIDATION. Restoring the tables without announcing it left a
+    memo holding answers computed under the seeded tables — measured 2026-10-26, a claim
+    declared inside this context went on answering ``title`` after the exit had removed it,
+    which is the same order-dependent leak between tests that the tables themselves were
+    snapshotted to stop. Both edges announce, because both WRITE: the seed replaces the
+    verified tier and the rewind replaces both.
     """
     saved_declared = dict(NAMESPACE_BY_INSTANCE)
     saved_registered = dict(_REGISTERED_INSTANCE_NAMESPACES)
@@ -238,12 +308,16 @@ def instance_namespaces_isolated(
         if declared is not None:
             NAMESPACE_BY_INSTANCE.clear()
             NAMESPACE_BY_INSTANCE.update(declared)
+            _claims_changed()
         yield
     finally:
         NAMESPACE_BY_INSTANCE.clear()
         NAMESPACE_BY_INSTANCE.update(saved_declared)
         _REGISTERED_INSTANCE_NAMESPACES.clear()
         _REGISTERED_INSTANCE_NAMESPACES.update(saved_registered)
+        # Unconditionally: the body may have written either tier directly (several tests
+        # do, to clear it), and a dict the mutators never saw cannot have announced itself.
+        _claims_changed()
 
 
 def declared_instance_namespaces() -> dict[tuple[str, str], str]:
@@ -302,7 +376,8 @@ def claimed_namespace(msn_id: str, sandbox: str) -> str:
     anchor to the namespace named `system` — and the installer's own guard for exactly
     this case is a `KeyError` branch that can therefore never fire. It wrote
     `pim -> system` into the live config as a durable claim, and the app's local domain
-    could not seed because `system` has no lcl vocabulary.
+    could not seed because `system` had no lcl vocabulary then (it borrows `lcl_id` since
+    2026-11-20; the wrong claim is still wrong, the numbering being the copied anchor's).
 
     So: ask THIS when an absent claim should stop you, and `namespace_for_sandbox` when
     you need a numbering to read with. A plausible wrong answer is worse than an error,
@@ -426,6 +501,22 @@ FIELD_ADDRESS: dict[str, dict[str, str]] = {
         "nominal": "3-1-7",
         "common_name": "3-1-9",
         "icon_ref": "3-1-10",
+        # A CYCLICAL chronological stamp — a position in one turn of a fixed period, not
+        # an instant. 3-1-6 `utc` could not hold a season stage for the reason the two
+        # denotations exist at all: every `utc` in this store names ONE MOMENT on the
+        # absolute axis, and "early spring in Summit county" recurs.
+        #
+        # 3-1-15, which is where registrar and archetype both define it. Not the next free
+        # taxonomy address (3-1-8): a value written in one sandbox and read by another has
+        # to be the same field, and the stage calendar is read by the almanac across
+        # sandboxes exactly as `site_msn` and `price` are. Grounded on the SAME
+        # chronological space as `utc` (2-0-5 here, 2-0-4 in registrar) — measured on the
+        # live registrar anchor, where 3-1-15 `ic_stamp-babelette` sits on 2-0-4 beside
+        # 3-1-6 `HOPS-babelette-UTC`, and the structure a stamp speaks is carried
+        # positionally by the lcl node that precedes it.
+        #
+        # Minted into the live taxonomy anchor 2026-11-02 by `mint_stage_calendar.py`.
+        "ic_stamp": "3-1-15",
     },
     FARM: {
         "txa_id": "3-1-1",
@@ -538,6 +629,17 @@ FIELD_ADDRESS: dict[str, dict[str, str]] = {
         # INSTANCE node id — a fill flag written there would be followed as a reference.
         "nominal": "3-1-7",
     },
+    # The theme library's anchor, authored (`micyte.ui.themes.anchor_rows`). Three fields:
+    # the colour, and the title and lcl vocabulary every local domain is read through, at
+    # the addresses the glyph library keeps them for the reason given there.
+    #
+    # `colour` is `(((((ppu;256:);256:);256:);1:);0)` off the photon rudi: three extents,
+    # then a count, then the `0` — five deep, so `5-1-1`, and a colour row is layer 6.
+    THEME: {
+        "colour": "5-1-1",
+        "title": "3-1-3",
+        "lcl_id": "3-1-13",
+    },
 }
 
 # Fields that RESOLVE for a namespace but are NOT defined in that namespace's anchor:
@@ -598,6 +700,49 @@ EXTRA_FIELDS: dict[str, dict[str, str]] = {
         # 3-1-8..3-1-14 with one gap. The gap was the bug.
         "entity_kind": "3-1-13",        # borrow <- registrar (its `lcl_id`, renamed)
         "resource_kind": "3-1-14",      # borrow <- registrar
+        # AgNet's event logs (2026-11-30: the operator, "There is a ton of leftover
+        # farm-related material in the register. That should only exist in Agnet"). The
+        # market hours, CSA pickups and off seasons moved from the registrar's qc/hc/lc logs
+        # to AgNet's, and an entry says WHEN by a cyclical stamp and HOW LONG by a span: two
+        # fields farm never defined. Borrowed at the registrar's own addresses, where the
+        # entries were written and where every reader already looks for them, and free here:
+        # nothing is defined, borrowed or reserved at 3-1-15 or 3-1-16 in farm. A stamp
+        # grounds on the anchor's chronological space (2-0-5 in AgNet's anchor, 2-0-4 in the
+        # registrar's) and a span is an ASCII count, as `tiu_magnitude` is there.
+        "ic_stamp": "3-1-15",           # borrow <- registrar
+        "tiu_magnitude": "3-1-16",      # borrow <- registrar
+        # What an instance's own tree says of a sandbox and of a seat, which this
+        # numbering had no field for (the registrar's table below says why and where).
+        "name": "3-1-35",               # borrow <- the base (and the archetype library)
+        "instant": "3-1-73",            # borrow <- the base
+    },
+    SYSTEM: {
+        # The two fields a LOCAL DOMAIN is written in, borrowed at the registrar's own
+        # addresses so that System is a sandbox like the others: it holds a tree, files
+        # its documents on it and pins what it reads from elsewhere.
+        #
+        # `lcl_id` at 3-1-13 is not a preference. A local-domain node is a row whose
+        # marker the node-kind reader calls a TYPE, and that reader is namespace-blind
+        # (`datum_resolve._KIND_BY_MARKER`): it knows rf.3-1-1 and rf.3-1-13 as types and
+        # rf.3-1-5 as an instance. Here 3-1-1 is `utc`, so 3-1-13 is the only address that
+        # reads as a type and is free. Until 2026-11-20 this namespace named no `lcl_id`
+        # at all, `local_domain.domain_markers` raised for it by name, and the one
+        # SYSTEM-numbered sandbox in the store was the one sandbox with no tree.
+        #
+        # `mss_source_binary` at 3-1-12 is the cell a pin holds: the version of a document
+        # this sandbox accepted from another. Same address in the registrar, the farm
+        # borrow above and here, so a pin reads the same wherever its log lives.
+        #
+        # BORROWS until the anchor grows the two babelettes: grounding is the provisioning
+        # door's act (`samras_deps.grounded_anchor_rows`), after which the anchor defines
+        # both and `verify_field_registry` reads them as defined rather than `[borrow]`.
+        "mss_source_binary": "3-1-12",  # borrow <- registrar
+        "lcl_id": "3-1-13",             # borrow <- registrar
+        # What an instance's own tree says of a seat, which this numbering had no field
+        # for (the registrar's table below says why and where). `name` is this
+        # numbering's own, at 3-1-4.
+        "instant": "3-1-73",            # borrow <- the base
+        "nominal": "3-1-31",            # borrow <- the base (and the archetype library)
     },
     REGISTRAR: {
         # A contact's phone number is a nominal babelette (the operator's `nominal-256-13`),
@@ -616,6 +761,29 @@ EXTRA_FIELDS: dict[str, dict[str, str]] = {
         # babelette — the "Phase C" this table's own header describes. `verify_field_registry`
         # Check 2 reads it from here and reports `[borrow]`, never `[dangling]`.
         "nominal": "3-1-31",            # borrow <- archetype/taxonomy (contact phone)
+        # AN INSTANCE'S OWN TREE is kept in its core sandbox, in whatever numbering that
+        # sandbox speaks, and its rows are written with seven fields
+        # (`micyte.domains.system_tree.rows.markers_in`): a node's id and title, the name a
+        # sandbox or a document is stored under, a version's hash, the moment a seat was
+        # taken or a node retired, an instance's address, and a whole number. A store made
+        # from the base has all seven. The three numberings a core sandbox spoke before
+        # there was a base each lacked two (this one `name` and `instant`; farm the same;
+        # system `instant` and `nominal`), so a tree written there could not say what a
+        # sandbox is stored under or when its instance was seated, and was refused by the
+        # field it lacked.
+        #
+        # Each is borrowed AT THE BASE'S OWN ADDRESS, so a tree's rows cite one address for
+        # one field whichever numbering their sandbox speaks, and a store that is later
+        # read as the base reads these cells as they stand. Measured free before taking
+        # them (2026-12-12, a whole hosted store): no cell cites 3-1-35 or 3-1-73 in any
+        # document, nothing is defined, borrowed or reserved at either in these three
+        # numberings, and no core anchor holds a row at either. 3-1-31, which system takes
+        # for the whole number, is cited only where it already means that.
+        #
+        # Borrows until the anchor grows the babelette, which is what beginning to keep a
+        # tree does first (`micyte.engine.local_domain.provision.grounded_for_an_instance`).
+        "name": "3-1-35",               # borrow <- the base (and the archetype library)
+        "instant": "3-1-73",            # borrow <- the base
     },
 }
 
@@ -740,6 +908,179 @@ RESERVED_NEW_FIELDS: dict[str, dict[str, str]] = {
         # store, 2026-09-11: 3-1-42..45 are the site analytics fields three anchors
         # define; 3-1-46 is carried by 0 documents and defined by no namespace.
         "included_units": "3-1-46",
+        # The PRINCIPAL OWNER of the entity a profile is about, as an msn (2026-11-11). An
+        # AgNet still profile names its type and who owns the operation and nothing else the
+        # registrar already holds; a grocery store's owner is its chain's headquarters, a
+        # farm's are the people who run it, so the cell repeats, one per owner. Its own field
+        # by the `site_msn` rule: a second `msn_id` cell would fold into the subject's run
+        # and the reader could no longer tell the store from the company. Uniform because an
+        # ownership is read wherever the profile is. 3-1-47 is the first address after
+        # `included_units`, measured free: 0 cells or references in the store (2026-11-11),
+        # and free in every table here.
+        "owner_msn": "3-1-47",
+        # --- YES/NO FIELDS (2026-11-25) --------------------------------------------
+        # Three facts a trade's profile states about the business: whether it takes
+        # residential work, whether it takes commercial work, and whether it is insured.
+        # Each is a babelette on the anchor's Boolean parent (`nominal-bacillete-2`), which
+        # is what makes it a yes/no field: `boolean_field.boolean_fields` reads which
+        # fields are Booleans off the anchor, so no surface keeps a list of them. Three
+        # fields rather than one run, because a run would make "commercial" a position.
+        #
+        # RESERVED, not defined: grounding them is a fact about ONE anchor — the sandbox
+        # that keeps trade profiles, and the archetype library whose `trade_profile` row
+        # names them — while FIELD_ADDRESS claims an address in EVERY anchor of a
+        # namespace (`verify_field_registry` check 1 refused 23 anchors that never will).
+        # An anchor that grounds one is the reservation arriving (`supply_ref` in the
+        # library, `price` in eight sandboxes). Uniform for the `owner_msn` reason: a
+        # profile is read wherever it is. 3-1-48..50 measured free before they were
+        # taken: 0 marker cells across 176,803 rows in 3,953 documents, defined by no
+        # anchor, and free in every table here; 48 is the first address after `owner_msn`.
+        "residential": "3-1-48",
+        "commercial": "3-1-49",
+        "insured": "3-1-50",
+        # --- THE ENTITY PROFILES (2026-11-26) -------------------------------------
+        # A broadcaster's profile is a `natural_entity` or a `legal_entity` document (the
+        # operator: "two principal types of doc archetypes"), and these are what each says
+        # beyond what a trade profile said:
+        #   connected         — yes/no: the profile is joined to the channel as an alias
+        #                       ("profiles that later might be connected");
+        #   industry_type     — an lcl node under the tree's `industry_type` class: the
+        #                       general trade, beside the kinds of work it does;
+        #   logo              — an lcl slot under the artifact branch's `image` kind: the
+        #                       picture the profile wears in place of its glyph;
+        #   personnel_msn     — the people who work for a legal entity, an msn each;
+        #   subcontractor_msn — the businesses it subcontracts, an msn each;
+        #   sole_proprietor   — yes/no: one person trading under the entity's name;
+        #   registered_entity — yes/no: its legal status is disclosed as a registered entity
+        #                       (an LLC, a corporation). NOT `legal_entity`, which is the
+        #                       archetype's name: one word read two ways is a defect waiting.
+        # Their own fields for the `site_msn` rule: an industry and a logo are both lcl cells
+        # and would fold into the head's `lcl_id`, the people and subcontractors msn cells
+        # that would fold into its counties. Uniform for the `owner_msn` reason. 3-1-51..57
+        # measured free before they were taken: 0 cells, bare or `rf.`, across 152,918 rows
+        # in 3,749 documents (2026-11-26, a read-only copy of the live store; the same count
+        # finds 7, 7 and 5 for 3-1-48..50), and free in every table here.
+        "connected": "3-1-51",
+        "industry_type": "3-1-52",
+        "logo": "3-1-53",
+        "personnel_msn": "3-1-54",
+        "subcontractor_msn": "3-1-55",
+        "sole_proprietor": "3-1-56",
+        "registered_entity": "3-1-57",
+        # --- THE PLACES A PROFILE SERVES (2026-11-28) ------------------------------
+        # A profile's head names its SUBJECT by `msn_id` — the registrar entry it is about,
+        # whose name, email, phone and website it inherits (the operator: "I only need the
+        # msn_id in the handywork profiles so that they can inherit that information"). The
+        # counties and communities it serves were the head's `msn_id` run until then; they
+        # are places, not the subject, so they take a field of their own. One field read two
+        # ways is a defect waiting. 3-1-58 measured free before it was taken: 0 cells, bare or
+        # `rf.`, across 182,762 rows in 4,154 documents (2026-11-28, a read-only copy of the
+        # live store; the same count finds 2, 8 and 3 for 3-1-55..57), and free in every
+        # table here.
+        "service_area_msn": "3-1-58",
+        # --- WHAT A CONTACT IS FILED UNDER (2026-11-29) -----------------------------
+        # A profile's tags: lcl nodes under the tree's `contact_tags` class, a run (a
+        # person is family AND a client). Its own field for the `site_msn` rule: the tags
+        # are lcl cells and would fold into the head's `lcl_id`, which already says where
+        # a person is known locally, and `status_ref` is their email stage. Uniform for
+        # the `owner_msn` reason. Measured free before it was taken (2026-11-29, a
+        # read-only snapshot): ZERO marker cells, bare or `rf.`, across all 4,154
+        # documents and 182,795 rows; the 44 cells that contain the text hold it inside
+        # longer tokens. No namespace maps another field to it.
+        "tag_ref": "3-1-59",
+        # --- WHO GOVERNS A REGION (2026-11-29) ---------------------------------------
+        # A canvassing `region_profile`: the region node in `msn_id`, the registrar entry
+        # of its government here. Its own field, because a second `msn_id` in one row
+        # would be read as the row's subject twice, and `owner_msn` says whose a place IS,
+        # not who governs it. Uniform for the `owner_msn` reason. Measured free before it
+        # was taken (2026-11-29, a read-only snapshot): ZERO marker cells, bare or `rf.`,
+        # across all 4,152 documents and 183,569 rows; the 51 cells that contain the text
+        # hold it inside longer tokens. No namespace maps another field to it.
+        "government_msn": "3-1-60",
+        # --- THE RING OF A PLACE (2026-11-29) ------------------------------------------
+        # A canvassing `street_profile`'s outline: HOPS coordinates, a run, the vertices of
+        # an open ring. Its own field, not a run of `coordinate`: a vertex of an outline is
+        # not where a thing IS, and a profile of `msn_id` + `coordinate+` would cover a
+        # house's `msn_id` + `coordinate` — two archetypes for one row, which is no
+        # archetype (`ambiguities()`); the store folds three coordinates and a run to a
+        # run, so a count cannot tell them apart. Measured free before it was taken
+        # (2026-11-29, a read-only snapshot): ZERO marker cells, bare or `rf.`, across all
+        # 4,152 documents and 183,569 rows; the 49 cells that contain the text hold it
+        # inside longer tokens. No namespace maps another field to it.
+        "outline": "3-1-61",
+        # --- WHERE MAIL GOES (2026-11-29) ----------------------------------------------
+        # A legal entity's mailing address, when it is not where the entity legally is:
+        # the place node mail is sent to. Its own field, because the row's `msn_id` is
+        # the entity's LEGAL address and stays that ("the profiles msn_id should only be
+        # the legal"), and a second `msn_id` would be read as the row's subject twice.
+        # Optional, never a standard cell: most entities have no second address, and a
+        # standard cell would re-key every row for an empty one. Uniform for the
+        # `owner_msn` reason. Measured free before it was taken (2026-11-29, a read-only
+        # snapshot): ZERO marker cells, bare or `rf.`, across all 4,152 documents and
+        # 183,569 rows; the 38 cells that contain the text hold it inside longer tokens.
+        # No namespace maps another field to it.
+        "mailing_msn": "3-1-62",
+        # --- A BRAND'S COLOURS (2026-11-29) --------------------------------------------
+        # A legal entity's brand colours, up to ten, as a run. Each is three base-256
+        # digits of the nominal radix (`nominal-256-3`, 24 bits, 16,777,216 values),
+        # typed by a babelette on that baciloid wherever an anchor grounds it
+        # (`color_field`), and read as #rrggbb. Uniform for the `owner_msn` reason.
+        # MEASURED 2026-11-29 on a snapshot of the live store taken after the canvassing
+        # window: no cell of any document is the marker 3-1-63 or rf.3-1-63.
+        "brand_color": "3-1-63",
+        # --- A WORKMEN PROFILE'S PERSONNEL (2026-11-29) ----------------------------------
+        # A person on a business's profile is a `personnel_profile`, keyed by its node in
+        # the sandbox's own tree and never by an msn. `principal` says whether they are the
+        # business's principal (yes/no, grounded per anchor like the profile's switches);
+        # `service_type` is a run of the tree's kinds of work they do. Uniform for the
+        # `owner_msn` reason. MEASURED 2026-11-29 on a snapshot of the live store taken after
+        # the brand-colour window: no cell of any document is either marker, bare or `rf.`,
+        # and no anchor holds a row at either address (the same probe finds 3-1-63 in use).
+        "principal": "3-1-64",
+        "service_type": "3-1-65",
+        # --- WHEN A THING HAPPENS, AND A JOB STILL WAITING (2026-11-30) ------------------
+        # The operator's event: "a time stamp and then either a time span value or a value
+        # of 0 if simply a marker event". `time_span` is that value, in SECONDS, beside a
+        # `utc` stamp whose DEPTH says how specific it is (`_hops_dates.STAMP_DAY`,
+        # `STAMP_MINUTE`): a day stamp with 0 is a marker for that day, a minute stamp at
+        # 00:00 with 86,400 is the whole day, timed. Its own field rather than a second
+        # `utc`: a span is not a moment (`hops/cyclical.py`: "span/duration is NOT an
+        # ordinal address"), and the second `utc` a job header carried until now named an
+        # END DAY, which no clock time could follow.
+        #   open           — yes/no: a job still waiting on its customer ("in case the job
+        #                    is set but a customer never responds"), grounded per anchor
+        #                    like the profile switches;
+        #   attachment_ref — a run of artifact slots on the sandbox's own tree: the photos
+        #                    and files a job carries.
+        # Uniform for the `owner_msn` reason. Measured free 2026-11-30 on a read-only snapshot of
+        # the live store (4,280 documents, 212,189 rows): no cell holds rf.3-1-66..68 as a
+        # marker, no anchor holds a row at any of them, and no namespace names them.
+        "time_span": "3-1-66",
+        "open": "3-1-67",
+        "attachment_ref": "3-1-68",
+        # --- A MONOGRAM (2026-11-30) ------------------------------------------------------
+        # Up to three ASCII characters a legal entity is drawn as where its name will not
+        # fit: the profile's head, an avatar, a session's switch ("FND"). Three digits of
+        # the nominal radix read as characters, the way a title is sixty-four of them: a
+        # `niu-baciloid-256-3` beside the `-64` and `-16` of its family, typed by a
+        # babelette wherever an anchor grounds it (`monogram_field`). Absent, a reader draws
+        # the name's initials and says so. Uniform for the `owner_msn` reason. Measured free
+        # 2026-11-30 on a read-only snapshot of the live store (4,476 documents, 236,504
+        # rows): no cell is 3-1-69 or rf.3-1-69, where the same probe finds 3-1-63 three times.
+        "monogram": "3-1-69",
+        # --- A BIO AND A PHOTO (2026-12-02) -----------------------------------------------
+        # What a profile says about who it is, and the picture it is shown by.
+        #   bio       — a run of title lines (64 characters a line, 2,048 a bio), typed as a
+        #               title is wherever an anchor grounds it (`bio_field`): a note's text,
+        #               held to a note's alphabet (printable ASCII and the line break);
+        #   photo_ref — an artifact slot under the `image` kind of the holding sandbox's own
+        #               tree, as `attachment_ref` is: the file is an `art.` document there.
+        # Uniform for the `owner_msn` reason. Measured free 2026-12-02 on a read-only snapshot
+        # of the live store (4,747 documents, 244,268 rows): no cell is 3-1-70 or 3-1-71, bare
+        # or rf., and no anchor holds a row at either, where the same probe finds 3-1-69 in
+        # six cells and two anchor rows.
+        "bio": "3-1-70",
+        "photo_ref": "3-1-71",
     }
     for ns in NAMESPACES
 }
@@ -760,6 +1101,49 @@ RESERVED_NEW_FIELDS[REGISTRAR].update({"dns_present": "3-1-25"})
 for _grounded in (ARCHETYPE, GLYPH):
     for _spatial in ("length", "grid_point"):
         RESERVED_NEW_FIELDS[_grounded].pop(_spatial, None)
+
+# --- The MSL base's numbering, read from the base ----------------------------------
+#
+# ONE ADDRESS SPACE, TWO TABLES, and until 2026-12-09 neither knew the other. The base's
+# draft put an id of its own at ``3-1-71`` a week after this module reserved ``3-1-71`` for
+# ``photo_ref`` in every numbering, and nothing failed, because nothing compared them. It
+# also gave two fields this module already had (``nominal``, ``name``) addresses of their
+# own. Both are corrected in the base, and the base is a numbering HERE so that it stays
+# corrected: the reservations above apply to it like any other numbering, so the per-
+# numbering "a reserved address is free" check now fails for whichever table takes an
+# address the other holds.
+#
+# The rule the base follows at layer 3, held by
+# ``test_the_base_is_a_numbering_the_registry_knows``:
+#
+# * a field the ARCHETYPE library's numbering already holds sits at the address it has
+#   there. That library holds the document types the MSL is to offer
+#   (``docs/standards/mpi/msl.md`` §3), and documents cite its addresses (measured
+#   2026-12-09 on a copy of a live store: 1,476 cells cite ``nominal`` at its address
+#   there), so a document type written against it is one the base reads as it stands;
+# * a field that is new to the base sits at an address NO numbering uses, defined, borrowed
+#   or reserved.
+
+#: The base's fields that this module has always called something else. The base names a
+#: field for a reader of the standard; a writer here asks by the name every other numbering
+#: answers to, and must be given the base's address for the same field. Every other base
+#: field is known here by the base's own name.
+MSL_FIELD_NAMES: dict[str, str] = {
+    "source_hash": "mss_source_binary",
+    "number": "nominal",
+}
+
+
+def _msl_fields() -> dict[str, str]:
+    """``{field: address}`` for every field of the base this package ships, under the
+    names this module uses."""
+    from micyte.core.msl import load_base
+
+    return {MSL_FIELD_NAMES.get(name, name): address
+            for name, address in load_base().fields.items()}
+
+
+FIELD_ADDRESS[MSL] = _msl_fields()
 
 # The canonical logical vocabulary (every field any anchor defines + the pending additive
 # fields). `entity_kind` enters via FIELD_ADDRESS[REGISTRAR] (aliased to lcl_id).
@@ -835,13 +1219,25 @@ def _namespace(anchor: str) -> str:
     return namespace_for_sandbox(key)
 
 
-def address(anchor: str, field: str) -> str:
-    """The physical ``3-1-N`` address of ``field`` in ``anchor``'s namespace.
+def _numbering(numbering: str) -> str:
+    """``numbering`` as the name of a numbering, or ``KeyError``. No scope is consulted."""
+    name = _text(numbering)
+    if name not in FIELD_ADDRESS:
+        raise KeyError(f"{name!r} is not a numbering")
+    return name
 
-    ``anchor`` may be a namespace name or a sandbox token. Raises ``KeyError`` if the
-    field is not defined (nor a known borrow) for that namespace.
+
+def address_in(numbering: str, field: str) -> str:
+    """The address of ``field`` in the numbering NAMED ``numbering``, read exactly.
+
+    For a caller that has already settled which numbering a sandbox speaks
+    (:func:`namespace_for_sandbox`) and holds that numbering and nothing else. :func:`address`
+    takes "a namespace name or a sandbox token" and lets the instance in scope answer for a
+    sandbox of that name; handed a settled numbering under an instance that keeps a sandbox
+    called the same and numbered otherwise, it answered for the sandbox. This consults no
+    scope: the name is a numbering's, or it is a ``KeyError``.
     """
-    ns = _namespace(anchor)
+    ns = _numbering(numbering)
     table = FIELD_ADDRESS[ns]
     if field in table:
         return table[field]
@@ -851,9 +1247,87 @@ def address(anchor: str, field: str) -> str:
     raise KeyError(f"field {field!r} is not defined for namespace {ns!r}")
 
 
+def marker_in(numbering: str, field: str) -> str:
+    """The ``rf.`` marker for ``field`` in the numbering NAMED ``numbering``, read exactly."""
+    return "rf." + address_in(numbering, field)
+
+
+def markers_in(numbering: str, fields: Iterable[str], *, reserved: bool = True) -> dict[str, str]:
+    """:func:`markers_for`, for the numbering NAMED ``numbering``, read exactly."""
+    ns = _numbering(numbering)
+    out: dict[str, str] = {}
+    for field in fields:
+        try:
+            out[field] = marker_in(ns, field)
+        except KeyError:
+            held = RESERVED_NEW_FIELDS.get(ns, {}).get(field) if reserved else None
+            if not held:
+                raise KeyError(field) from None
+            out[field] = "rf." + held
+    return out
+
+
+def writable_fields_in(numbering: str) -> frozenset[str]:
+    """:func:`writable_fields`, for the numbering NAMED ``numbering``, read exactly."""
+    ns = _numbering(numbering)
+    return frozenset(FIELD_ADDRESS[ns]) | frozenset(EXTRA_FIELDS.get(ns, {}))
+
+
+def field_at_in(numbering: str, addr: str) -> str | None:
+    """:func:`field_at`, for the numbering NAMED ``numbering``, read exactly."""
+    ns = _numbering(numbering)
+    key = _text(addr)
+    if key.lower().startswith("rf.") or key.lower().startswith("ref."):
+        key = key.split(".", 1)[1]
+    for table in (FIELD_ADDRESS[ns], EXTRA_FIELDS.get(ns, {}), RESERVED_NEW_FIELDS.get(ns, {})):
+        for name, a in table.items():
+            if a == key:
+                return name
+    return None
+
+
+def fields_in(numbering: str) -> frozenset[str]:
+    """:func:`fields`, for the numbering NAMED ``numbering``, read exactly."""
+    return frozenset(FIELD_ADDRESS[_numbering(numbering)])
+
+
+def has_field_in(numbering: str, field: str) -> bool:
+    """:func:`has_field`, for the numbering NAMED ``numbering``, read exactly. A name that
+    is no numbering is still a ``KeyError``: only the FIELD may be missing."""
+    ns = _numbering(numbering)
+    try:
+        address_in(ns, field)
+        return True
+    except KeyError:
+        return False
+
+
+def address(anchor: str, field: str) -> str:
+    """The physical ``3-1-N`` address of ``field`` in ``anchor``'s namespace.
+
+    ``anchor`` may be a namespace name or a sandbox token. Raises ``KeyError`` if the
+    field is not defined (nor a known borrow) for that namespace. A caller that holds a
+    settled numbering asks :func:`address_in`.
+    """
+    return address_in(_namespace(anchor), field)
+
+
 def marker(anchor: str, field: str) -> str:
     """The ``rf.3-1-N`` reference marker for ``field`` in ``anchor``'s namespace."""
     return "rf." + address(anchor, field)
+
+
+def markers_for(anchor: str, fields: Iterable[str], *, reserved: bool = True) -> dict[str, str]:
+    """``{field: "rf.3-1-N"}``: each of ``fields`` as ``anchor``'s namespace spells it.
+
+    The one place a writer turns field names into the markers its rows are spelled with. A
+    field the namespace does not define is spelled by its reservation
+    (:data:`RESERVED_NEW_FIELDS`) when ``reserved``. When it is not reserved either, or
+    ``reserved`` is False, a ``KeyError`` whose argument is the field is raised, for the
+    caller to refuse by name. Four writers carried a loop of their own until 2026-11-23,
+    and they disagreed about a missing field: one refused, one fell back, one dropped it.
+    """
+    return markers_in(_namespace(anchor), fields, reserved=reserved)
 
 
 def field_at(anchor: str, addr: str) -> str | None:
@@ -878,20 +1352,12 @@ def field_at(anchor: str, addr: str) -> str | None:
     ``entity_kind`` are both 3-1-13 — and declaration order decides: ``lcl_id`` is the
     stored field, ``entity_kind`` is a reading of it.
     """
-    ns = _namespace(anchor)
-    key = _text(addr)
-    if key.lower().startswith("rf.") or key.lower().startswith("ref."):
-        key = key.split(".", 1)[1]
-    for table in (FIELD_ADDRESS[ns], EXTRA_FIELDS.get(ns, {}), RESERVED_NEW_FIELDS.get(ns, {})):
-        for name, a in table.items():
-            if a == key:
-                return name
-    return None
+    return field_at_in(_namespace(anchor), addr)
 
 
 def fields(anchor: str) -> frozenset[str]:
     """The logical fields defined by ``anchor``'s namespace (excludes borrows)."""
-    return frozenset(FIELD_ADDRESS[_namespace(anchor)])
+    return fields_in(_namespace(anchor))
 
 
 def has_field(anchor: str, field: str) -> bool:
@@ -917,8 +1383,7 @@ def writable_fields(anchor: str) -> frozenset[str]:
     are excluded here for the same reason ``address`` excludes them: a reserved address
     records where a provisioner should ask for a field, not somewhere a writer may put one.
     """
-    ns = _namespace(anchor)
-    return frozenset(FIELD_ADDRESS[ns]) | frozenset(EXTRA_FIELDS.get(ns, {}))
+    return writable_fields_in(_namespace(anchor))
 
 
 #: The state of one field at ONE pair. The three tables above are keyed per
@@ -982,7 +1447,18 @@ def field_state_at(
       this a collision and advise "pick another"; measured, that advice would have
       stranded 142,759 live ``price`` cells across ten documents.
     """
-    ns = _namespace(anchor)
+    return field_state_in(_namespace(anchor), field, grounded=grounded, referenced=referenced)
+
+
+def field_state_in(
+    numbering: str,
+    field: str,
+    *,
+    grounded: Iterable[str],
+    referenced: Iterable[str] = (),
+) -> tuple[str, str]:
+    """:func:`field_state_at`, for the numbering NAMED ``numbering``, read exactly."""
+    ns = _numbering(numbering)
     have = {_bare(a) for a in grounded}
     cited = {_bare(a) for a in referenced}
 

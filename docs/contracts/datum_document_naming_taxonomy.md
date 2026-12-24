@@ -47,7 +47,18 @@ its capture is owned by a portal (`msn_id`) but is not constrained to one of tha
 portal's sandboxes — payloads circulate across sandboxes and across portals through
 contracts. An artifact is owned by a portal for the same reason and is placed in a
 sandbox only by denotation: the lcl `artifact` branch names it (`local_domain.Entry.
-artifact`), so "this sandbox's artifacts" is a question the TREE answers, never the id.
+artifact`), so "this sandbox's artifacts" is a question the TREE answers.
+
+The tree answers it with slot addresses, and a slot is unique only within its own tree:
+every sandbox of a portal mints its first image at the same one. So the `name` of a FILED
+artifact is its sandbox's token and its slot, joined by an underscore —
+`art.<msn_id>.cts_gis_1-1-4-1-2.<version_hash>` (`artifact.filed_name`, read back by
+`artifact.filed_in`; since 2026-11-20). It is still one name segment: the grammar above and
+the store's `CHECK` are unchanged, and the id still has no sandbox SEGMENT. A slot never
+holds an underscore, so the last one in a name is the join whatever the token holds. An
+artifact written before that date is named by its slot alone; it belongs to the sandbox its
+own `document_metadata.sandbox` records and is matched to no other
+(`SqliteSystemDatumStoreAdapter.artifacts_filed_in`).
 
 ## URL Slug vs Sandbox Token
 
@@ -126,7 +137,7 @@ plus an FND-portal contract that delivers the necessary built-in payloads (e.g.
 
 ## Version Hash
 
-The `version_hash` is the SHA-256 of the MSS (Monotonic Structured Serialization) form
+The `version_hash` is the SHA-256 of the MSS (Mycelium Schema Standardisation) form
 of the document under policy `mos.mss_sha256_v1`:
 
 `mss.` is a design-time shorthand for the serialization/hash policy only; it is

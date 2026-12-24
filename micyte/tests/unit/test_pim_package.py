@@ -149,11 +149,11 @@ class ItDeclaresOnlyWhatItCanServe(unittest.TestCase):
             with self.subTest(tab=tab):
                 self.assertNotIn(
                     tab, registered,
-                    f"{tab!r} is a registered tool now — declare it in PIM's tools and "
+                    f"{tab!r} is a registered tool now — declare it in Client Portal's tools and "
                     "drop it from TABS_WITHOUT_TOOLS")
                 self.assertNotIn(
                     tab, panes,
-                    f"{tab!r} is a PANE that PIM draws now (pim_overview.FEATURES or "
+                    f"{tab!r} is a PANE that Client Portal draws now (pim_overview.FEATURES or "
                     "pim_design.TABS) — drop it from TABS_WITHOUT_TOOLS and correct the "
                     "summary, which is currently telling a client the tab is not offered")
 
@@ -205,7 +205,11 @@ class ItIsAnAppLineage(unittest.TestCase):
         # from what MiCyte ships. A published install has five app lineages; this
         # deployment has six, which is `catalogue()`'s answer and not this file's
         # question.
-        self.assertEqual(apps, ["brevat", "enchir", "oveure", "pim", "quiar"])
+        # `almanac` and `director` are the seventh and eighth (2026-10-19): the first
+        # DECLARED apps, each a descendant of a core (oveure, enchir).
+        # `taxes` is the ninth (2026-12-16): a declared app on a sandbox of its own.
+        self.assertEqual(apps, ["almanac", "brevat", "director", "enchir", "oveure", "pim",
+                                "quiar", "taxes"])
 
     def test_it_declares_the_FND_seam(self) -> None:
         """The port is the point. Without one PIM is a sandbox with nothing to fill it —
@@ -232,8 +236,13 @@ class ItIsAnAppLineage(unittest.TestCase):
         outside the box. PIM employs neither, so there is no grant an operator could
         write — however generous — that would let this app send. A read-only app is not
         a promise here; it is the absence of a declared verb.
+
+        The line moved on 2026-10-19 exactly this far: `held.deliver`, a NARROWER
+        operation — a message the forwarder withheld, to the inbox its own mailbox
+        already forwards to, as that mailbox — and still neither of the two above.
         """
         from micyte.ports.email_provider import (
+            OPERATION_HELD_DELIVER,
             OPERATION_MESSAGE_FORWARD,
             OPERATION_MESSAGE_SEND,
         )
@@ -241,6 +250,7 @@ class ItIsAnAppLineage(unittest.TestCase):
         employed = {op for d in _pim().port_declarations for op in d.operations}
         self.assertNotIn(OPERATION_MESSAGE_SEND, employed)
         self.assertNotIn(OPERATION_MESSAGE_FORWARD, employed)
+        self.assertIn(OPERATION_HELD_DELIVER, employed)
 
     def test_it_declares_every_site_operation_as_its_OWN_permission(self) -> None:
         """The constraint moved from the PORT to the GRANT, by the operator's decision.
@@ -291,10 +301,13 @@ class ItIsAnAppLineage(unittest.TestCase):
         """The line moved on 2026-09-10, by the operator's decision, and exactly this far:
         PIM employs `forwarding.set`, `identity.verify_request` and `identity.remind` —
         the client's own address, and the setup email re-sent to its owner — and still
-        none of `message.send`, `message.forward`, `alias.create` or `alias.remove`."""
+        none of `message.send`, `message.forward`, `alias.create` or `alias.remove`.
+        On 2026-10-19 it moved once more, exactly this far: `held.deliver`, the client's
+        own held mail released to their own inbox — and still none of those four."""
         declared = {d.port_id: set(d.operations) for d in _pim().port_declarations}
         mail = declared.get("email_provider") or set()
-        for employed in ("forwarding.set", "identity.verify_request", "identity.remind"):
+        for employed in ("forwarding.set", "identity.verify_request", "identity.remind",
+                         "held.deliver"):
             with self.subTest(operation=employed):
                 self.assertIn(employed, mail)
         for withheld in ("message.send", "message.forward", "alias.create", "alias.remove"):
@@ -346,6 +359,23 @@ class TheDepictionMatchesTheDeclaration(unittest.TestCase):
         prose = self._builder_prose("pim")
         self.assertTrue(prose, "found no builder prose for pim — the tests below are inert")
         self.assertIn("pim_overview", prose)
+
+    def test_the_summary_names_each_tab_the_hub_draws_and_no_retired_one(self) -> None:
+        """The summary is the depiction a client reads on the marketplace, and it is the
+        third place a tab is named (`FEATURES` and the builder's prose are the others).
+        It named a Storage tab after that tab was retired into Home's storage meter
+        (2026-10-26) — the drift this class exists to catch, one sentence over from where
+        it caught it last time — so the summary is held to the table: every tab the hub
+        draws is named, and no tab it no longer draws is."""
+        from micyte.tools import pim_overview
+
+        summary = _pim().summary
+        for feature in pim_overview.FEATURES:
+            with self.subTest(tab=feature["label"]):
+                self.assertIn(feature["label"], summary)
+        for retired in ("Storage", "Newsletter", "Contacts"):
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, summary)
 
     def test_no_package_claims_in_prose_a_tab_its_summary_calls_PLANNED(self) -> None:
         """The exact contradiction that shipped: prose said "Contacts ... ha[s] tools
@@ -428,7 +458,7 @@ class TheDepictionMatchesTheDeclaration(unittest.TestCase):
             with self.subTest(port=port_id):
                 self.assertIn(
                     port_id, source,
-                    f"{port_id} is absent from PIM's declarations and its absence is "
+                    f"{port_id} is absent from Client Portal's declarations and its absence is "
                     "not explained anywhere in the builder — record WHY, so the next "
                     "reader can tell a decision from an oversight")
 

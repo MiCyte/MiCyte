@@ -50,8 +50,9 @@ def _rows(payload_json: str) -> list[tuple[str, object]]:
 
 
 def audit(db: Path, *, tenant: str, per_document: bool, limit: int) -> int:
-    uri = f"file:{db}?mode=ro"
-    connection = sqlite3.connect(uri, uri=True)
+    from micyte.adapters.sql._sqlite import sqlite_uri
+
+    connection = sqlite3.connect(sqlite_uri(db), uri=True)
     connection.row_factory = sqlite3.Row
     query = (
         "SELECT s.document_id, d.sandbox, d.msn_id, d.prefix, d.name, s.canonical_payload_json "

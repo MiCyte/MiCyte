@@ -42,9 +42,9 @@ from ._shared.utilities import row_tail_label as _row_tail_label
 
 OFFERING_PREFIX = "4-9-"
 # A farm's own offering rows, so its cells resolve in the FARM numbering.
-_RF_LCL = _fr.marker(_fr.FARM, "lcl_id")
-_RF_NOMINAL = _fr.marker(_fr.FARM, "nominal")
-_RF_TITLE = _fr.marker(_fr.FARM, "title")
+_RF_LCL = _fr.marker_in(_fr.FARM, "lcl_id")
+_RF_NOMINAL = _fr.marker_in(_fr.FARM, "nominal")
+_RF_TITLE = _fr.marker_in(_fr.FARM, "title")
 
 
 def _cents_of(value: Any) -> int | None:

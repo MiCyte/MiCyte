@@ -74,7 +74,15 @@ def _panes(site, *, sent=None, subscribers=None, versions=None, **query):
     if subscribers is not None:
         context["subscribers"] = subscribers
     if versions is not None:
-        context["versions"] = versions
+        # The host's reader, by slug (2026-10-16): one piece's versions, asked for when it
+        # is opened. The map stands in for the store; the reader records what it was asked.
+        asked = context.setdefault("_asked", [])
+
+        def piece_versions(slug, checked_out=""):
+            asked.append((slug, checked_out))
+            return versions.get(slug, {})
+
+        context["piece_versions"] = piece_versions
     payload = PimDesign().build_panel_payload(
         sandbox_id="pim", host_context=context, extra_query=query or None)
     return payload, {t["id"]: t["panel_payload"] for t in payload["tabs"]}
@@ -104,7 +112,8 @@ class TheGallery(unittest.TestCase):
         _, panes = _panes(_Site((_piece(),)))
         gallery = panes["writing"]
         self.assertEqual(gallery["container"], "project_gallery")
-        self.assertEqual(gallery["new_card"], {"label": "New piece", "value": NEW_PIECE})
+        # "Article" is the owner's word for it (the design handoff, 2026-12-06); it said "piece".
+        self.assertEqual(gallery["new_card"], {"label": "New article", "value": NEW_PIECE})
         self.assertEqual(gallery["pick_param"], PIECE_QUERY)
 
     def test_a_card_carries_the_first_line_and_what_became_of_it(self) -> None:
@@ -112,8 +121,21 @@ class TheGallery(unittest.TestCase):
                           sent={"on_playing_the_light": {"sent_at": "2026-07-03T10:00:00Z"}})
         cards = {c["slug"]: c for c in panes["writing"]["projects"]}
         self.assertEqual(cards["on_playing_the_light"]["excerpt"], "Some roles you build.")
-        self.assertEqual(cards["on_playing_the_light"]["meta"], "on the site · sent · 2026-07-02")
-        self.assertEqual(cards["second"]["meta"], "draft · 2026-08-01")
+        # What became of it in the owner's words, and the date as a person writes it (the
+        # design handoff, 2026-12-06: "Article, Published"; "dates such as 26 Jul 2026"). It
+        # read "on the site · sent · 2026-07-02".
+        #
+        # AS HIS DRAWING DRAWS IT (2026-12-06, screen 05: "title first on each card, excerpt
+        # below, status badge and date"): the two facts are two badges and the meta line is
+        # the date. A piece can be on the site AND have gone to the list; each is said.
+        self.assertEqual(cards["on_playing_the_light"]["badges"],
+                         [{"label": "Published"}, {"label": "Sent"}])
+        self.assertEqual(cards["on_playing_the_light"]["meta"], "2 Jul 2026")
+        self.assertEqual(cards["second"]["badges"], [{"label": "Draft", "tone": "neutral"}])
+        self.assertEqual(cards["second"]["meta"], "1 Aug 2026")
+        # Words as words: the gallery says so, and the heading names what its count counts.
+        self.assertEqual((panes["writing"]["layout"], panes["writing"]["title"],
+                          panes["writing"]["count_label"]), ("list", "Articles", "2, 1 published, 1 sent"))
 
     def test_newest_first(self) -> None:
         _, panes = _panes(_Site((_piece("old", date="2024-01-01"), _piece("new", date="2026-09-01"))))
@@ -126,11 +148,14 @@ class TheGallery(unittest.TestCase):
         self.assertEqual((card["slug"], card["name"], card["excerpt"]), ("mailed_in", "Mailed In", "Hello all,"))
         self.assertIn("not an article yet", card["meta"])
 
-    def test_an_empty_gallery_still_has_the_plus(self) -> None:
+    def test_an_empty_gallery_still_has_the_act_that_starts_one(self) -> None:
+        """It was a "+" card and a sentence pointing at it. The act is the button beside the
+        heading now (2026-12-06), and the sentence names the button by its word."""
         _, panes = _panes(_Site(()))
         self.assertEqual(panes["writing"]["projects"], [])
-        self.assertTrue(panes["writing"]["new_card"])
-        self.assertIn("+", panes["writing"]["empty_text"])
+        self.assertEqual(panes["writing"]["new_card"], {"label": "New article", "value": NEW_PIECE})
+        self.assertIn("New article", panes["writing"]["empty_text"])
+        self.assertEqual(panes["writing"]["count_label"], "")
 
 
 class ANewPiece(unittest.TestCase):
@@ -177,8 +202,11 @@ class OpeningOnePiece(unittest.TestCase):
         self.assertEqual(table["row_count"], 1)
         self.assertEqual(table["rows"][0]["version"], _vid(BODY))
         self.assertIn("current", table["rows"][0]["status"])
-        self.assertEqual(table["rows"][0]["details"]["text"], BODY, "the reveal IS the preview")
-        self.assertIsNone(table["pick"], "one version: nothing to check out")
+        self.assertNotIn("details", table["rows"][0], "the list carries no bodies")
+        self.assertIsNone(table["row_open"], "one version: nothing to check out")
+        self.assertEqual(page["panes"][1]["panel_payload"]["fields"][1]["value"],
+                         "Some roles you build. Others you agree to stand inside.",
+                         "the editor IS the preview of the version checked out")
 
     def test_the_versions_the_host_kept_are_listed_newest_first_with_a_check_out(self) -> None:
         versions = {"on_playing_the_light": {"head": _vid(BODY), "on_site": _vid(BODY), "versions": [
@@ -190,10 +218,15 @@ class OpeningOnePiece(unittest.TestCase):
         page = self._page(_Site((_piece(),)), versions=versions, **{PIECE_QUERY: "on_playing_the_light"})
         table = page["panes"][2]["panel_payload"]
         self.assertEqual([r["version"] for r in table["rows"]], [_vid(BODY), _vid(OLDER)])
-        self.assertEqual(table["rows"][0]["status"], "current · on the site · checked out")
-        self.assertEqual(table["rows"][1]["status"], "sent 2026-07-01")
-        self.assertEqual(table["pick"]["param"], VERSION_QUERY)
-        self.assertEqual([o["value"] for o in table["pick"]["options"]], [_vid(BODY), _vid(OLDER)])
+        self.assertEqual(table["rows"][0]["status"], "current · published · checked out")
+        self.assertEqual(table["rows"][1]["status"], "sent 1 Jul 2026")
+        # A ROW checks its version out (2026-10-16) — no select repeating the table, and no
+        # row carrying its body: that version's text is read when it is checked out.
+        self.assertNotIn("pick", table)
+        self.assertEqual(table["row_open"], {"param": VERSION_QUERY, "key": "version",
+                                             "label": "Check out version",
+                                             "values": [_vid(OLDER)]})
+        self.assertFalse([r for r in table["rows"] if "details" in r])
 
     def test_CHECKING_OUT_an_older_version_puts_it_in_the_editor_and_under_every_button(self) -> None:
         versions = {"on_playing_the_light": {"head": _vid(BODY), "on_site": _vid(BODY), "versions": [
@@ -247,7 +280,7 @@ class OpeningOnePiece(unittest.TestCase):
                           **{PIECE_QUERY: "on_playing_the_light"})
         editor = page["panes"][1]["panel_payload"]
         self.assertEqual(editor["submit_action"]["fixed"], {"fork_of": "on_playing_the_light", "visibility": "draft"})
-        self.assertIn("new piece", editor["submit_label"])
+        self.assertIn("new article", editor["submit_label"])
         self.assertNotIn("Delete this draft", _blocks(page), "what went out is not deleted from here")
 
     def test_a_stale_address_falls_back_to_the_gallery(self) -> None:
@@ -281,6 +314,50 @@ class TheContactsView(unittest.TestCase):
         self.assertEqual([f["key"] for f in form["fields"]], ["email", "subscribed"])
         self.assertTrue(form["submit_action"]["route"].endswith("/contact.set_subscription"))
         self.assertEqual(form["submit_action"]["confirm"]["expect"], "change")
+
+
+class TheListCarriesNoBodies(unittest.TestCase):
+    """TASK-2026-10-16-002: the Authoring list took 1.9 s to settle because every piece's
+    body (and every version's) was read for a gallery that shows a first line."""
+
+    class _Listing(_Site):
+        def __init__(self, pieces=()):
+            super().__init__(pieces)
+            self.calls = []
+
+        def list_articles(self, *, site="", bodies=True):
+            self.calls.append(("list", bodies))
+            return tuple(PublishedArticle(slug=p.slug, title=p.title, date=p.date, hidden=p.hidden,
+                                          extra={**p.extra, "body": p.extra["body"] if bodies else ""})
+                         for p in self._pieces)
+
+        def read_article(self, *, site="", slug):
+            self.calls.append(("read", slug))
+            return next((p for p in self._pieces if p.slug == slug), None)
+
+    def test_the_gallery_asks_for_no_bodies_and_no_versions(self) -> None:
+        site = self._Listing((_piece(), _piece("second")))
+        _, panes = _panes(site, versions={})
+        self.assertEqual(site.calls, [("list", False)])
+        self.assertEqual([c["excerpt"] for c in panes["writing"]["projects"]],
+                         ["Some roles you build."] * 2)
+
+    def test_an_open_piece_reads_itself_alone(self) -> None:
+        site = self._Listing((_piece(), _piece("second")))
+        versions = {"on_playing_the_light": {}}
+        _, panes = _panes(site, versions=versions, **{PIECE_QUERY: "on_playing_the_light"})
+        self.assertEqual(site.calls, [("read", "on_playing_the_light")], "no listing for one piece")
+        editor = panes["writing"]["panes"][1]["panel_payload"]
+        self.assertEqual(editor["fields"][1]["value"],
+                         "Some roles you build. Others you agree to stand inside.")
+
+    def test_a_fill_without_the_word_is_asked_the_old_way(self) -> None:
+        """A fill offering fewer functions is legal: `_Site` takes no `bodies` and has no
+        `read_article`, and both views still draw."""
+        _, panes = _panes(_Site((_piece(),)))
+        self.assertEqual(panes["writing"]["container"], "project_gallery")
+        _, panes = _panes(_Site((_piece(),)), **{PIECE_QUERY: "on_playing_the_light"})
+        self.assertEqual(panes["writing"]["panes"][0]["panel_payload"]["title"], "On Playing the Light")
 
 
 if __name__ == "__main__":  # pragma: no cover

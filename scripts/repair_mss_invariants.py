@@ -35,6 +35,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from micyte.adapters.sql import open_mos_store
+from micyte.adapters.sql._sqlite import sqlite_uri
 from micyte.core.datum_documents import AuthoritativeDatumDocumentRow
 from micyte.core.datum_ops.migrate import mint_canonical_id
 from micyte.core.mss import transform as tf
@@ -44,7 +45,7 @@ TENANT = "fnd"
 
 
 def _sandboxes(db: Path, tenant: str) -> list[tuple[str, str]]:
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as cx:
+    with sqlite3.connect(sqlite_uri(db), uri=True) as cx:
         return [(str(r[0] or ""), str(r[1] or "")) for r in cx.execute(
             "SELECT DISTINCT sandbox, msn_id FROM documents WHERE tenant_id=? AND sandbox IS NOT NULL "
             "AND sandbox != '' ORDER BY 1, 2", (tenant,))]
@@ -58,7 +59,7 @@ def _has_pending_appends(db: Path, tenant: str, document_id: str) -> bool:
     catalog holds, which for such a document is an older one — so the repair of it
     waits for TASK-2026-09-17-001 rather than guessing the chain here.
     """
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as cx:
+    with sqlite3.connect(sqlite_uri(db), uri=True) as cx:
         return cx.execute(
             "SELECT 1 FROM document_row_appends WHERE tenant_id=? AND document_id=? LIMIT 1",
             (tenant, document_id)).fetchone() is not None
@@ -66,7 +67,7 @@ def _has_pending_appends(db: Path, tenant: str, document_id: str) -> bool:
 
 def _citations(db: Path, tenant: str, document_id: str) -> int:
     """Rows in OTHER documents whose local references cite this document's id."""
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as cx:
+    with sqlite3.connect(sqlite_uri(db), uri=True) as cx:
         return int(cx.execute(
             "SELECT COUNT(*) FROM datum_row_semantics WHERE tenant_id=? AND document_id != ? "
             "AND local_references_json LIKE ?", (tenant, document_id, f"%{document_id}%")).fetchone()[0])

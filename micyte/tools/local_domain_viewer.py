@@ -22,7 +22,6 @@ no rendering code — only the VIEW marker its container node already carries.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.datum_resolve import (
@@ -32,6 +31,7 @@ from micyte.core.datum_ops.datum_resolve import (
     iter_marker_pairs,
 )
 from micyte.core.datum_ops.record_spec import SPEC_DOCUMENT, specs_for
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -62,9 +62,10 @@ def _table(title: str, columns: list[str], rows: list[dict[str, Any]], *, noun: 
     }
 
 
-def _product_table(db: Path | None, sandbox: str) -> dict[str, Any]:
+def _product_table(engine: Engine, sandbox: str) -> dict[str, Any]:
+    engine = as_engine(engine)
     p = ProductDocumentViewer().build_panel_payload(
-        authority_db_file=db, sandbox_id=sandbox, document_id="", datum_address="",
+        engine=engine, sandbox_id=sandbox, document_id="", datum_address="",
     )
     if p.get("error"):
         return _table("Product Type", ["lcl_id"], [], noun="product")
@@ -81,27 +82,6 @@ def _product_table(db: Path | None, sandbox: str) -> dict[str, Any]:
             row[col] = _as_text(fld.get("resolved")) or _as_text(fld.get("magnitude"))
         rows.append(row)
     return _table("Product Type", cols, rows, noun="product")
-
-
-def _record_table(viewer: Any, db: Path | None, sandbox: str, *,
-                  title: str, noun: str) -> dict[str, Any]:
-    """The lcl-id-led table for any :class:`RecordViewerBase` viewer.
-
-    `RecordViewerBase` attaches the raw lcl node of the lead reference as ``r["lcl_id"]``;
-    the leading column is that node ADDRESS (the datum denotation), with the resolved
-    display columns after it. Written out per record type until there were three of them
-    — every copy identical but for a title and a noun, which is the shape of a helper.
-    """
-    p = viewer.build_panel_payload(
-        authority_db_file=db, sandbox_id=sandbox, document_id="", datum_address="",
-    )
-    if p.get("error"):
-        return _table(title, ["lcl_id"], [], noun=noun)
-    columns = p.get("columns", [])
-    cols = ["lcl_id", *columns]
-    rows = [{"lcl_id": _as_text(r.get("lcl_id")), **{c: r.get(c, "") for c in columns}}
-            for r in p.get("rows", [])]
-    return _table(title, cols, rows, noun=noun)
 
 
 # VIEW token -> normalizer for the record types a BESPOKE viewer owns. A token with no entry
@@ -122,7 +102,7 @@ VIEW_DISPATCH = {
 }
 
 
-def _declared_table(db: Path | None, sandbox: str, token: str) -> dict[str, Any] | None:
+def _declared_table(engine: Engine, sandbox: str, token: str) -> dict[str, Any] | None:
     """The record table for a TENANT-DECLARED type, built from its spec.
 
     Without this a declared record type would be creatable and invisible: ``create_instance``
@@ -130,9 +110,10 @@ def _declared_table(db: Path | None, sandbox: str, token: str) -> dict[str, Any]
     names in declaration order, led by the lcl id — the same shape every bespoke normalizer
     above produces, so the shared ``record_table`` renderer paints it with no new code.
     """
+    engine = as_engine(engine)
     from ._archetype import find_named_document, read_sandbox_catalog
 
-    docs, err = read_sandbox_catalog(db, sandbox=sandbox)
+    docs, err = read_sandbox_catalog(engine, sandbox=sandbox)
     if err:
         return None
     spec_doc = find_named_document(docs, sandbox=sandbox, name=SPEC_DOCUMENT)
@@ -162,14 +143,15 @@ def _declared_table(db: Path | None, sandbox: str, token: str) -> dict[str, Any]
     return _table(token.replace("_", " ").title(), columns, rows, noun=token.replace("_", " "))
 
 
-def build_record_view(token: str, *, authority_db_file: Path | None, sandbox_id: str) -> dict[str, Any] | None:
+def build_record_view(token: str, *, engine: Engine, sandbox_id: str) -> dict[str, Any] | None:
     """Normalized ``record_table`` for an expanded node's VIEW token, or ``None``."""
+    engine = as_engine(engine)
     if not _as_text(sandbox_id):
         return None
     fn = VIEW_DISPATCH.get(_as_text(token))
     if fn is None:
-        return _declared_table(authority_db_file, _as_text(sandbox_id), _as_text(token))
-    return fn(authority_db_file, sandbox_id)
+        return _declared_table(engine, _as_text(sandbox_id), _as_text(token))
+    return fn(engine, sandbox_id)
 
 
 def _affordances(node: dict[str, Any]) -> dict[str, Any]:
@@ -213,10 +195,11 @@ class LocalDomainViewer:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -225,7 +208,7 @@ class LocalDomainViewer:
         # Reuse the SAMRAS viewer wholesale for discovery + tree build (nodes already carry
         # the record_view token via build_magnitude_tree). Default to the lcl structure.
         base = SamrasStructureViewer().build_panel_payload(
-            authority_db_file=authority_db_file,
+            engine=engine,
             sandbox_id=sandbox_id,
             document_id=document_id,
             datum_address=datum_address,

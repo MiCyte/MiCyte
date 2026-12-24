@@ -1,125 +1,118 @@
-# 92 — Ports as Four Layers
+# 92 — Ports: type, extension, binding, grant
 
 > Status: as-built
 >
 > [← Overview](00-overview-and-glossary.md)
 
-## The operator's model
+A port is a seam through which an instance uses an outside service (email, SMS, an AI
+provider, site hosting, payments, a package source). Whether a port works on an instance is
+four separate facts, each in its own module:
 
-Four separate facts, each owned by a different module. Reading them in order is the whole
-page:
-
-| # | layer | the question it answers | where |
+| # | Layer | Question | Module |
 |---|---|---|---|
-| 1 | **TYPE** | which seams *can* exist | [`micyte/ports/port_catalog/contracts.py`](../../micyte/ports/port_catalog/contracts.py) |
-| 2 | **EXTENSION** | what is installed that could fill one | [`micyte/ports/tool_package/contracts.py`](../../micyte/ports/tool_package/contracts.py) (`PortFill`) |
-| 3 | **BINDING** | which one *this instance chose* | [`micyte/ports/port_binding/contracts.py`](../../micyte/ports/port_binding/contracts.py) |
-| 4 | **GRANT** | whether it *may act* | [`micyte/ports/external_call_policy/`](../../micyte/ports/external_call_policy/) |
+| 1 | **Type** | Which ports can exist. | [`micyte/ports/port_catalog/contracts.py`](../../micyte/ports/port_catalog/contracts.py) |
+| 2 | **Extension** | Which installed package can fill a port. | [`micyte/ports/tool_package/contracts.py`](../../micyte/ports/tool_package/contracts.py) (`PortFill`) |
+| 3 | **Binding** | Which extension this instance chose for a port. | [`micyte/ports/port_binding/contracts.py`](../../micyte/ports/port_binding/contracts.py) |
+| 4 | **Grant** | Whether the bound calls may be made. | [`micyte/ports/external_call_policy/`](../../micyte/ports/external_call_policy/) |
 
-The layers are separate because the mistakes they prevent are different. Collapsing 3 and
-4 in particular is the one to resist — see below.
+A port works when all four hold.
 
-## 1. TYPE — declared, never derived
+## 1. Type
 
-`PORT_TYPES` is written down. Deriving it by walking `micyte/ports/*` would put
-`datum_write_policy` and `port_binding` in a list of things an operator can bind an adapter
-to, and those are not that: **they are the policies a binding is judged BY.**
+`port_types()` returns the declared port types, in display order:
 
-`NOT_BINDABLE` names every port module deliberately absent, and `test_port_catalog` asserts
-the two sets cover the directory **exactly** — so a new port module cannot be quietly
-missing from both. That is the egress sweep's rule, *never exclude silently*, applied to a
-register instead of to a call site.
+| Port | Kind |
+|---|---|
+| `email_provider` | Mail aliases, forwarding, held delivery. |
+| `sms_provider` | Text messages. |
+| `ai_provider` | Model messages. |
+| `site_hosting` | A published website. |
+| `commerce_offering` | A storefront. Its operations are the payment vendor's (for example `paypal:order.capture`), so `PortType.names_its_operations` is false. |
+| `package_source` | Where packages are pulled from ([93](93-the-marketplace.md)). |
+| `payment_instrument` | A stored means of payment. |
 
-Before the register existed, `port_id` was a free string: a typo produced a fully-formed
-binding for a seam nothing reads — visible on the Ports surface, permanently inert, and
-indistinguishable from a feature that simply does not work.
+The list is written in the module, not derived from the `micyte/ports/` directory.
+`NOT_BINDABLE` lists the port modules that are not bindable, each with a reason (for
+example `datum_write_policy` and `port_binding`, which are the policies a binding is judged
+by). `fnd_app/tests/unit/test_port_catalog.py` asserts the two lists together cover the
+directory exactly. Each type's operations are imported from its port's contract module.
+`port_type()` raises `UnknownPortType` for an id that is not declared.
 
-**Operations come FROM the contracts.** Every `operations` tuple is imported, never
-spelled. An operation grain restated in the register would be a second statement of what
-the port already says, free to drift from it.
+## 2. Extension
 
-Some ports name no operations of their own, and that is a real distinction rather than an
-omission: `commerce_offering`'s egress grain belongs to whatever payment vendor fills it
-(`paypal:order.capture`). `PortType.names_its_operations` is the question a validator asks
-instead of guessing from emptiness.
+An extension is a package whose manifest declares `PortFill` entries: which port it fills
+and the functions it performs. It installs no tools. `eligible_fills(port_id, packages)`
+returns the installed packages that can fill a port, and raises `ToolPackageError` for an
+unknown port.
 
-## 2. EXTENSION — eligibility is one question with one answer
+## 3. Binding
 
-An extension installs **no tools**, and that is the point: requiring a hub would force
-every adapter to ship a screen nobody asked for.
+A `PortBinding` records which extension fills which port for which msn. Its calls are built
+from the extension's declared functions; the operator does not type them.
+`declared_call_requests(binding)` and `declared_write_requests(binding)` turn a binding into
+the requests layer 4 and the datum write policy check. The Ports surface writes bindings
+through `fnd_app/instances/_shared/runtime/port_binding_write_runtime.py`
+(`bind_extension`, `unbind_port`). Neither form writes a grant.
 
-`eligible_fills(port_id, installed)` raises for an unknown port rather than returning
-nothing — *"nothing is eligible"* and *"there is no such port"* are different facts, and
-only one of them is fixed by installing something.
+## 4. Grant
 
-## 3. BINDING — the declaration IS the request
+`require_external_call` checks an `ExternalCallRequest` against the instance's
+`ExternalCallGrant` entries and raises `ExternalCallDenied` when none matches. There is no
+default grant: every actor is denied until an `external_call_grants` entry is added to the
+instance's configuration. `fnd_app/scripts/check_external_call_grants.py` prints the entry a
+binding needs.
 
-A binding's `calls` are built **from the extension's declared functions, never from the
-form**. A caller who could type the calls could type one the extension does not perform,
-and the Ports surface would then show a permitted function that raises at the adapter.
+Datum writes differ: their policy derives a default from the store (the operator may write
+the instance's own sandboxes). Nothing in the store implies a right to call an outside
+service, so external calls have no default.
 
-## 4. GRANT — every actor ships denied
+The host derives the actor for each call site. A grant written for a different actor than
+the one a call site resolves to matches nothing and the call is refused.
 
-This is the one place the two policies deliberately differ.
+Binding and granting are separate writes, so a port can be bound and not granted. The Ports
+surface shows that state as waiting, not as a fault.
 
-`datum_write_authorization` *derives* a default: an operator may write every sandbox, a
-grantee the sandboxes its own msn owns. That default is a statement about the store, and it
-is safe because those documents already belong to those actors.
+## The instance graph
 
-**There is no equivalent fact about the outside world.** Nothing in this instance's catalog
-says which PayPal account an operator may charge, and no reading of the store implies a
-right to call somebody else's service. So every actor ships denied and becomes able to call
-out only when a human writes `external_call_grants` into `private/config.json`.
+Home opens on the instance, drawn as a graph of discs. Its facts are gathered by
+[`micyte/tools/instance_diagram.py`](../../micyte/tools/instance_diagram.py) and turned into
+the drawing by [`micyte/tools/instance_graph.py`](../../micyte/tools/instance_graph.py). The
+instance stands in the middle with its parts around it. A part that has a level of its own
+opens it: the part in the middle, a small house that goes back, and what the part holds.
 
-The practical consequence, stated plainly because it will be noticed: on an instance with
-no such key, the PayPal admin routes **refuse**. That is the designed resting state, not a
-misconfiguration. [`fnd_app/scripts/check_external_call_grants.py`](../../fnd_app/scripts/check_external_call_grants.py)
-prints the exact block to add.
+| Part | Its level holds | Selecting one of those opens |
+|---|---|---|
+| Apps | Each app installed on this msn, and the Marketplace | An overlay: where the app lives, the ports it uses, its version and state, and the link that configures it |
+| Data | Each sandbox the instance holds, under the name its own page prints | That sandbox's tree, in the same discs |
+| Ports | A socket for each port an installed app uses or a binding fills, with what fills it | An overlay: what fills it, what could, and which apps use it |
+| Devices | Each manager seated in the instance with the modules it manages, and each module seated with no manager | An overlay: where the device sits, who manages it, what it last said and how full its document is |
+| Extensions | Each installed extension that fills or could fill a socket, with the sockets it fills | An overlay: what it fills here and what it could |
+| Settings | The pages the instance is set on | That page |
 
-### The actor names read backwards
+Network and Profile are parts too, and open their pages. Devices is joined to Ports, because
+a device reaches the instance through a port. Extensions is a level that is not on the first
+ring: the side bar's Extensions row opens it. The first level draws Data with up
+to three discs for what it holds; past that the third says how many more there are and opens
+Data's level. The level is the page's `group`, set through the shell, so the address says
+where the reader is, Back undoes it and a reload keeps it.
 
-The trap that costs the most time, so it gets its own heading:
+A sandbox opened from Data's level is drawn as its tree in the same discs
+([43](43-local-domain-log.md#where-the-name-is-printed)): the sandbox's disc at the head, and
+over it a smaller disc that is Data. `way_back_to(level)` states that disc (the level's own
+name, glyph and `group`), and the host hands it to the tree as `back` with the address of
+the level, so a press on it returns there. The page that draws the graph is titled Home.
 
-- `X-Auth-Request-Grantee` resolves to **`grantee:<msn>`** — and nginx **hard-sets that
-  header on every dashboard route**. So the *operator console* resolves to
-  `grantee:<OPERATOR_MSN_ID>`.
-- **`operator:<instance>`** is what an **unauthenticated** request resolves to — an
-  anonymous visitor checking out, a provider POSTing a webhook.
+Socket states:
 
-A grant written for the wrong one is valid JSON, loads without complaint, matches nothing,
-and looks from the operator's side exactly like the feature not working.
-[`external_call_authorization.py`](../../fnd_app/instances/_shared/runtime/external_call_authorization.py)
-derives the actor per call site for this reason rather than defaulting to one.
+| State | Label | Layers |
+|---|---|---|
+| open | "nothing fills it yet" | 1–2: no binding |
+| refused | "waiting to be allowed" | 3 without 4 |
+| working | "working" | 3 and 4 for every bound function |
 
-## Why binding and granting are separate writes
-
-`port_bindings` says what a seam is FOR; the grant keys say whether it MAY. Keeping them as
-separate writes is what lets the two be reviewed separately — and it is why an operator can
-read the Ports surface and see a binding **fully described and entirely refused**, which is
-the correct resting state for something nobody has approved.
-
-A form that did both would make describing and permitting one gesture, and *the gesture
-people make is the permissive one.*
-
-## Connecting a port from the UI
-
-The Ports surface offers two forms
-([`fnd_app/instances/_shared/runtime/port_binding_write_runtime.py`](../../fnd_app/instances/_shared/runtime/port_binding_write_runtime.py)):
-
-- **Connect** — select an extension for a port. Layer 3 only.
-- **Use** — the same two writes, gated on the **service key the grantee handed back**
-  ([`grantor_keys.py`](../../fnd_app/instances/_shared/runtime/grantor_keys.py)).
-
-The key is a **selector, never a credential**. Both routes sit behind the fail-closed
-operator gate, and the key authenticates no inbound request — so a stolen key is useful
-only to somebody who already holds the gate and therefore did not need it. What it adds is
-**evidence the client participated**: without it an operator can type a grantee msn and
-configure a seam over the mail of a client who never asked, and nothing in the resulting
-files would record that.
-
-Neither form writes a grant.
-
-## See also
-
-- [`91-channels.md`](91-channels.md) — where a paid service is enabled and a key is minted
-- [`90-network-contract-architecture.md`](90-network-contract-architecture.md) — the other kind of key: instance-to-instance contracts
+A line is structure: the instance to a part, a part to what it holds. A relation (what fills
+a port, which app uses it) is said in the overlay. A working socket and one that waits to be
+allowed wear a ring, with the state written beneath the name; an open socket wears neither.
+With `static=True` the graph has no links, no overlays and nothing focusable, and its first
+level draws every part with all it holds; accounts that cannot change their instance see
+this form ([96](96-accounts-and-hosting.md)).

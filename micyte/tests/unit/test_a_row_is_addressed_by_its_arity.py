@@ -15,6 +15,7 @@ from micyte.core.datum_ops.row_address import (
     highest_iteration,
     next_row_address,
     readdressed,
+    rows_led_by,
     value_group_of,
 )
 
@@ -69,6 +70,30 @@ class ReaddressingADocument(unittest.TestCase):
 
     def test_a_document_that_obeys_the_rule_moves_nothing(self) -> None:
         self.assertEqual(readdressed([("4-1-1", BLANK), ("4-2-1", TWO), ("4-6-1", SIX)]), {})
+
+
+class _Row:
+    def __init__(self, head: list) -> None:
+        self.datum_address = head[0]
+        self.raw = [head, ["label"]]
+
+
+class AReaderFindsRowsByTheirFirstCell(unittest.TestCase):
+    """The address moves when a row gains a pair; what the row opens with does not."""
+
+    def test_one_kind_across_families(self) -> None:
+        rows = [_Row(["0-0-1", "rf.3-1-6", "x"]),
+                _Row(["4-7-1", "rf.3-1-5", "observer", "rf.3-1-2", "t"]),
+                _Row(["4-8-1", "rf.3-1-6", "day", "rf.3-1-29", "4-7-1"]),
+                _Row(["4-11-1", "rf.3-1-6", "day", "rf.3-1-29", "4-7-1", "rf.3-1-5", "p"]),
+                _Row(["4-1-1"])]
+        self.assertEqual([r.datum_address for r in rows_led_by(rows, "rf.3-1-6")],
+                         ["4-8-1", "4-11-1"], "layer 0 is not a row; the family does not matter")
+        self.assertEqual([r.datum_address for r in rows_led_by(rows, "rf.3-1-5")], ["4-7-1"])
+
+    def test_a_later_cell_is_not_a_lead(self) -> None:
+        rows = [_Row(["4-2-1", "rf.3-1-2", "t", "rf.3-1-5", "p"])]
+        self.assertEqual(list(rows_led_by(rows, "rf.3-1-5")), [])
 
 
 if __name__ == "__main__":

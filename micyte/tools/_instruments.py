@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 from .calendar_viewer import TOOL_ID as CALENDAR_TOOL
 from .contacts_manager import CONTACTS
+from .devices import TOOL_ID as DEVICES_TOOL
 from .rolodex import TOOL_ID as ROLODEX_TOOL
 
 
@@ -75,11 +76,21 @@ INSTRUMENTS: tuple[Instrument, ...] = (
     ),
     Instrument(
         instrument_id="rolodex",
-        label="Rolodex",
+        label="Contacts",
         why="everyone this instance deals with, and which sandbox keeps them",
         reads=CONTACTS,
         tool_id=ROLODEX_TOOL,
         icon_id="contacts_manager",
+    ),
+    # The chip of his picture of 2026-12-10, joined on Home to the socket. A device sits
+    # in a sandbox, and this reads the devices of every sandbox together (H4).
+    Instrument(
+        instrument_id="devices",
+        label="Devices",
+        why="every device seated in this instance, what it is, and what it last said",
+        reads="seats",
+        tool_id=DEVICES_TOOL,
+        icon_id="devices",
     ),
     # The DEFAULT instrument (operator depiction 2026-08-21). Its face is NOT a
     # registered micyte tool: it reads facts only the host holds (the contact-card

@@ -30,11 +30,11 @@ manifest produced before the kind marker existed).
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import weakref
 from collections import OrderedDict
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops import field_registry as _fr
@@ -58,9 +58,12 @@ from micyte.core.structures.hops import (
     next_hc_occurrences,
     parse_ic_stamp,
 )
+from micyte.domains.registry import agnet_profiles as _agnet
+from micyte.domains.registry import agnet_vocabulary as _av
+from micyte.engine import Engine, as_engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
-from ._archetype import read_sandboxes_catalog
+from ._archetype import holder_token, read_sandboxes_catalog
 from ._registry import register
 from ._requirements import REGISTRAR
 from ._shared.utilities import as_text as _as_text
@@ -69,21 +72,23 @@ from ._shared.utilities import row_head as _row_head
 _TENANT_DEFAULT = "fnd"
 _SCHEMA = "mycite.v2.portal.workbench.tool.network_map.v1"
 SOURCE_SANDBOX = "registrar"
-#: What the map reads: the registrar, and the channel its ag profiles moved to (2026-08-05).
-MAP_SANDBOXES = (SOURCE_SANDBOX, "agnet")
+#: What the map reads: the registrar (the places, their boundaries and who they are) and AgNet
+#: (the farms, markets and stores on them, and when they are open: 2026-08-05 for the
+#: profiles, 2026-11-30 for the event logs and the vocabulary both are written in).
+MAP_SANDBOXES = (SOURCE_SANDBOX, _av.SANDBOX)
 MANIFEST_NAME = "network_sources"
-_COORD = _fr.marker(_fr.REGISTRAR, "coordinate")       # rf.3-1-1
-_NODE = _fr.marker(_fr.REGISTRAR, "msn_id")            # rf.3-1-2
-_NAME = _fr.marker(_fr.REGISTRAR, "title")             # rf.3-1-3
-_UTC_M = _fr.marker(_fr.REGISTRAR, "utc")              # rf.3-1-6
-_SB = _fr.marker(_fr.REGISTRAR, "mss_source_binary")   # rf.3-1-12
-_LCL = _fr.marker(_fr.REGISTRAR, "lcl_id")             # rf.3-1-13
-_KIND = _fr.marker(_fr.REGISTRAR, "resource_kind")     # rf.3-1-14
-_JURISDICTION = _fr.marker(_fr.REGISTRAR, "jurisdiction_type")   # rf.3-1-10
-_REGION_REF = _fr.marker(_fr.REGISTRAR, "region_polygon_ref")    # rf.3-1-11
-_STAMP = _fr.marker(_fr.REGISTRAR, "ic_stamp")         # rf.3-1-15 (ic-hops cyclical stamp)
-_SPAN = _fr.marker(_fr.REGISTRAR, "tiu_magnitude")     # rf.3-1-16 (tiu span magnitude)
-_DNS = _fr.marker(_fr.REGISTRAR, "dns")                # rf.3-1-9
+_COORD = _fr.marker_in(_fr.REGISTRAR, "coordinate")       # rf.3-1-1
+_NODE = _fr.marker_in(_fr.REGISTRAR, "msn_id")            # rf.3-1-2
+_NAME = _fr.marker_in(_fr.REGISTRAR, "title")             # rf.3-1-3
+_UTC_M = _fr.marker_in(_fr.REGISTRAR, "utc")              # rf.3-1-6
+_SB = _fr.marker_in(_fr.REGISTRAR, "mss_source_binary")   # rf.3-1-12
+_LCL = _fr.marker_in(_fr.REGISTRAR, "lcl_id")             # rf.3-1-13
+_KIND = _fr.marker_in(_fr.REGISTRAR, "resource_kind")     # rf.3-1-14
+_JURISDICTION = _fr.marker_in(_fr.REGISTRAR, "jurisdiction_type")   # rf.3-1-10
+_REGION_REF = _fr.marker_in(_fr.REGISTRAR, "region_polygon_ref")    # rf.3-1-11
+_STAMP = _fr.marker_in(_fr.REGISTRAR, "ic_stamp")         # rf.3-1-15 (ic-hops cyclical stamp)
+_SPAN = _fr.marker_in(_fr.REGISTRAR, "tiu_magnitude")     # rf.3-1-16 (tiu span magnitude)
+_DNS = _fr.marker_in(_fr.REGISTRAR, "dns")                # rf.3-1-9
 # Event kinds, structures, units, classes and ag categories are named by LEAF ORDINAL —
 # the local domain's 2026-09-09 re-rooting kept the numbering and changed every prefix.
 # See micyte/core/datum_ops/event_vocabulary.py.
@@ -103,30 +108,38 @@ ENTITY_CLASS_STYLES: dict[str, dict[str, str]] = {
 _CLASS_ORDER = ("farm", "legal", "administrative", "cooperative", "informal")
 
 # ag-profile category → human label (subtype context; NOT a colour source anymore).
-# The four market-facing (Operation) types are CSA / farmers market / farm stand / market;
-# "food hub" is NOT a distinct type — a grocery/hub is just a "market" (1-2-4).
+# The market-facing (Operation) types are CSA / farmers market / farm stand / market, and a
+# consumer (a grocery store that buys from the network) is one too; "food hub" is NOT a
+# distinct map type — a hub is just a "market".
 _CATEGORY_LABEL = {
     "producer": "Producer", "farmers_market": "Farmers market", "csa": "CSA",
-    "farm_stand": "Farm stand", "market": "Market", "seed_supplier": "Seed supplier",
-    "organization": "Organization", "administrative": "Administrative",
+    "farm_stand": "Farm stand", "market": "Market", "consumer": "Consumer",
+    "seed_supplier": "Seed supplier", "organization": "Organization",
+    "administrative": "Administrative",
 }
 # ag-profile category → SUBSTANCE glyph (nm-ic-*): what the location markets.
 _SUBSTANCE_BY_CATEGORY = {
     "producer": "farm", "farmers_market": "farmers_market", "csa": "csa",
-    "farm_stand": "farm_stand", "market": "grocery", "seed_supplier": "store",
-    "organization": "building", "administrative": "landmark",
+    "farm_stand": "farm_stand", "market": "grocery", "consumer": "grocery",
+    "seed_supplier": "store", "organization": "building", "administrative": "landmark",
 }
-# producer subtype (lcl 1-2-1-N) → a more specific substance glyph.
-# producer subtype (the producer's N-th child) → a more specific substance glyph.
-_PRODUCER_SUBTYPE_ICON = {2: "orchard", 4: "farm_stand", 5: "apiary", 6: "vineyard"}
+# producer subtype LABEL → a more specific substance glyph.
+_PRODUCER_SUBTYPE_ICON = {"orchard": "orchard", "farmstand": "farm_stand", "apiary": "apiary",
+                          "vineyard": "vineyard"}
 # event class ordinal → substance glyph (the venue the recurrence markets).
 EVENT_CLASS_ICON = {1: "farmers_market", 2: "csa", 3: "farm_stand", 4: "grocery", 5: "basket", 6: "ticket"}
 # event class ordinal → the events-list toggle group (the card viewer's type filter).
 EVENT_CLASS_GROUP = {1: "market", 2: "csa", 3: "stand", 4: "store"}
-# ag_profile child ordinal → ag category. 2 = farmers market host, 4 = market (a grocery /
-# "food hub" is just a market — no separate category).
-_CATEGORY_BY_ORDINAL = {1: "producer", 2: "farmers_market", 3: "csa", 4: "market",
-                        5: "seed_supplier", 6: "organization", 7: "administrative"}
+# ag_profile node LABEL → ag category, read deepest first along the reference's label path
+# (``EventVocabulary.category_path``), so a hub's subtype decides before ``hub`` does and a
+# producer subtype falls through to ``producer``. By label, not ordinal: the 2026-11-11
+# regroup (producer / hub / consumer) renumbered every category but the producer.
+_CATEGORY_BY_LABEL = {
+    "producer": "producer", "hub": "market", "farmers_market_host": "farmers_market",
+    "csa_operator": "csa", "food_hub": "market", "consumer": "consumer",
+    "grocery_store": "consumer", "seed_supplier": "seed_supplier",
+    "organization": "organization", "administrative_sponsor": "administrative",
+}
 
 # NETWORK sub-tab sectioning (operator taxonomy). Every entity profile falls in exactly
 # ONE section so the NETWORK tab's Operation / Peer / Logistic sub-tabs partition the
@@ -142,7 +155,7 @@ _CATEGORY_BY_ORDINAL = {1: "producer", 2: "farmers_market", 3: "csa", 4: "market
 #   peer      — everything else: other farms (producers), organizations, administrative
 #     bodies, co-ops and informal entities (the "who" that supports operations).
 NETWORK_SECTIONS = ("operation", "peer", "logistic")
-_OPERATION_CATEGORIES = frozenset({"csa", "farmers_market", "market", "farm_stand"})
+_OPERATION_CATEGORIES = frozenset({"csa", "farmers_market", "market", "farm_stand", "consumer"})
 _LOGISTIC_CATEGORIES = frozenset({"seed_supplier"})
 
 
@@ -273,45 +286,100 @@ def _ring_rows(document: Any) -> list[list]:
     return rings
 
 
-#: Decoded rings memoized PER DOCUMENT OBJECT: ``id(document) -> (weakref, rings)``.
+#: Decoded rings, memoized two ways — by CONTENT when the document names its content, by
+#: OBJECT otherwise.
 #:
 #: Worth having because one agronomics panel build reads the same boundary documents for three
 #: NETWORK sub-tabs. At 466 boundary documents a naive reader did 2,796 ring decodes and 427,584
 #: HOPS coordinate tokens per request — ~17 s, against a 15 s client timeout. Decoding each
 #: document once takes it to ~3 s.
 #:
-#: Keyed on the OBJECT and not on ``document_id``, because a document id is not a content
-#: identity on the write path that matters here: ``replace_authoritative_document`` REQUIRES
-#: ``updated_document.document_id == document_id``, and that is the path the portal Datum
-#: Workbench's row editor takes. An edited boundary therefore keeps its id, and an id-keyed
-#: cache would serve the pre-edit outline for the life of the worker. A replaced document is
-#: always a NEW object — the write drops the catalog cache and the next read rebuilds it — so
-#: object identity is the honest key.
+#: BY CONTENT: ``(document_id, version_hash) -> rings``. A document read through the store's
+#: sandbox door carries the version hash the store recorded for its rows (see
+#: ``AuthoritativeDatumDocument.version_hash``), and that pair names the rows exactly: a store
+#: write that touched something else re-reads the registrar as 2,320 NEW objects with the SAME
+#: pairs, and decodes nothing (measured 2026-10-26: the re-decode was 1.80 s of every daily
+#: rebuild). An edited boundary keeps its id and gets a new hash — a new key, and the old key
+#: is dropped on insert, so the memo holds one generation of rings and not every one it has
+#: seen. ``_RINGS_MAX`` is the backstop for documents that are deleted rather than replaced.
 #:
-#: The weakref is what makes ``id()`` safe, and is also the eviction policy: its callback drops
-#: the entry as the document is collected (before CPython can recycle the address), so an id can
-#: never be reused onto a live entry and the cache cannot outgrow the documents it describes.
-#: Nothing is pinned: the entry holds no strong reference to the document.
+#: BY OBJECT: ``id(document) -> (weakref, rings)``, for a document that carries no version
+#: hash — a hand-built one, or one assembled from the whole-catalog blob, which has no
+#: semantics row in hand. A document id alone is NOT a content identity on the write path that
+#: matters here: ``replace_authoritative_document`` REQUIRES ``updated_document.document_id ==
+#: document_id``, and that was the path the portal Datum Workbench's row editor took until
+#: 2026-11-20 (the door remains for a caller that names the id). A boundary rewritten through it
+#: keeps its id, and an id-keyed cache would serve the pre-edit outline for
+#: the life of the worker. A replaced document is always a NEW object, so object identity is the
+#: honest key when no hash says otherwise. The weakref is what makes ``id()`` safe, and is also
+#: the eviction policy: its callback drops the entry as the document is collected (before
+#: CPython can recycle the address), so an id can never be reused onto a live entry and the
+#: cache cannot outgrow the documents it describes. Nothing is pinned.
+#: Re-entrant: a weakref callback can fire on whichever thread drops the last reference, and
+#: if that is a thread already inside this lock a plain lock would wait on itself.
+_RINGS_LOCK = threading.RLock()
 _RINGS_BY_DOCUMENT: dict[int, tuple[Any, list[list]]] = {}
+_RINGS_BY_VERSION: OrderedDict[tuple[str, str], list[list]] = OrderedDict()
+#: ``document_id -> version_hash`` of the entry held for it, so a new version can drop the old.
+_RINGS_VERSION_BY_ID: dict[str, str] = {}
+#: Every boundary the map draws, with room for the next corpus: 2,345 live (88 counties and
+#: every Ohio municipality). Reached only by documents deleted without a successor.
+_RINGS_MAX = 8192
+
+
+def _content_key(document: Any) -> tuple[str, str] | None:
+    """``(document_id, version_hash)`` when the document carries both, else ``None``."""
+    document_id = _as_text(getattr(document, "document_id", ""))
+    version_hash = _as_text(getattr(document, "version_hash", ""))
+    return (document_id, version_hash) if document_id and version_hash else None
+
+
+def _decode_rings(document: Any) -> list[list]:
+    return _ring_rows(document) or _outer_rings(
+        (getattr(document, "document_metadata", {}) or {}).get("reference_geojson"))
 
 
 def _boundary_rings(document: Any) -> list[list]:
+    content = _content_key(document)
+    if content is not None:
+        with _RINGS_LOCK:
+            held = _RINGS_BY_VERSION.get(content)
+            if held is not None:
+                _RINGS_BY_VERSION.move_to_end(content)
+                return held
+        rings = _decode_rings(document)
+        with _RINGS_LOCK:
+            previous = _RINGS_VERSION_BY_ID.get(content[0])
+            if previous is not None and previous != content[1]:
+                _RINGS_BY_VERSION.pop((content[0], previous), None)
+            _RINGS_VERSION_BY_ID[content[0]] = content[1]
+            _RINGS_BY_VERSION[content] = rings
+            _RINGS_BY_VERSION.move_to_end(content)
+            while len(_RINGS_BY_VERSION) > _RINGS_MAX:
+                old_key, _old = _RINGS_BY_VERSION.popitem(last=False)
+                if _RINGS_VERSION_BY_ID.get(old_key[0]) == old_key[1]:
+                    _RINGS_VERSION_BY_ID.pop(old_key[0], None)
+        return rings
+
     key = id(document)
-    entry = _RINGS_BY_DOCUMENT.get(key)
-    if entry is not None and entry[0]() is document:
-        return entry[1]
-    rings = _ring_rows(document) or _outer_rings(
-        (getattr(document, "document_metadata", {}) or {}).get("reference_geojson"))
+    with _RINGS_LOCK:
+        entry = _RINGS_BY_DOCUMENT.get(key)
+        if entry is not None and entry[0]() is document:
+            return entry[1]
+    rings = _decode_rings(document)
 
     def evict(reference: Any) -> None:
-        held = _RINGS_BY_DOCUMENT.get(key)
-        if held is not None and held[0] is reference:
-            _RINGS_BY_DOCUMENT.pop(key, None)
+        with _RINGS_LOCK:
+            held = _RINGS_BY_DOCUMENT.get(key)
+            if held is not None and held[0] is reference:
+                _RINGS_BY_DOCUMENT.pop(key, None)
 
     try:
-        _RINGS_BY_DOCUMENT[key] = (weakref.ref(document, evict), rings)
+        reference = weakref.ref(document, evict)
     except TypeError:
-        pass  # not weak-referenceable: correctness over the memo
+        return rings  # not weak-referenceable: correctness over the memo
+    with _RINGS_LOCK:
+        _RINGS_BY_DOCUMENT[key] = (reference, rings)
     return rings
 
 
@@ -357,17 +425,18 @@ def _lonlat(coord_token: str) -> tuple[float, float] | None:
 
 
 def _category_for(lcl_node: str, vocabulary: EventVocabulary = LEGACY) -> str:
-    """The ag category of a profile's lcl reference: the ordinal of the ag_profile child it
-    sits under (``1-3-1-2-1-4`` and ``1-2-1-4`` are both producer/farmstand)."""
-    below = vocabulary.below("category", lcl_node)
-    return _CATEGORY_BY_ORDINAL.get(below[0] if below else 0, "organization")
+    """The ag category of a profile's lcl reference, by the deepest label on its path that
+    names one (``1-3-1-2-1-4`` and ``1-2-1-4`` are both producer/farmstand)."""
+    for label in reversed(vocabulary.category_path(lcl_node)):
+        if label in _CATEGORY_BY_LABEL:
+            return _CATEGORY_BY_LABEL[label]
+    return "organization"
 
 
 def _producer_subtype_icon(lcl_node: str, vocabulary: EventVocabulary = LEGACY) -> str:
-    """The producer subtype's glyph, or ``""``: the second ordinal under the ag_profile root
-    when the first is the producer (1)."""
-    below = vocabulary.below("category", lcl_node)
-    return _PRODUCER_SUBTYPE_ICON.get(below[1], "") if below[:1] == (1,) and len(below) >= 2 else ""
+    """The producer subtype's glyph, or ``""``: the label one below ``producer``."""
+    path = vocabulary.category_path(lcl_node)
+    return _PRODUCER_SUBTYPE_ICON.get(path[1], "") if path[:1] == ("producer",) and len(path) >= 2 else ""
 
 
 def _time_range_text(hour: int, minute: int, span_minutes: int) -> str:
@@ -381,7 +450,8 @@ def _time_range_text(hour: int, minute: int, span_minutes: int) -> str:
 _LOG_DOC_STRUCTURE_ORDINAL = {"qc_log": STRUCTURE_QC, "hc_log": STRUCTURE_HC, "lc_log": 4}
 
 
-def iter_event_log_entries(doc: Any, vocabulary: EventVocabulary = LEGACY) -> list[dict[str, Any]]:
+def iter_event_log_entries(doc: Any, vocabulary: EventVocabulary = LEGACY,
+                           markers: _av.EventMarkers | None = None) -> list[dict[str, Any]]:
     """Parsed event entries of one event-log document, tolerant of both shapes:
 
     * ``7-3-N`` entries (the per-chronology ``qc_log``/``hc_log``/``lc_log`` docs,
@@ -396,14 +466,17 @@ def iter_event_log_entries(doc: Any, vocabulary: EventVocabulary = LEGACY) -> li
     exporter — keep it dependency-light and pure.
 
     ``vocabulary`` says where kinds, structures and units live in the tree the log belongs
-    to (``EventVocabulary.from_log``); the default is the pre-2026-09-09 shape.
+    to (``EventVocabulary.from_log``); the default is the pre-2026-09-09 shape. ``markers``
+    are the cells' markers in the log's own sandbox's numbering (``agnet_vocabulary.markers_of``
+    by default): AgNet's logs speak farm's, where the subject is ``rf.3-1-4``, not ``rf.3-1-2``.
     """
+    m = markers or _av.markers_of(doc)
     type_lcl: dict[str, str] = {}
     for r in getattr(doc, "rows", ()) or ():
         addr = _as_text(getattr(r, "datum_address", ""))
         if addr.startswith("4-2-"):
             pairs = _pairs(_row_head(r))
-            lcl = next((c for c in pairs.get(_LCL, []) if vocabulary.is_("class", c)), "")
+            lcl = next((c for c in pairs.get(m.lcl, []) if vocabulary.is_("class", c)), "")
             if lcl:
                 type_lcl[addr.rsplit("-", 1)[-1]] = lcl
     doc_structure_ordinal = _LOG_DOC_STRUCTURE_ORDINAL.get(_doc_name(doc), 0)
@@ -417,15 +490,15 @@ def iter_event_log_entries(doc: Any, vocabulary: EventVocabulary = LEGACY) -> li
         if not (addr.startswith("7-3-") or (addr.startswith("4-") and not addr.startswith("4-2-"))):
             continue
         pairs = _pairs(_row_head(r))
-        node = pairs.get(_NODE, [""])[0]
-        lcls = pairs.get(_LCL, [])
+        node = pairs.get(m.msn_id, [""])[0]
+        lcls = pairs.get(m.lcl, [])
         kind_ref = pairs.get("6-1-1", [""])[0]
         if not node or not (lcls or kind_ref):
             continue
         event_class = (type_lcl.get(kind_ref, vocabulary.node("class", int(kind_ref)) if kind_ref.isdigit() else "")
                        or next((c for c in lcls if vocabulary.is_("class", c)), ""))
         try:
-            span = int(pairs.get(_SPAN, ["0"])[0] or 0)
+            span = int(pairs.get(m.span, ["0"])[0] or 0)
         except ValueError:
             span = 0
         entries.append({
@@ -437,11 +510,11 @@ def iter_event_log_entries(doc: Any, vocabulary: EventVocabulary = LEGACY) -> li
             "event_class": event_class,
             "event_kind": next((c for c in lcls if vocabulary.is_("kind", c)), ""),
             "structure": next((c for c in lcls if vocabulary.is_("structure", c)), "") or doc_structure,
-            "stamps": pairs.get(_STAMP, []),
+            "stamps": pairs.get(m.stamp, []),
             "span": span,
             "span_unit": next((c for c in lcls if vocabulary.is_("unit", c)), ""),
-            "coord": pairs.get(_COORD, [""])[0],
-            "title": pairs.get(_NAME, [""])[0],
+            "coord": pairs.get(m.coordinate, [""])[0],
+            "title": pairs.get(m.title, [""])[0],
         })
     return entries
 
@@ -511,6 +584,7 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
     admin_nodes: set[str] = set()
     jurisdiction_of: dict[str, str] = {}
     entity_class: dict[str, str] = {}
+    entity_dns: dict[str, str] = {}
     for doc_name in ("legal_entity", "administrative_entity"):
         d = by_name.get(doc_name)
         for r in (getattr(d, "rows", ()) or ()) if d is not None else ():
@@ -529,45 +603,52 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
                     jurisdiction_of.setdefault(region_ref, pairs.get(_JURISDICTION, [""])[0])
             elif _LCL in pairs:
                 entity_class.setdefault(node, pairs[_LCL][0])
-    host_profile_cats: dict[str, list[str]] = {}
-    # Where the event vocabulary and the ag categories live in THIS tree (by label); the
-    # legacy shape for a corpus whose tree predates the labels. Built before anything
-    # categorizes a profile or an event.
-    lcl_doc = next((by_name[n] for n in LOCAL_DOMAIN_NAMES if n in by_name), None)
-    vocabulary = EventVocabulary.from_log(_ld.read_log(lcl_doc)) if lcl_doc is not None else LEGACY
-    profiles_doc = by_name.get("fnd_ag_profiles")
-    if profiles_doc is None:
-        # The ag profiles moved to agnet/member_ag_profiles (2026-08-05); the
-        # registrar name above stays as the first lookup for a still/cached corpus
-        # that predates the move. Without this the map lost its ag-profile colour
-        # classes silently — `profiles_doc is None` renders, just wrong.
-        profiles_doc = next(
-            (d for d in docs
-             if ".agnet.member_ag_profiles." in _as_text(getattr(d, "document_id", ""))),
-            None)
-    for r in (getattr(profiles_doc, "rows", ()) or ()) if profiles_doc is not None else ():
+            if doc_name == "legal_entity" and pairs.get(_DNS, [""])[0]:
+                entity_dns.setdefault(node, pairs[_DNS][0])
+    # The card's own label is the name a profile shows when it keeps none of its own: the
+    # registrar holds the title, and a profile no longer repeats it (2026-11-12).
+    card_name: dict[str, str] = {}
+    for r in (getattr(by_name.get("registry"), "rows", ()) or ()):
         pairs = _pairs(_row_head(r))
-        node, lcl_node = pairs.get(_NODE, [""])[0], pairs.get(_LCL, [""])[0]
-        # The rows still carry the pre-2026-09-09 numbering (1-2-K); translated into
-        # THIS tree's, or nothing classifies and every host reads "organization".
-        lcl_node = vocabulary.translate(lcl_node)
-        if node and lcl_node:
-            host_profile_cats.setdefault(node, []).append(_category_for(lcl_node, vocabulary))
+        node = pairs.get(_NODE, [""])[0]
+        if node:
+            card_name.setdefault(node, _row_label(r))
+            if pairs.get(_DNS, [""])[0]:
+                entity_dns.setdefault(node, pairs[_DNS][0])
+    host_profile_cats: dict[str, list[str]] = {}
+    # TWO trees (2026-11-30). The registrar's names what kind of party an msn is (legal,
+    # informal, cooperative, administrative): `entity_kind_of` below. AgNet's names what a
+    # profile is (producer, hub, consumer) and the event vocabulary its logs are written in.
+    # Neither falls back to the other: a profile typed by a node AgNet's tree does not hold
+    # reads "organization", which is the defect showing rather than hidden.
+    lcl_doc = next((by_name[n] for n in LOCAL_DOMAIN_NAMES if n in by_name), None)
+    entity_vocabulary = (EventVocabulary.from_log(_ld.read_log(lcl_doc))
+                         if lcl_doc is not None else LEGACY)
+    farm_tree = _av.local_domain(docs)
+    vocabulary = _av.vocabulary_of(farm_tree)
+    # AgNet's profile document, through its own reader and in its own numbering (2026-11-12;
+    # it was found by a substring of `member_ag_profiles`' id and read in the registrar's).
+    profile_doc = _agnet.profile_document(docs)
+    for profile in _agnet.read_profiles(profile_doc):
+        lcl_node = vocabulary.translate(profile.entity_kind)
+        if lcl_node:
+            host_profile_cats.setdefault(profile.msn_id, []).append(
+                _category_for(lcl_node, vocabulary))
 
     def entity_kind_of(node: str) -> str:
         """The marker GLYPH class: administrative / community / cooperative by entity
-        class; hub when the entity IS a market/grocery storefront (1-2-4 — fresh_fork,
-        purple_brown_farm_store); farm when the entity works the land (producer or
+        class; hub when the entity IS a market/grocery storefront (a food hub — fresh_fork,
+        purple_brown_farm_store — or a consumer grocery); farm when the entity works the land (producer or
         csa profile); else a legal organization."""
         if node in admin_nodes:
             return "administrative"
-        cls = vocabulary.below("entity", entity_class.get(node, ""))
+        cls = entity_vocabulary.below("entity", entity_class.get(node, ""))
         if cls[:1] == (2,):            # informal
             return "community"
         if cls[:2] == (1, 4):          # legal / cooperative
             return "cooperative"
         cats = host_profile_cats.get(node, [])
-        if "market" in cats:
+        if "market" in cats or "consumer" in cats:
             return "hub"
         if "producer" in cats or "csa" in cats:
             return "farm"
@@ -580,100 +661,101 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
         override = _HOST_CLASS_OVERRIDE.get(_owner_slug(label))
         return override or _KIND_TO_CLASS.get(entity_kind_of(node), "legal")
 
-    # lcl labels for profile subtypes / event classes / cadence
-    lcl_label: dict[str, str] = {}
-    for r in (getattr(lcl_doc, "rows", ()) or ()) if lcl_doc is not None else ():
-        pairs = _pairs(_row_head(r))
-        node = pairs.get(_LCL, [""])[0]
-        if node:
-            lcl_label[node] = _row_label(r)
+    # AgNet's labels for profile subtypes / event classes / cadence
+    lcl_label: dict[str, str] = ({str(node): str(getattr(entry, "label", "") or "")
+                                  for node, entry in _ld.read_log(farm_tree).entries.items()}
+                                 if farm_tree is not None else {})
 
     features: list[dict[str, Any]] = []
     profiles: list[dict[str, Any]] = []
+    unlocated: list[dict[str, Any]] = []
     events: list[dict[str, Any]] = []
-    event_docs: list[Any] = []
-    rendered = 0
+    # AgNet's logs, by name in AgNet's sandbox (2026-11-30): the registrar's manifest
+    # declares the places it publishes, and a farm's hours are not one of them.
+    event_docs: list[Any] = _av.event_logs(docs)
+    rendered = len(event_docs)
     for res in resources:
         doc = resolution.document(res["name"])
-        if doc is None:
+        if doc is None or res["kind"] != "boundary":
             continue
-        if res["kind"] == "boundary":
-            rings = _boundary_rings(doc)
-            if not rings:
+        rings = _boundary_rings(doc)
+        if not rings:
+            continue
+        rendered += 1
+        level = "county" if len(res["name"].split("-")) == 5 else "community"
+        for j, ring in enumerate(rings):
+            clean = [[c[0], c[1]] for c in ring if isinstance(c, (list, tuple)) and len(c) >= 2]
+            if len(clean) < 3:
                 continue
-            rendered += 1
-            level = "county" if len(res["name"].split("-")) == 5 else "community"
-            for j, ring in enumerate(rings):
-                clean = [[c[0], c[1]] for c in ring if isinstance(c, (list, tuple)) and len(c) >= 2]
-                if len(clean) < 3:
-                    continue
-                if clean[0] != clean[-1]:
-                    clean.append(clean[0])
-                features.append({
-                    "type": "Feature",
-                    "id": f"{res['name']}:{j}",
-                    "geometry": {"type": "Polygon", "coordinates": [clean]},
-                    "properties": {"kind": "parcel", "level": level,
-                                   "label": node_label.get(res["name"], res["name"]),
-                                   # gazetteer node (county boundaries are depth-5) so the
-                                   # client can bounds-fit the view to selected counties.
-                                   "node": res["name"],
-                                   # What KIND of jurisdiction this outline is. A township and
-                                   # the village carved out of it overlap by design, so the
-                                   # reader needs to know which is which to read the overlap.
-                                   "jurisdiction": jurisdiction_of.get(res["name"], ""),
-                                   "region_node": res["name"] if level == "county" else "",
-                                   "source_binary": res["source_binary"]},
-                })
-        elif res["kind"] == "profiles":
-            rendered += 1
-            for r in getattr(doc, "rows", ()) or ():
-                pairs = _pairs(_row_head(r))
-                node = pairs.get(_NODE, [""])[0]
-                written = pairs.get(_LCL, [""])[0]
-                lcl_node = vocabulary.translate(written)
-                lonlat = _lonlat(pairs.get(_COORD, [""])[0])
-                if not node or not lcl_node or lonlat is None:
-                    continue
-                category = _category_for(lcl_node, vocabulary)
-                icon = _substance_for_profile(lcl_node, vocabulary)   # WHAT it markets → glyph
-                if icon == "farm_stand" and category == "producer":
-                    # Entity-LEVEL farm-stand profiles (lcl 1-2-1-4 subtype)
-                    # present as farm stands EVERYWHERE — TYPE facet, chip and
-                    # section must all read "Farm stand", never "Producer" —
-                    # so the category follows the glyph coercion.
-                    category = "farm_stand"
-                region_node, region_label = region_of(node)
-                county_node, county_label = county_of(node)
-                kind = entity_kind_of(node)
-                cls = color_class(node, _row_label(r))  # WHO drives it → colour
-                cls_style = ENTITY_CLASS_STYLES.get(cls, ENTITY_CLASS_STYLES["legal"])
-                profiles.append({
-                    "label": _row_label(r),
-                    "name": pairs.get(_NAME, [_row_label(r)])[0],
-                    "msn_node": node,
-                    # unique row address within fnd_ag_profiles — lets the registrar
-                    # tool address this exact profile for detail + edit (msn is NOT unique).
-                    "datum_address": _as_text(getattr(r, "datum_address", "")),
-                    "lcl_node": written,
-                    "category": category,
-                    "category_label": _CATEGORY_LABEL.get(category, category),
-                    "color_class": cls,
-                    "color_class_label": cls_style["label"],
-                    "subtype": lcl_label.get(lcl_node, ""),
-                    "entity_kind": kind,
-                    "region_node": region_node,
-                    "region": region_label,
-                    "county_node": county_node,
-                    "county": county_label,
-                    "lon": lonlat[0], "lat": lonlat[1],
-                    "color": cls_style["color"],      # brand class colour
-                    "icon": icon,
-                    "dns": pairs.get(_DNS, [""])[0],
-                })
-        elif res["kind"] == "events":
-            rendered += 1
-            event_docs.append(doc)
+            if clean[0] != clean[-1]:
+                clean.append(clean[0])
+            features.append({
+                "type": "Feature",
+                "id": f"{res['name']}:{j}",
+                "geometry": {"type": "Polygon", "coordinates": [clean]},
+                "properties": {"kind": "parcel", "level": level,
+                               "label": node_label.get(res["name"], res["name"]),
+                               # gazetteer node (county boundaries are depth-5) so the
+                               # client can bounds-fit the view to selected counties.
+                               "node": res["name"],
+                               # What KIND of jurisdiction this outline is. A township and
+                               # the village carved out of it overlap by design, so the
+                               # reader needs to know which is which to read the overlap.
+                               "jurisdiction": jurisdiction_of.get(res["name"], ""),
+                               "region_node": res["name"] if level == "county" else "",
+                               "source_binary": res["source_binary"]},
+            })
+    if profile_doc is not None:
+        rendered += 1
+        for p in _agnet.read_profiles(profile_doc):
+            node, written = p.msn_id, p.entity_kind
+            lcl_node = vocabulary.translate(written)
+            lonlat = _agnet.lonlat(p.coordinate)
+            if not node or not lcl_node:
+                continue
+            category = _category_for(lcl_node, vocabulary)
+            icon = _substance_for_profile(lcl_node, vocabulary)   # WHAT it markets → glyph
+            if icon == "farm_stand" and category == "producer":
+                # Entity-LEVEL farm-stand profiles (lcl 1-2-1-4 subtype)
+                # present as farm stands EVERYWHERE — TYPE facet, chip and
+                # section must all read "Farm stand", never "Producer" —
+                # so the category follows the glyph coercion.
+                category = "farm_stand"
+            region_node, region_label = region_of(node)
+            county_node, county_label = county_of(node)
+            kind = entity_kind_of(node)
+            cls = color_class(node, p.label)  # WHO drives it → colour
+            cls_style = ENTITY_CLASS_STYLES.get(cls, ENTITY_CLASS_STYLES["legal"])
+            # A row with no coordinate is still a node in the network: its msn says
+            # which county and municipality it is filed under, so it COUNTS there. It
+            # used to be dropped here without a word, which made every count on the
+            # map a count of coordinates. It goes to `unlocated`, not `profiles`, so
+            # nothing that projects a profile ever meets a missing coordinate.
+            (profiles if lonlat is not None else unlocated).append({
+                "label": p.label,
+                "name": p.title or _agnet.display_name(
+                    card_name.get(node) or entity_name.get(node) or p.label),
+                "msn_node": node,
+                # unique row address within agnet_profiles — lets AgNet Profiles
+                # tool address this exact profile for detail + edit (msn is NOT unique).
+                "datum_address": p.datum_address,
+                "lcl_node": written,
+                "category": category,
+                "category_label": _CATEGORY_LABEL.get(category, category),
+                "color_class": cls,
+                "color_class_label": cls_style["label"],
+                "subtype": lcl_label.get(lcl_node, ""),
+                "entity_kind": kind,
+                "region_node": region_node,
+                "region": region_label,
+                "county_node": county_node,
+                "county": county_label,
+                "lon": lonlat[0] if lonlat else None,
+                "lat": lonlat[1] if lonlat else None,
+                "color": cls_style["color"],      # brand class colour
+                "icon": icon,
+                "dns": entity_dns.get(node, ""),
+            })
 
     # events: parsed AFTER the resource loop over the UNION of all event-log docs
     # (qc_log / hc_log / lc_log — legacy `calendar` parses identically). Closures are
@@ -791,7 +873,7 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
     # NETWORK sub-tab sectioning: TAG each profile and each event here, in the base. The
     # filtering itself is `section_view`'s job, because three sub-tabs want three different
     # slices of this one build.
-    for p in profiles:
+    for p in profiles + unlocated:
         p["section"] = _section_for(p["category"], p["icon"])
     for e in events:
         e["section"] = "operation"  # every cyclical event is a public food-access recurrence
@@ -802,7 +884,10 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
         "sandbox_id": sandbox_id,
         "source_sandbox": SOURCE_SANDBOX,
         "manifest_document_id": _as_text(manifest.document_id),
-        "resource_count": len(resources),
+        # The manifest's places, and AgNet's documents where they were found: those are read
+        # by name, not declared (2026-11-30), so a count of declarations alone would let the
+        # rendered count exceed it.
+        "resource_count": len(resources) + len(event_docs) + (profile_doc is not None),
         "rendered_resource_count": rendered,
         # What the manifest declares and how far it can be trusted. Stated rather
         # than assumed: before this, a pin that had drifted rendered identically to
@@ -812,6 +897,8 @@ def build_network_map_base(docs: list[Any], *, sandbox_id: str,
         "feature_collection": {"type": "FeatureCollection", "features": features},
         "feature_count": len(features),
         "profiles": profiles,
+        # Profiles whose row carries no coordinate: counted by their msn, never drawn.
+        "unlocated": unlocated,
         "events": events,
         # Per-log entry accounting, so a schedule view can say what it read rather than leave
         # "55 events" to be taken on trust. An empty log still appears with zeros: a document
@@ -841,20 +928,24 @@ def section_view(base: dict[str, Any], section: str | None = None) -> dict[str, 
     if base.get("error"):
         return dict(base)
     profiles = list(base.get("profiles") or ())
+    unlocated = list(base.get("unlocated") or ())
     events = list(base.get("events") or ())
     if section:
         profiles = [p for p in profiles if p.get("section") == section]
+        unlocated = [p for p in unlocated if p.get("section") == section]
         events = [e for e in events if e.get("section") == section]
 
-    # per-CSA widget: each csa_operator profile + its csa_pickup (lcl 1-3-2) events,
+    # per-CSA widget: each csa_operator profile + its csa pickup events (class ordinal 2),
     # joined by the host msn node. Rendered as a card strip below the map + events list.
-    # Accent = the host entity's class colour (same rule as the map).
+    # Accent = the host entity's class colour (same rule as the map). By the event's GROUP,
+    # which keys on the class ordinal: the address `1-3-2` this compared against is the
+    # pre-2026-09-09 one, so on every migrated tree no pickup ever attached.
     csa_widgets = [
         {"label": p["label"], "name": p["name"], "msn_node": p["msn_node"],
          "region": p["region"], "region_node": p["region_node"], "dns": p["dns"],
          "color": p["color"], "light": p["color"],
          "pickups": [e for e in events
-                     if e["host_node"] == p["msn_node"] and e["event_class"] == "1-3-2"]}
+                     if e["host_node"] == p["msn_node"] and e["event_group"] == "csa"]}
         for p in sorted(profiles, key=lambda x: x["name"])
         if p["category"] == "csa"
     ]
@@ -878,6 +969,7 @@ def section_view(base: dict[str, Any], section: str | None = None) -> dict[str, 
         **base,
         "profiles": profiles,
         "profile_count": len(profiles),
+        "unlocated": unlocated,
         "events": events,
         "event_count": len(events),
         "csa_widgets": csa_widgets,
@@ -919,51 +1011,186 @@ def build_network_map_payload(docs: list[Any], *, sandbox_id: str,
 #: The section-independent base, remembered per store version, sandbox and DAY. The base
 #: is the expensive half — the manifest walk, the gazetteer, the decoded boundary geometry
 #: (518 features, 3.2 MB) — and it depends on the store and on ``now`` only through
-#: ``now.date()`` (the open windows and next occurrences). So the key is the store's
-#: identity, the sandbox, the instance scope and today's date; a write or a new day is a
-#: new key. Two entries. `section_view` never mutates the base it is handed.
+#: ``now.date()``: the events' open windows and next occurrences are computed INTO the
+#: base (``section_view`` only filters them). So the key is the store's identity, the
+#: sandbox, the msn token the store resolves for the map's sandboxes and today's date; a
+#: write or a new day is a new key. Two entries. `section_view` never mutates the base it
+#: is handed.
+#:
+#: KEYED ON THE HOLDER TOKEN, NOT THE REQUEST'S INSTANCE (2026-10-27). The store's own rule
+#: (`datum_store._scoped_msn_for`) reads a sandbox one instance holds without an msn,
+#: whatever the scope says, and `registrar` and `agnet` have one holder — so the base built
+#: under a client's scope is byte-identical to the one built under the portal's (same
+#: documents, same objects, same ground hash; measured). Keyed on the active msn, the boot
+#: warm filled the portal's key only and the demo's visit, which arrives from a client's
+#: profile page with that client's ``msn_filter``, built the whole base again on the request
+#: thread (0.31 s, plus 0.36 s re-serializing the ground behind a second object of the same
+#: content) — and two instances across a day change
+#: did not fit in two entries, so the held-base promise broke for the operator as soon as
+#: a second instance rendered the map. `_archetype.holder_token` is that rule, memoised per
+#: store version; a sandbox several instances hold still splits the key by the scoped msn.
+#:
+#: THE STORE'S VERSION is its `memo_stamp` (the main file's mtime and the door version every
+#: door raises in its own commit), taken once per call for the token and the key alike. The
+#: mtime alone was the version until side-2026-11-03-0006, and a door write another process
+#: made while any other connection held the store open left it where it was: the commit
+#: stays in the WAL until a checkpoint, so the key never missed and the base never rebuilt.
+#: A version that cannot be read builds inline and keeps nothing.
+#:
+#: SERVED STALE WHILE IT REBUILDS (2026-10-26). A key that misses while a base for the same
+#: (store, sandbox, holder token) is held — a new UTC day, or the daily analytics append that
+#: moves the store's mtime — answers with the held base at once and rebuilds under the new
+#: key on ONE background thread; the next request finds the fresh one. Before this, the
+#: operator's three real visits in nine days paid 11 s, 5 s and 5 s on the shell POST,
+#: every one a build on the request thread (evidence/demo-readiness-director-2026-10-26/
+#: streams/network.md). What a held base can be wrong about is bounded: a document written
+#: since (one request late) and the event windows of the day before. The ground it names is
+#: content-addressed and held four deep (``network_ground._GROUNDS_MAX``), so a renderer
+#: that fetches it still gets it. The first-ever render — nothing held — builds inline, as
+#: it always did. A rebuild that fails logs and leaves the held base in service; the next
+#: miss schedules another.
 _BASE_LOCK = threading.Lock()
-_BASE: OrderedDict[tuple[str, int, str, str, str], dict[str, Any]] = OrderedDict()
+_BaseKey = tuple[str, tuple[int, int] | None, str, str, str]
+_BASE: OrderedDict[_BaseKey, dict[str, Any]] = OrderedDict()
 _BASE_MAX = 2
+#: The keys with a rebuild in flight, each with its thread: one per key, under `_BASE_LOCK`.
+_BASE_REBUILDING: dict[_BaseKey, threading.Thread] = {}
+_log = logging.getLogger(__name__)
+
+
+def _identity_of(engine: Engine) -> tuple[str, tuple[int, int] | None]:
+    """The store's `_store_identity` (path, version); ``("", None)`` with no store."""
+    engine = as_engine(engine)
+    if not engine.configured:
+        return ("", None)
+    return engine.identity()
+
+
+def _base_key(
+    engine: Engine, *, sandbox_id: str, token: str, now: datetime,
+    identity: tuple[str, tuple[int, int] | None] | None = None,
+) -> _BaseKey:
+    """``(store path, store version, sandbox, holder token, day)`` — ``token`` is what
+    `holder_token` resolved for the map's sandboxes, blank while one instance holds each;
+    the version is the store's `memo_stamp` (``identity``, when the caller took it), or
+    ``None`` when it cannot be read."""
+    engine = as_engine(engine)
+    if identity is None:
+        identity = _identity_of(engine)
+    return (identity[0], identity[1], _as_text(sandbox_id), _as_text(token), now.date().isoformat())
+
+
+def _held_base_for(key: _BaseKey) -> dict[str, Any] | None:
+    """The most recently used base for the same store, sandbox and holder token — any
+    version, any day. Under `_BASE_LOCK`."""
+    for held in reversed(_BASE):
+        if held[0] == key[0] and held[2:4] == key[2:4]:
+            return _BASE[held]
+    return None
+
+
+def _remember_base(key: _BaseKey, base: dict[str, Any]) -> None:
+    """Hold ``base`` under ``key``, dropping the superseded version of the same store, sandbox,
+    holder token and day. Under `_BASE_LOCK`."""
+    for stale in [k for k in _BASE if k[0] == key[0] and k[2:] == key[2:] and k[1] != key[1]]:
+        _BASE.pop(stale, None)
+    _BASE[key] = base
+    _BASE.move_to_end(key)
+    while len(_BASE) > _BASE_MAX:
+        _BASE.popitem(last=False)
+
+
+def _build_base(
+    engine: Engine, *, sandbox_id: str, now: datetime
+) -> tuple[dict[str, Any], bool]:
+    """``(base, answers)`` — the base, and whether it answers for the store. A read failure
+    does not: nothing was seen, so nothing is known. An error base from a store that HAS been
+    read (no manifest in it) does: the store has not changed, so neither has the answer, and
+    a write that adds the manifest is a new key."""
+    # The registrar AND the channel the ag profiles moved to (2026-08-05). Read from the
+    # registrar alone, the profiles resource resolved to nothing and the live map drew no
+    # profile at all (measured 2026-10-11).
+    engine = as_engine(engine)
+    docs, err = read_sandboxes_catalog(
+        engine, tenant_id=_TENANT_DEFAULT, sandboxes=MAP_SANDBOXES)
+    if err:
+        return _error(err), False
+    return build_network_map_base(docs, sandbox_id=sandbox_id, now=now), True
+
+
+def _rebuild_base(
+    engine: Engine, key: _BaseKey, *, sandbox_id: str, now: datetime
+) -> None:
+    """The background half: build under ``key`` and replace what is held. Runs under the
+    holder token the key names — a thread starts with no scope, and every sandbox read below
+    resolves its instance from the scope: a blank token clears it, which is what a sandbox
+    one instance holds reads under anyway; an msn re-enters the scope a sandbox several
+    hold needs."""
+    engine = as_engine(engine)
+    from micyte.core.instance_scope import use_instance
+
+    try:
+        with use_instance(key[3]):
+            base, answers = _build_base(engine, sandbox_id=sandbox_id, now=now)
+        if answers:
+            with _BASE_LOCK:
+                _remember_base(key, base)
+        else:
+            _log.warning("network_map base rebuild read nothing (%s); the held base stays",
+                         base.get("error"))
+    except Exception:
+        _log.exception("network_map base rebuild failed; the held base stays in service")
+    finally:
+        with _BASE_LOCK:
+            _BASE_REBUILDING.pop(key, None)
 
 
 def remembered_network_map_base(
-    authority_db_file: Any, *, sandbox_id: str, now: datetime | None = None
+    engine: Engine, *, sandbox_id: str, now: datetime | None = None
 ) -> dict[str, Any]:
-    """`build_network_map_base` over the registrar sandbox, once per (store, day)."""
-    from micyte.core.instance_scope import active_instance_msn
-
+    """`build_network_map_base` over the registrar sandbox, once per (store, day) — and the
+    held base, served while the next one builds behind it. Keyed on the msn token the store
+    resolves for the map's sandboxes, so a visit under any instance finds the base the warm
+    built while one instance holds them."""
+    engine = as_engine(engine)
     now = now or datetime.now(UTC)
-    path = Path(str(authority_db_file)) if authority_db_file is not None else None
-    try:
-        identity = (str(path.resolve()), int(path.stat().st_mtime_ns)) if path else ("", 0)
-    except OSError:
-        identity = (str(path), 0)
-    key = (identity[0], identity[1], _as_text(sandbox_id), active_instance_msn() or "",
-           now.date().isoformat())
+    # ONE version of the store for the holder token and the key, taken before any read.
+    identity = _identity_of(engine)
+    key = _base_key(
+        engine, sandbox_id=sandbox_id, now=now, identity=identity,
+        token=holder_token(engine, tenant_id=_TENANT_DEFAULT,
+                           sandboxes=MAP_SANDBOXES, identity=identity))
+    if key[1] is None:
+        # The store's version cannot be read: no held base can be said to answer for it,
+        # and nothing built now can be kept under a version. Built inline, kept nowhere.
+        base, _answers = _build_base(engine, sandbox_id=sandbox_id, now=now)
+        return base
+    rebuild: threading.Thread | None = None
     with _BASE_LOCK:
         hit = _BASE.get(key)
         if hit is not None:
             _BASE.move_to_end(key)
-    if hit is not None:
-        return hit
-    # The registrar AND the channel the ag profiles moved to (2026-08-05). Read from the
-    # registrar alone, the profiles resource resolved to nothing and the live map drew no
-    # profile at all (measured 2026-10-11).
-    docs, err = read_sandboxes_catalog(
-        authority_db_file, tenant_id=_TENANT_DEFAULT, sandboxes=MAP_SANDBOXES)
-    if err:
-        return _error(err)
-    base = build_network_map_base(docs, sandbox_id=sandbox_id, now=now)
-    # An error base (no manifest in this store) is remembered too: the store has not
-    # changed, so neither has the answer, and a write that adds the manifest is a new key.
-    with _BASE_LOCK:
-        for stale in [k for k in _BASE if k[0] == key[0] and k[2:] == key[2:] and k[1] != key[1]]:
-            _BASE.pop(stale, None)
-        _BASE[key] = base
-        _BASE.move_to_end(key)
-        while len(_BASE) > _BASE_MAX:
-            _BASE.popitem(last=False)
+            return hit
+        held = _held_base_for(key)
+        if held is not None and key not in _BASE_REBUILDING:
+            rebuild = threading.Thread(
+                target=_rebuild_base, args=(engine, key),
+                kwargs={"sandbox_id": sandbox_id, "now": now},
+                name="network-map-base-rebuild", daemon=True)
+            _BASE_REBUILDING[key] = rebuild
+    if held is not None:
+        if rebuild is not None:
+            try:
+                rebuild.start()
+            except RuntimeError:
+                with _BASE_LOCK:
+                    _BASE_REBUILDING.pop(key, None)
+                _log.exception("network_map base rebuild could not start; the held base stays")
+        return held
+    base, answers = _build_base(engine, sandbox_id=sandbox_id, now=now)
+    if answers:
+        with _BASE_LOCK:
+            _remember_base(key, base)
     return base
 
 
@@ -980,8 +1207,9 @@ class NetworkMapViewer:
     applies_to_archetype: tuple[str, ...] = ()
     applies_to_source_kind: tuple[str, ...] = ()
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
         network_base: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -995,7 +1223,7 @@ class NetworkMapViewer:
         if network_base is not None:
             return section_view(network_base, section)
         return section_view(
-            remembered_network_map_base(authority_db_file, sandbox_id=sandbox_id), section)
+            remembered_network_map_base(engine, sandbox_id=sandbox_id), section)
 
 
 register(NetworkMapViewer())

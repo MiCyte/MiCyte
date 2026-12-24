@@ -142,7 +142,8 @@ class ThePointTests(unittest.TestCase):
 
 
 class WhatTheGrammarRefusesTests(unittest.TestCase):
-    """One M, only A. A grammar that accepts what it cannot re-emit is a lossy parser."""
+    """One M, then A and L, Z last. A grammar that accepts what it cannot re-emit is a
+    lossy parser."""
 
     def test_a_second_M_is_a_second_PATH(self) -> None:
         with self.assertRaises(GlyphError) as caught:
@@ -154,9 +155,9 @@ class WhatTheGrammarRefusesTests(unittest.TestCase):
             parse_path_data("M0 0 C1 1 2 2 3 3")
         self.assertIn("C", str(caught.exception))
 
-    def test_a_close_is_refused_and_NAMED(self) -> None:
+    def test_a_close_before_the_end_is_refused_and_NAMED(self) -> None:
         with self.assertRaises(GlyphError) as caught:
-            parse_path_data("M0 0 A1 1 0 0 0 1 1 Z")
+            parse_path_data("M0 0 A1 1 0 0 0 1 1 Z L5 5")
         self.assertIn("Z", str(caught.exception))
 
     def test_a_path_that_does_not_open_with_M(self) -> None:
@@ -283,6 +284,12 @@ class TheArchetypeFoldReachesLayerFourTests(unittest.TestCase):
         but only while no other namespace declares an address the old fold called a
         position. The day one does, its documents' signatures move and every archetype
         binding for that sandbox has to be re-derived.
+
+        Unless the namespace arrives WITH its sandbox: a field resolves against the
+        sandbox's own namespace, so a declaration made before the sandbox's first document
+        moves no signature anywhere. THEME is that case (2026-11-25): its colour is
+        five deep, and no store held a ``theme`` sandbox before the library's writer,
+        which refuses a store that does. A namespace added to this set must be one too.
         """
         from micyte.core.datum_ops import field_registry as fr
 
@@ -293,4 +300,4 @@ class TheArchetypeFoldReachesLayerFourTests(unittest.TestCase):
             for field, address in fields.items()
             if not address.startswith("3-1-")
         }
-        self.assertEqual(outside, {("grid_point", "4-1-1")})
+        self.assertEqual(outside, {("grid_point", "4-1-1"), ("colour", "5-1-1")})

@@ -586,8 +586,11 @@ class PortalShellResolution:
     reason_message: str = ""
 
 
-def build_portal_surface_catalog(*, network_enabled: bool = True) -> tuple[PortalSurfaceCatalogEntry, ...]:
-    return _shell_registry.build_portal_surface_catalog(network_enabled=network_enabled)
+def build_portal_surface_catalog(
+    *, network_enabled: bool = True, surface_set: str = _shell_registry.SURFACE_SET_FULL,
+) -> tuple[PortalSurfaceCatalogEntry, ...]:
+    return _shell_registry.build_portal_surface_catalog(
+        network_enabled=network_enabled, surface_set=surface_set)
 
 
 def build_portal_tool_registry_entries() -> tuple[PortalToolRegistryEntry, ...]:
@@ -595,12 +598,15 @@ def build_portal_tool_registry_entries() -> tuple[PortalToolRegistryEntry, ...]:
 
 
 def resolve_portal_surface(
-    surface_id: object, *, network_enabled: bool = True
+    surface_id: object, *, network_enabled: bool = True,
+    surface_set: str = _shell_registry.SURFACE_SET_FULL,
 ) -> PortalSurfaceCatalogEntry | None:
     """See ``shell_registry.resolve_portal_surface`` — ``network_enabled`` must be
     threaded by any caller resolving a request, or the flag is rebuilt away."""
     normalized_surface_id = _as_text(surface_id)
-    for entry in build_portal_surface_catalog(network_enabled=network_enabled):
+    for entry in build_portal_surface_catalog(
+        network_enabled=network_enabled, surface_set=surface_set
+    ):
         if entry.surface_id == normalized_surface_id:
             return entry
     return None
@@ -637,7 +643,6 @@ def requires_shell_state_machine(surface_id: object) -> bool:
 
 _TOOL_SURFACE_TO_SANDBOX_ID: dict[str, str] = {
     WORKBENCH_UI_TOOL_SURFACE_ID: "workbench_ui",
-    AGRO_ERP_TOOL_SURFACE_ID: "agro_erp",
 }
 
 
@@ -1208,6 +1213,13 @@ def _surface_selection_query(
         if gadgets_msn:
             gadgets_query["msn_filter"] = gadgets_msn
         return gadgets_query
+    if surface_id == UTILITIES_ROOT_SURFACE_ID:
+        # The instance as a diagram. Its one selection is WHICH GROUP is drawn open
+        # (`UTILITIES_GROUPS`), which is what a row of the instance's menu opens.
+        # A value outside the vocabulary is dropped, not kept: the address would claim an
+        # open group the page does not draw.
+        group = _as_text(normalized.get(UTILITIES_GROUP_QUERY_KEY))
+        return {UTILITIES_GROUP_QUERY_KEY: group} if group in UTILITIES_GROUPS else {}
     if surface_id == PROFILE_ROOT_SURFACE_ID:
         # The identity surface. `msn_filter` names WHOSE profile; `channel` is the
         # in-page channel session a card opened — listed here or a reload backs out
@@ -1216,6 +1228,11 @@ def _surface_selection_query(
         profile_msn = _as_text(normalized.get("msn_filter")) or _as_text(normalized.get("msn_id"))
         if profile_msn:
             profile_query["msn_filter"] = profile_msn
+        profile_view = _as_text(normalized.get(PROFILE_VIEW_QUERY_KEY))
+        if profile_view in PROFILE_VIEWS:
+            # A page the profile opens in its own place (`PROFILE_VIEWS`); any other value
+            # is dropped, as Utilities drops a group it does not draw.
+            profile_query[PROFILE_VIEW_QUERY_KEY] = profile_view
         profile_channel = _as_text(normalized.get("channel"))
         if profile_channel:
             profile_query["channel"] = profile_channel
@@ -1228,6 +1245,13 @@ def _surface_selection_query(
             grantee = _as_text(normalized.get("grantee"))
             if grantee:
                 profile_query["grantee"] = grantee
+            # WHOSE reading of the channel (2026-10-26): a channel keyed by another of
+            # the client's addresses opens as the CLIENT by default, and `posture=admin`
+            # asks for the host's roster by name. Listed here or a reload backs out of
+            # the admin view in silence, like the two above.
+            posture = _as_text(normalized.get("posture"))
+            if posture:
+                profile_query["posture"] = posture
         return profile_query
     # system.root hosts the unified workbench, so it shares the workbench
     # query vocabulary. Phase A (function-forward refactor) is collapsing the
@@ -1676,8 +1700,6 @@ def activity_icon_id_for_surface(surface_id: object) -> str:
         return "utilities"
     if normalized_surface_id == WORKBENCH_UI_TOOL_SURFACE_ID:
         return "workbench_ui"
-    if normalized_surface_id == AGRO_ERP_TOOL_SURFACE_ID:
-        return "agro_erp"
     return "generic"
 
 
@@ -1746,6 +1768,10 @@ def build_shell_composition_payload(
     shell_state: PortalShellState | dict[str, Any] | None = None,
     activity_footer: dict[str, Any] | None = None,
     icon_sprite: str = "",
+    activity_pinning: dict[str, Any] | None = None,
+    page_switch: dict[str, Any] | None = None,
+    page_menu: dict[str, Any] | None = None,
+    page_views: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     # Two regions compose the shell: the activity bar and the workbench.
     #
@@ -1801,6 +1827,31 @@ def build_shell_composition_payload(
                 # as, and the other instances they may switch to. Empty dict when
                 # the store cannot be read — the bar still renders its nav.
                 "footer": dict(activity_footer or {}),
+                # The open page's own switch across its member roots (`PRIMARY_PAGES`):
+                # {} when the page has one member, so there is nothing to switch between.
+                # It rides the bar because it is the bar's second level -- which cell,
+                # then which root behind it -- and a third region would be a second
+                # place that decides what a page holds.
+                "page_switch": dict(page_switch or {}),
+                # The open page's MENU (`PrimaryPage.menu`): {} when the page declares
+                # none. Beside the switch for the same reason the switch is here -- the
+                # two are one declaration read twice, which roots the switch draws and
+                # which the menu reaches.
+                "page_menu": dict(page_menu or {}),
+                # The open page's VIEWS (`PrimaryPage.views`): {} when it declares none.
+                # The head's own buttons, and which of them is open in the page's place.
+                "page_views": dict(page_views or {}),
+                # THE PIN (2026-10-26): whether this rail may offer its right-click
+                # Unpin, and the door it posts to. Supplied by the SERVER for the same
+                # reason `icon_sprite` is a few lines above — a renderer that spells a
+                # route itself is a second spelling that can go stale, and the one that
+                # goes stale here is the one nobody sees fail. `can_pin: False` means
+                # the cell keeps its plain behaviour and no menu is offered at all.
+                **({"can_pin": bool(activity_pinning.get("can_pin")),
+                    "pin_route": _as_text(activity_pinning.get("pin_route")),
+                    "pin_msn": _as_text(activity_pinning.get("pin_msn"))}
+                   if isinstance(activity_pinning, dict)
+                   else {"can_pin": False, "pin_route": "", "pin_msn": ""}),
             },
             "workbench": workbench_region,
         },
@@ -1812,9 +1863,6 @@ def build_shell_composition_payload(
 
 
 __all__ = [
-    "AGRO_ERP_TOOL_ENTRYPOINT_ID",
-    "AGRO_ERP_TOOL_ROUTE",
-    "AGRO_ERP_TOOL_SURFACE_ID",
     "ARCHETYPE_HYPHAE_RUDI",
     "ARCHETYPE_MSS_DOC",
     "ARCHETYPE_SAMRAS_FAMILY",
@@ -1875,6 +1923,10 @@ __all__ = [
     "UTILITIES_EXTENSIONS_SURFACE_ID",
     "UTILITIES_GRANTEE_PROFILE_ROUTE",
     "UTILITIES_GRANTEE_PROFILE_SURFACE_ID",
+    "UTILITIES_GROUPS",
+    "UTILITIES_GROUP_QUERY_KEY",
+    "UTILITIES_MARKETPLACE_ROUTE",
+    "UTILITIES_MARKETPLACE_SURFACE_ID",
     "UTILITIES_PERIPHERALS_ROUTE",
     "UTILITIES_PERIPHERALS_SURFACE_ID",
     "UTILITIES_PORTS_ROUTE",

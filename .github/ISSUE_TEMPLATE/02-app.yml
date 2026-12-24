@@ -1,0 +1,53 @@
+name: App (gadget) problem or request
+description: One app (Almanac, ERP, Client Portal, CRM, Oveure, Enchir, Channel Admin) does the wrong thing, or should do a new one.
+labels: ["layer: gadget"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An **app** here is a declared set of tools, not a separate program: its declaration
+        names its tools, the documents it needs and the sandbox it works in. Naming the app is
+        what lets a maintainer find the right modules and the right tests in one step —
+        `scripts/gadget_scope.py <app>` prints exactly that set.
+  - type: dropdown
+    id: gadget
+    attributes:
+      label: Which app
+      description: By its id. ERP is `brevat`, Client Portal is `pim`, Channel Admin is `director`, CRM is `quiar`.
+      options:
+        - almanac
+        - brevat
+        - claude
+        - director
+        - enchir
+        - fnd_service
+        - oveure
+        - pim
+        - published_catalogue
+        - quiar
+        - "more than one — say which below"
+    validations: { required: true }
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Is this a defect or a request
+      options: ["a defect", "a request"]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What it does, or should do
+      description: For a defect, what you expected and what happened. For a request, the thing you cannot do today.
+    validations: { required: true }
+  - type: textarea
+    id: where
+    attributes:
+      label: Which tab, panel or action
+      description: The app's own name for it, if it has one.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Before you post
+      options:
+        - label: This report contains no credential and no data belonging to anyone else.
+          required: true

@@ -6,6 +6,7 @@ from .contracts import (
     SmsMessage,
     SmsProviderError,
     SmsProviderPort,
+    require_destination,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "SmsMessage",
     "SmsProviderError",
     "SmsProviderPort",
+    "require_destination",
 ]

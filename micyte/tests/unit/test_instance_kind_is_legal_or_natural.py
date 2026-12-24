@@ -6,7 +6,7 @@ cited 57 times on this host by the counties and municipalities the registrar tra
 
 An INSTANCE is a party doing business with FND, and the whole of the registrar's concern
 about one is which of the two it is. The finer classification of a legal entity —
-producer, orchard, food hub — belongs to the AGNET channel, which builds those profiles
+producer, orchard, food hub — belongs to the AgNet channel, which builds those profiles
 over msn_ids it already assumes carry the registrar's legal type indicator. That is the
 first place the distinction is relevant, and it is not the instance profile.
 

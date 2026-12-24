@@ -56,21 +56,31 @@ class TheWritingIsProse(unittest.TestCase):
         page = _writing(_Site((PIECE,)), **{PIECE_QUERY: "fall_2024_newsletter"})
         editor = page["panes"][1]["panel_payload"]
         self.assertTrue(all(f.get("prose") for f in editor["fields"]))
-        self.assertTrue(page["panes"][2]["panel_payload"]["detail_prose"], "the reveal IS the preview; it reads as prose")
+        # The editor IS the preview of the version checked out (2026-10-16): the versions
+        # list no longer reveals each body, so the prose face is the editor's.
+        self.assertNotIn("detail_key", page["panes"][2]["panel_payload"])
 
 
 class APartialDateReadsAsWhatIsKnown(unittest.TestCase):
     def test_the_formula(self) -> None:
-        self.assertEqual(_pretty_date("2026-10-05"), "2026-10-05")
+        # A whole date is written as a person writes it (the owner's design handoff,
+        # 2026-12-06: "dates such as 26 Jul 2026"); until then it was printed as the pool
+        # spells it. What is known of a partial one is still all that is said.
+        self.assertEqual(_pretty_date("2026-10-05"), "5 Oct 2026")
         self.assertEqual(_pretty_date("2024-00-00"), "2024")
-        self.assertEqual(_pretty_date("2024-10-00"), "2024-10")
+        self.assertEqual(_pretty_date("2024-10-00"), "Oct 2024")
         self.assertEqual(_pretty_date("0000-00-00"), "")
-        self.assertEqual(_pretty_date("2026-10-05T19:07:00Z"), "2026-10-05")
+        self.assertEqual(_pretty_date("2026-10-05T19:07:00Z"), "5 Oct 2026")
         self.assertEqual(_pretty_date(""), "")
+        # What is not a date is itself, and a month that is no month is not given a name.
+        self.assertEqual(_pretty_date("soon"), "soon")
+        self.assertEqual(_pretty_date("2026-13-01"), "2026-13-01")
 
     def test_on_the_card_and_in_the_facts(self) -> None:
         gallery = _writing(_Site((PIECE,)))
-        self.assertEqual(gallery["projects"][0]["meta"], "on the site · 2024")
+        # The date alone: what became of the piece is its badge (2026-12-06).
+        self.assertEqual(gallery["projects"][0]["meta"], "2024")
+        self.assertEqual(gallery["projects"][0]["badges"], [{"label": "Published"}])
         page = _writing(_Site((PIECE,)), **{PIECE_QUERY: "fall_2024_newsletter"})
         facts = {r["fact"]: r["value"] for r in page["panes"][0]["panel_payload"]["rows"]}
         self.assertEqual(facts["date"], "2024")

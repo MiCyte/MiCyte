@@ -19,7 +19,6 @@ writer rather than accepted and left out of the total.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core.datum_ops.stock_log import (
@@ -28,6 +27,7 @@ from micyte.core.datum_ops.stock_log import (
     STOCK_DOCUMENT,
     read_log,
 )
+from micyte.engine import Engine, engine_handed
 from micyte.ports.datum_write_policy import DeclaredWrite
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
@@ -65,18 +65,18 @@ class StockLedger:
         DeclaredWrite(document_kind="stock_log", action="record_stock"),
     )
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del document_id
-        if authority_db_file is None:
+        if not engine.configured:
             return editable_table_error(self.schema, "authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return editable_table_error(self.schema, "no sandbox selected")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
         from micyte.core import archetypes as arc
         from micyte.core.datum_ops import field_registry as _fr
         from micyte.core.datum_ops import local_domain as _ld
@@ -85,14 +85,14 @@ class StockLedger:
         from . import _node_names as nn
         from ._viewscope import read_document
 
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         msn = resolve_msn()
         doc_id = store.document_id_for(
             tenant_id=self.tenant_id, msn_id=msn, sandbox=sandbox, name=STOCK_DOCUMENT)
         if not doc_id:
             return editable_table_error(
                 self.schema,
-                f"{sandbox} has no {STOCK_DOCUMENT} document yet — installing the Brevat "
+                f"{sandbox} has no {STOCK_DOCUMENT} document yet — installing the ERP "
                 "app provisions one, and this table appends to it rather than creating it")
         library = store.read_documents_by_sandbox(
             tenant_id=self.tenant_id, sandbox=arc.ARCHETYPE_SANDBOX)

@@ -17,11 +17,11 @@ this tool invents.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from micyte.core import archetypes as arc
 from micyte.core.datum_ops.datum_resolve import as_text
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
 from . import _address_space as asp
@@ -40,13 +40,9 @@ PREVIEW_ROWS = 50
 
 
 def _documents(store: Any, *, tenant_id: str, sandbox: str) -> list[str]:
-    with store._connect() as connection:
-        return [
-            row["name"] for row in connection.execute(
-                "SELECT name FROM documents WHERE tenant_id=? AND sandbox=? ORDER BY name",
-                (tenant_id, sandbox),
-            )
-        ]
+    # Each name once: a sandbox several instances hold listed `msn_profile` once per holder,
+    # and a picker offering one name twice offers nothing a reader can tell apart.
+    return sorted(store.document_ids_by_name(tenant_id=tenant_id, sandbox=sandbox))
 
 
 def _parse_filters(raw: str) -> dict[str, str]:
@@ -81,10 +77,11 @@ class ExportManager:
     schema = _SCHEMA
     tenant_id = _TENANT_DEFAULT
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
@@ -94,18 +91,17 @@ class ExportManager:
             return {"schema": self.schema, "container": self.container,
                     "reason": reason, "rows": [], "columns": [], **extra}
 
-        if authority_db_file is None:
+        if not engine.configured:
             return empty("authority database not configured")
         sandbox = as_text(sandbox_id)
         if not sandbox:
             return empty("no sandbox selected; an export is scoped to one sandbox")
 
-        from micyte.adapters.sql import SqliteSystemDatumStoreAdapter
 
         from ._viewscope import read_document
 
         query = extra_query or {}
-        store = SqliteSystemDatumStoreAdapter(Path(authority_db_file))
+        store = engine.store
         available = _documents(store, tenant_id=self.tenant_id, sandbox=sandbox)
         wanted = as_text(query.get("export_document"))
         if not wanted:

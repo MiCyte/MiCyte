@@ -30,6 +30,7 @@ from micyte.core.datum_ops import field_registry as _fr
 from micyte.core.datum_ops.datum_resolve import decode_label, iter_marker_pairs
 from micyte.core.datum_ops.node_addrs import parent_of
 from micyte.core.instances import default_farm_sandbox
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import (
     WORKBENCH_UI_TOOL_ROUTE,
 )
@@ -47,9 +48,9 @@ _STRUCTURE = "txa"
 _PRODUCT_DOC = "product_profiles"
 
 # New taxonomy-sandbox babelettes (extend the agro_erp txa vocab).
-_MARK_COMMON = _fr.marker(_fr.TAXONOMY, "common_name")  # rf.3-1-9 — common_name (ASCII label)
-_MARK_ICON = _fr.marker(_fr.TAXONOMY, "icon_ref")       # rf.3-1-10 — icon_ref (bare icon-leaflet stem)
-_MARK_TAXON = _fr.marker(_fr.TAXONOMY, "txa_id")        # rf.3-1-1 — product_profiles taxonomy_id (txa node)
+_MARK_COMMON = _fr.marker_in(_fr.TAXONOMY, "common_name")  # rf.3-1-9 — common_name (ASCII label)
+_MARK_ICON = _fr.marker_in(_fr.TAXONOMY, "icon_ref")       # rf.3-1-10 — icon_ref (bare icon-leaflet stem)
+_MARK_TAXON = _fr.marker_in(_fr.TAXONOMY, "txa_id")        # rf.3-1-1 — product_profiles taxonomy_id (txa node)
 
 _ICON_PREFIX = "/assets/icons/"
 # On-disk store of the mycite-txa CLADE icons (filename encodes the txa node
@@ -210,16 +211,17 @@ class TaxonomyDomainViewer:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
         self,
         *,
-        authority_db_file: Path | None,
+        engine: Engine,
         sandbox_id: str,
         document_id: str,
         datum_address: str,
         extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox=_SANDBOX)
+        docs, err = read_sandbox_catalog(engine, tenant_id=_TENANT_DEFAULT, sandbox=_SANDBOX)
         if err:
             return _notice(err)
         anchor = find_anchor(docs, sandbox=_SANDBOX)

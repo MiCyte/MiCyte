@@ -34,7 +34,8 @@ the manifests and the dual-write carry until the id flip (phase D) decides other
 
 ## Grammar
 
-See the module docstring in `micyte/core/mss/transport.py` for the field-by-field wire grammar.
+The field-by-field wire grammar is specified in `docs/standards/mss/v4-transport.md`, with test
+vectors (`docs/standards/mss/vectors/v4-transport.json`) generated from the module.
 In one paragraph: the metadata carries the ORIGINAL layer, value-group and iteration numbers
 (delta coded), so the stream is self-describing and a gap survives; the COBM sections mark, per
 layer, which earlier-layer datums this layer references locally; a per-document table holds every

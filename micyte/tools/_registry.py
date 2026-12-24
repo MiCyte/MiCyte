@@ -218,3 +218,48 @@ def describe_for_palette() -> list[dict[str, Any]]:
         }
         for t in all_tools()
     ]
+
+
+def acts_for_archetype(archetype: str) -> list[Any]:
+    """Every :class:`~._contract.Act` a registered tool offers on ``archetype``.
+
+    Read with ``getattr`` for the reason ``writes`` is. The rule enforced here, where the
+    acts are read rather than where they are declared, so a tool declaring an act it cannot
+    back is refused the moment any face would draw it:
+
+    * an act's ``action`` must be one the SAME tool's ``writes`` declare — the gate judges
+      the action, and an act posting an undeclared action is a button every press of which
+      is denied; the declaration is the authorization, and this is where the two meet;
+    * an act's archetype must be one the tool ``applies_to`` — an act offered on a document
+      the tool never draws is an act nobody asked the document's owner for.
+
+    Sorted by ``(tool_id, key)`` so two faces drawing one archetype draw the acts in one
+    order.
+    """
+    wanted = str(archetype or "").strip()
+    if not wanted:
+        return []
+    out: list[Any] = []
+    for tool in all_tools():
+        acts = tuple(getattr(tool, "acts", ()) or ())
+        if not acts:
+            continue
+        declared = {write.action for write in getattr(tool, "writes", ()) or ()}
+        applies = set(getattr(tool, "applies_to_archetype", ()) or ())
+        for act in acts:
+            if act.action not in declared:
+                raise ValueError(
+                    f"{tool.tool_id!r} offers the act {act.key!r} posting {act.action!r}, "
+                    "which it does not declare in `writes`. The declaration is the "
+                    "authorization: an act whose action nothing declares is denied at the "
+                    "gate on every press."
+                )
+            if act.archetype not in applies:
+                raise ValueError(
+                    f"{tool.tool_id!r} offers the act {act.key!r} on {act.archetype!r}, an "
+                    "archetype it does not apply to."
+                )
+            if act.archetype == wanted:
+                out.append(act)
+    out.sort(key=lambda act: (act.key,))
+    return out

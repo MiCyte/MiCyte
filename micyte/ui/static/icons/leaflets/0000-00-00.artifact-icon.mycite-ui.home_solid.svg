@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A house as one mass: a peaked roof over its walls, and the doorway cut up into it from
+       the foot. It is Home's mark as the operator's mock-ups draw it in the bar (2026-12-10).
+       Its own stem: the pool's `home` is the same house in outline, a class's glyph. -->
+  <path fill="#020202" stroke-width="1.6" d="M12 4.2 19.6 10.9V19.6H14.9V15.4a2.9 2.9 0 0 0-5.8 0V19.6H4.4V10.9Z"/>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A scarecrow: a wide-brimmed hat, a head under it, shoulders over a slatted body. It is
+       the Almanac's mark as the operator's mock-up of the Gadgets page draws it (2026-12-10):
+       the figure that stands in a field. -->
+  <path d="M8.7 3.7h6.6l1.6 5.8H7.1z"/>
+  <path d="M3.4 9.6h17.2" stroke-width="2.4"/>
+  <path d="M8.2 9.8a3.8 3.8 0 0 0 7.6 0"/>
+  <path d="M5.9 14.4h12.2l2.2 6.1H3.7z"/>
+  <path d="M9.3 14.4v6.1M14.7 14.4v6.1"/>
+</svg>

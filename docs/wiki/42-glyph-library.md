@@ -1,75 +1,58 @@
-# 42 — The Glyph Library
+# 42 — The glyph library
 
 > Status: as-built
 >
 > [← Overview](00-overview-and-glossary.md)
 
-## A drawing IS its rows
+A glyph is a datum document whose rows decode to one SVG path `d` attribute; it is how icons are stored in the MOS store.
 
-A glyph document is not a description of a picture, and not a pointer to one. Its rows
-decode to **one `d` attribute** and nothing else is consulted.
+The codec is [`micyte/core/datum_ops/glyph.py`](../../micyte/core/datum_ops/glyph.py).
 
-That is the third instance of the move [`41-archetypes-and-viewscopes.md`](41-archetypes-and-viewscopes.md)
-describes: a kind stopped being Python, a layout stopped being JavaScript, and here a
-*picture* stops being an asset. Codec:
-[`micyte/core/datum_ops/glyph.py`](../../micyte/core/datum_ops/glyph.py).
+## Grammar
 
-## The grammar, and why it is restricted
+One `M` per path, then `A` (arc) and `L` (line) commands in any order, and at most one `Z`, last. `C`, `Q`, `H`, `V`, relative (lower-case) commands and a second `M` are refused, because every admitted command must be stored as rows of a fixed arity and re-emitted unchanged.
 
-One `M` per path, then `A` commands and nothing else. **No `C`, no `Q`, no `Z`, no second
-`M`.**
+Two properties are fixed, not stored:
 
-Narrow on purpose: every command the grammar admits has to be expressible as datum rows of
-a fixed arity. A grammar that quietly accepts what it cannot re-emit is not a grammar —
-it is a parser with a lossy branch, and the lossy branch is discovered later by a drawing
-that came back different from the one that went in.
-
-Three things are **fixed rather than stored**, because the operator fixed them:
-
-| fixed | value |
+| Property | Value |
 |---|---|
-| arc x-axis rotation | always `0` |
-| colour | always the host's `currentColor` |
-| path closure | never closed |
+| Arc x-axis rotation | `0` |
+| Colour | The host's `currentColor` |
 
-The rule behind all three: *a field nothing writes is a field six readers will disagree
-about.* Storing a rotation nobody varies invites one reader to honour it and another to
-ignore it.
+## Rows
 
-## `currentColor` is the whole theming story
+A path cites its rows in order. Its first citation of a point row is its `M`; every later citation of a point row is an `L` to that point; a path that closes cites its own `M` row once more, last, which reads back as `Z`, so the start is written once.
 
-An externally-referenced `<use>` is themed by `color` and by nothing else — no
-`fill`, no `stroke`, no CSS from the host document reaches inside it. That is why the
-colour is fixed: the glyph inherits, and the host decides. And an external `<use>`
-reference needs the `icon-` prefix to resolve at all.
+| Rows | Cells | What it is |
+|---|---|---|
+| `5-1-N` | grid point | a point: a path's `M`, or an `L` |
+| `5-5-N` | rx, ry, large, sweep, grid point | one `A` |
+| `6-0-N` | `~`, then row references | one path: its `M`, its commands, its `M` again when it closes |
+| `7-1-N` | path, fill bit | that path, filled or not |
+| `8-0-1` | `~`, then paths | the drawing |
+| `9-1-1` | drawing, path count | the document's top datum |
+
+Lines arrived on 2026-12-02. Before then a straight edge was a near-flat arc (a radius-512 arc over 400 units bows by 40), and a glyph drawn with arcs only encodes to the same rows it always did.
+
+## Coordinates
+
+Drawings are in a 512×512 grid.
+
+- A point is 18 bits (262,144 positions, 0 to 511 on each axis).
+- A length is 9 bits and is stored as `value − 1`, so it addresses 1 to 512. A stored `111111111` (511) is a length of 512.
+
+Both are chains off the spatial rudi `0-0-4`. The grid chain is four deep, so its babelette is at `4-1-N` and a glyph's own rows begin at layer 5. The value group of a row is its tuple count.
+
+## Theming
+
+The portal draws icons from one sprite by external `<use>`. Inside an external `<use>`, CSS `fill` and `stroke` from the page have no effect; only `color` reaches the drawing, which is why colour is fixed to `currentColor`. A `<use>` that names a symbol the sprite does not contain draws nothing and reports nothing, so the sprite's contents are listed in one table, [`micyte/state_machine/portal_shell/icon_sprite.py`](../../micyte/state_machine/portal_shell/icon_sprite.py), and `test_portal_icon_sprite` rebuilds the sprite and compares it byte for byte.
 
 ## Where glyphs live
 
-- [`fnd_app/scripts/bootstrap_glyph_sandbox.py`](../../fnd_app/scripts/bootstrap_glyph_sandbox.py) — creates the sandbox
-- [`fnd_app/scripts/seed_glyph_library.py`](../../fnd_app/scripts/seed_glyph_library.py) — fills it
+The host's glyph library is a sandbox with two branches, icons and documents; an icon is drawn at rail size and a document mark at 512×512. `fnd_app/scripts/bootstrap_glyph_sandbox.py` creates it and `fnd_app/scripts/seed_glyph_library.py` fills it.
 
-The library has two branches, **icons** and **documents**, and the split is not
-decorative: an icon is drawn at rail scale and a document mark is drawn at 512×512, so a
-drawing authored for one reads as a smudge or a blueprint in the other.
-
-## Every sandbox holds the eleven
-
-Since 2026-09-08 a local domain is provisioned with the canonical drawings COPIED in under
-its `glyphs` branch (`1-1-1-1` … `1-1-1-11`: circle, disc, dot, ring, square, document,
-folder, anchor mark, log, link, code brackets — `CANONICAL_GLYPHS`), and every node wears
-one. Copied, not referenced: a glyph's rows cite only its own anchor's abstractions, which
-every anchor carries by logical name, so the sandbox keeps drawing if FND is unreachable.
-The slot numbering is the same in every sandbox, so a drawing that arrives later fills the
-slot that was always its own. `circle` is the default an ordinary node wears; the
-structural nodes wear fixed ones (`STRUCTURAL_GLYPHS`); a glyph slot wears itself.
+Every local domain holds copies of the eleven canonical drawings (`CANONICAL_GLYPHS` in [`micyte/core/datum_ops/local_domain.py`](../../micyte/core/datum_ops/local_domain.py)) under its `glyphs` branch, in this slot order: circle, disc, dot, ring, square, document, folder, anchor mark, log, link, code brackets. They are copies, so a sandbox draws its icons without reaching the host. Every node definition row names a glyph: ordinary nodes default to `circle`, structural nodes use the fixed choices in `STRUCTURAL_GLYPHS`.
 
 ## Authoring a glyph
 
-Draw within a 512×512 box, in one `M` plus arcs. If the shape needs a curve the grammar
-does not have, the answer is to re-express it in arcs — not to widen the grammar, because
-widening it re-opens the lossy-branch problem for every glyph already stored.
-
-## See also
-
-- [`41-archetypes-and-viewscopes.md`](41-archetypes-and-viewscopes.md) — the same move, twice more
-- [`43-local-domain-log.md`](43-local-domain-log.md) — how a node points at a document
+Draw inside a 512×512 box with one `M` per path, then arcs and straight lines. A curve the grammar lacks (a Bézier) must be re-expressed as arcs; a straight edge is an `L`, and a closed shape ends with `Z`.

@@ -1,6 +1,6 @@
 """The MOS-rule check loop, run after every manipulation op and before finalize.
 
-Three checks, separated into HARD (abort the plan) vs advisory (record, continue):
+Four checks, separated into HARD (abort the plan) vs advisory (record, continue):
 
 * **Row shape** — every row must be ``well_formed`` per
   :func:`datum_rules.classify_row` (HARD); soft issues like
@@ -12,6 +12,9 @@ Three checks, separated into HARD (abort the plan) vs advisory (record, continue
 * **Reference existence** — every cross-document edge must resolve to a defined
   node, or the ``"0"`` no-reference sentinel (HARD) — the integrity the intra-doc
   engine cannot see.
+* **Definition markers** — a definition row's node id and title markers must be the
+  ones its sheet's numbering names (HARD), or the check says in an advisory that the
+  numbering could not be named.
 
 Row-family contiguity is recorded as advisory (the store persists regardless; only
 the intra-doc reorder engine requires it).
@@ -25,8 +28,9 @@ from micyte.core.datum_rules import classify_row
 from micyte.core.structures.samras.codec import decode_canonical_bitstream
 from micyte.core.structures.samras.validation import InvalidSamrasStructure
 
+from .node_ops import definition_markers
 from .ops import Workbook
-from .refs import build_reference_index, markers_for_workbook
+from .refs import _head, _is_definition_head, build_reference_index, markers_for_workbook
 from .samras_deps import SAMRAS_ROOT_REF
 
 
@@ -101,5 +105,38 @@ def check_step(workbook: Workbook) -> StepReport:
             report.hard.append(
                 f"{edge.src_sheet}:{edge.src_row} dangling ref → {target} (marker {edge.marker})"
             )
+
+    # 4. a definition row's markers are its sheet's numbering's
+    #
+    # A row is recognised as a definition by the UNION of three numberings' node id markers
+    # (refs._is_definition_head), and in REGISTRAR and ARCHETYPE numbering FARM's node id and
+    # title markers are the coordinate and the msn id; GLYPH names neither. So until 2026-11-03 a
+    # row in FARM's markers planned clean in those sheets: the row the workbook mint wrote into
+    # every sheet before side-2026-11-03-0076, and nothing here would have said so
+    # (side-2026-11-03-0147). The numbering is the one the sheet's own canonical id names, as for
+    # every title writer. On a read-only snapshot of the live store the same day, none of 13,198
+    # definition rows in 69 documents breaks the rule. A sheet whose numbering nothing names is
+    # not judged, and that is said, once per reason, rather than passed in silence.
+    unchecked: dict[str, list[str]] = {}
+    for name in workbook.names():
+        doc = workbook.sheet(name)
+        sheet_markers = None
+        for row in doc.rows:
+            head = _head(row.raw)
+            if head is None or not _is_definition_head(head):
+                continue
+            if sheet_markers is None:
+                try:
+                    sheet_markers = definition_markers(doc)
+                except ValueError as exc:
+                    unchecked.setdefault(str(exc), []).append(name)
+                    break
+            finding = sheet_markers.otherwise(head)
+            if finding:
+                report.hard.append(f"{name}:{row.datum_address} {finding}")
+    for reason, names in unchecked.items():
+        report.advisory.append(
+            f"definition_marker_otherwise not checked in {', '.join(names)}, whose numbering is not "
+            f"named: {reason}")
 
     return report

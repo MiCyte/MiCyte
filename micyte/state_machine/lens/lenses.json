@@ -1,0 +1,151 @@
+{
+  "schema": "micyte.lens.declarations.v1",
+  "about": "Every lens the shell runs, as data. A lens names steps from the closed set in micyte/core/datum_ops/lens_transforms.py: decode (stored -> shown), encode (typed -> stored), and validate (steps, then checks; the first failing check's issue is reported). presents says what its display reads as: a number (a value), nominal (a name), or as_read (the value decides). bindings say which datums it is chosen for. Python (micyte/state_machine/lens/declared.py) and the browser (micyte/ui/static/v2_portal_lens.js) run the same declarations. Docs: docs/wiki/81-lens-authoring-guide.md.",
+  "lenses": [
+    {
+      "lens_id": "identity",
+      "label": "Identity",
+      "description": "Shows the stored value unchanged.",
+      "presents": "as_read",
+      "always_on": true,
+      "fallback": true,
+      "decode": [],
+      "encode": [],
+      "validate": {"steps": [], "checks": []},
+      "bindings": {"families": [], "overlays": [], "value_kinds": ["tuple", "unknown"]}
+    },
+    {
+      "lens_id": "trimmed_string",
+      "label": "Trimmed text",
+      "description": "Strips surrounding whitespace on display.",
+      "presents": "nominal",
+      "decode": ["text"],
+      "encode": ["text"],
+      "validate": {"steps": [], "checks": []},
+      "bindings": {"families": [], "overlays": [], "value_kinds": ["literal_text"]}
+    },
+    {
+      "lens_id": "numeric_hyphen",
+      "label": "Numeric hyphen",
+      "description": "Checks a SAMRAS/HOPS node address is digit groups joined by hyphens: <a>-<b>-<c>.",
+      "presents": "number",
+      "decode": ["text"],
+      "encode": ["text"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "numeric_hyphen_required"},
+        {"check": "digit_groups", "issue": "numeric_hyphen_invalid"}
+      ]},
+      "bindings": {
+        "families": ["samras", "samras_babelette", "hops", "hops_babelette"],
+        "overlays": [],
+        "value_kinds": ["numeric_hyphen"]
+      }
+    },
+    {
+      "lens_id": "binary_text",
+      "label": "Binary → ASCII",
+      "description": "Decodes a binary title blob to nominal ASCII text.",
+      "presents": "nominal",
+      "decode": ["text", "bits_to_ascii"],
+      "encode": ["text"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "binary_text_required"},
+        {"check": "bits", "issue": "binary_text_invalid"}
+      ]},
+      "bindings": {
+        "families": ["nominal_babelette", "network_babelette", "title_babelette"],
+        "overlays": ["title_babelette", "binary_overlay"],
+        "value_kinds": ["binary_string"]
+      }
+    },
+    {
+      "lens_id": "samras_title",
+      "label": "SAMRAS title",
+      "description": "Collapses spaces and upper-cases a title on save; a title must be ASCII.",
+      "presents": "nominal",
+      "decode": ["text"],
+      "encode": ["text", "collapse_spaces", "upper"],
+      "validate": {"steps": ["text", "collapse_spaces", "upper"], "checks": [
+        {"check": "required", "issue": "title_required"},
+        {"check": "ascii", "issue": "title_must_be_ascii"}
+      ]},
+      "bindings": {"families": [], "overlays": [], "value_kinds": []}
+    },
+    {
+      "lens_id": "email_address",
+      "label": "Email address",
+      "description": "Lowercases / normalizes an email address.",
+      "presents": "nominal",
+      "decode": ["text"],
+      "encode": ["text", "lower"],
+      "validate": {"steps": ["text", "lower"], "checks": [
+        {"check": "required", "issue": "email_required"},
+        {"check": "email_shape", "issue": "email_invalid"}
+      ]},
+      "bindings": {"families": [], "overlays": [], "value_kinds": []}
+    },
+    {
+      "lens_id": "secret_reference",
+      "label": "Secret reference",
+      "description": "Renders a vault secret reference, never the value.",
+      "presents": "nominal",
+      "decode": ["text", ["default", "not_configured"]],
+      "encode": ["text"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "secret_reference_required"},
+        {"check": "excludes", "value": "password", "issue": "secret_reference_must_not_contain_secret_value"}
+      ]},
+      "bindings": {"families": [], "overlays": [], "value_kinds": []}
+    },
+    {
+      "lens_id": "fiat_cents",
+      "label": "Price (cents)",
+      "description": "Renders a fiat magnitude as currency: 450 shows as $4.50.",
+      "presents": "number",
+      "decode": ["text", "cents_to_currency"],
+      "encode": ["text", "currency_to_cents"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "price_required"},
+        {"check": "currency", "issue": "price_invalid"}
+      ]},
+      "bindings": {"families": ["fiat_babelette"], "overlays": ["fiat_babelette"], "value_kinds": ["fiat_cents"]}
+    },
+    {
+      "lens_id": "color_hex",
+      "label": "Colour",
+      "description": "Shows a colour (three base-256 digits, 24 bits) as #rrggbb, and stores #rrggbb as its 24 bits.",
+      "presents": "nominal",
+      "decode": ["text", "bits_to_hex_color"],
+      "encode": ["text", "hex_color_to_bits"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "color_required"},
+        {"check": "hex_color", "issue": "color_invalid"}
+      ]},
+      "bindings": {"families": ["color_babelette"], "overlays": ["color_babelette"], "value_kinds": []}
+    },
+    {
+      "lens_id": "monogram_text",
+      "label": "Monogram",
+      "description": "Shows a monogram (three characters of base 256, 24 bits) as its one to three characters, and stores what is typed as its 24 bits.",
+      "presents": "nominal",
+      "decode": ["text", "bits_to_monogram"],
+      "encode": ["text", "monogram_to_bits"],
+      "validate": {"steps": ["text"], "checks": [
+        {"check": "required", "issue": "monogram_required"},
+        {"check": "monogram", "issue": "monogram_invalid"}
+      ]},
+      "bindings": {"families": ["monogram_babelette"], "overlays": ["monogram_babelette"], "value_kinds": []}
+    },
+    {
+      "lens_id": "label",
+      "label": "Label words",
+      "description": "Shows a snake_case label as words: lawn_care reads Lawn Care, HVAC stays HVAC.",
+      "presents": "as_read",
+      "always_on": true,
+      "decode": ["text", "words"],
+      "encode": [],
+      "validate": {"steps": [], "checks": []},
+      "bindings": {"families": [], "overlays": [], "value_kinds": []}
+    }
+  ]
+}

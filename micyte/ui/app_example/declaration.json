@@ -1,0 +1,13 @@
+{
+  "schema": "micyte.app.declaration.v1",
+  "app_id": "jobs_example",
+  "title": "Jobs example",
+  "summary": "A list of jobs: add one, change its status, delete it.",
+  "containers": ["jobs_example"],
+  "script": "app.js",
+  "stylesheet": "app.css",
+  "writes": ["app/create_instance", "app/save_instance", "app/delete_instance"],
+  "records": [
+    {"type": "jobs_example_job", "fields": ["title* | Job", "machine | Machine", "status | Status"]}
+  ]
+}

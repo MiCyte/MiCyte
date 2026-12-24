@@ -54,6 +54,11 @@ def declaration_digest(package: ToolPackage) -> str:
     payload = dataclasses.asdict(package)
     for key in EXCLUDED_FROM_DIGEST:
         payload.pop(key, None)
+    # An EMPTY lineage is the absence of a declaration, not a declaration of none: the
+    # field joined on 2026-10-19 and the six packages that carry none must keep the
+    # digests their installed copies compare against. A SET lineage is declared and digested.
+    if not payload.get("descends_from"):
+        payload.pop("descends_from", None)
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

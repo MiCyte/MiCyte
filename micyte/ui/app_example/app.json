@@ -1,0 +1,9 @@
+{
+  "schema": "micyte.app.v1",
+  "app_id": "jobs_example",
+  "version": "0.1.0",
+  "archetypes": {},
+  "archetype_library": "",
+  "ui_surface": "mycite.v2.portal.runtime.envelope.v1",
+  "engine": "0.7"
+}

@@ -419,7 +419,7 @@ def partition_problems(classes: ClassRegistry, archetype_names: Any) -> list[str
 
 def build_class_rows(klass: ArchetypeClass, *, namespace: str = _fr.ARCHETYPE) -> list[dict[str, Any]]:
     """A class as datum rows. The inverse of :func:`load_class`."""
-    title = _fr.marker(namespace, "title")
+    title = _fr.marker_in(namespace, "title")
     rows: list[dict[str, Any]] = [
         {
             "datum_address": f"{HEADER_FAMILY}-1",

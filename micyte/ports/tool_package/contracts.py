@@ -485,6 +485,16 @@ class ToolPackage:
     #: it is micyte's and publishable, and a flag whose safe value is the unusual one is
     #: a flag people forget in the direction that hurts.
     publishable: bool = True
+    #: LINEAGE (2026-10-19, TASK-2026-10-19-001 D1). The CORE package this one descends
+    #: from, by id — a specific application kept as a descendant of a general one, and
+    #: drawn under it in the marketplace: `almanac` descends from `oveure` (the local
+    #: domain it specializes into fields and plots), `director` from `enchir` (the
+    #: documents-by-archetype manager it specializes to the profiles a host keeps).
+    #: ONE HOP: a descendant's core is itself no descendant (``catalogue()`` refuses
+    #: otherwise), and the core must be a package the same catalogue holds. Empty for the
+    #: cores and for every package that is nobody's specialization; an empty lineage is
+    #: the absence of a declaration and does not enter the digest.
+    descends_from: str = ""
 
     def __post_init__(self) -> None:
         for name in ("package_id", "version", "label"):
@@ -494,6 +504,10 @@ class ToolPackage:
             raise ToolPackageError(
                 f"unknown package source {self.source!r}; expected one of {SOURCES}"
             )
+        core = str(self.descends_from or "").strip()
+        object.__setattr__(self, "descends_from", core)
+        if core == self.package_id:
+            raise ToolPackageError(f"package {self.package_id!r} cannot descend from itself")
         hub = str(self.hub_tool or "").strip()
         if hub and hub not in self.tools:
             raise ToolPackageError(

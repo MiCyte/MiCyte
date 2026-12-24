@@ -127,10 +127,11 @@ class CatalogCacheBoundsTests(unittest.TestCase):
 
         # Invalidation is by the main file's mtime, so move it directly. (An external
         # write would NOT move it: this store runs in WAL mode and a committed
-        # transaction sits in the -wal sidecar until a checkpoint. Writes through the
-        # adapter invalidate explicitly via _invalidate_catalog, so that window is not
-        # reachable in-process — but it is why this test touches the file rather than
-        # writing a row.)
+        # transaction sits in the -wal sidecar until a checkpoint. A write through a
+        # door, in this process or another, also raises the door version the memo is
+        # stamped with beside the mtime (side-2026-11-03-0001) — but a writer that is
+        # not a door is seen only by the mtime, which is why this test touches the file
+        # rather than writing a row.)
         stat = db.stat()
         os.utime(db, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
 

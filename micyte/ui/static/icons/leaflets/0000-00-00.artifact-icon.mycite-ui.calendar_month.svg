@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A month: a sheet hung on two rings, its head solid, its days as rows of dots, the first
+       week starting late and the last ending early. It is the Calendar's mark as the
+       operator's mock-up of the Gadgets page draws it (2026-12-10). A mass. -->
+  <path fill="#020202" stroke="none" fill-rule="evenodd" d="M7 3.9a1 1 0 0 1 2 0V5h6V3.9a1 1 0 0 1 2 0V5h1.8A2.2 2.2 0 0 1 21 7.2v11.6a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 18.8V7.2A2.2 2.2 0 0 1 5.2 5h2zM4.6 11.2v7.5a.7.7 0 0 0 .7.7h13.4a.7.7 0 0 0 .7-.7v-7.5zM11.15 13.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM13.7 13.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM16.25 13.1a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM6.05 15.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM8.6 15.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM11.15 15.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM13.7 15.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM16.25 15.4a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM6.05 17.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM8.6 17.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM11.15 17.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM13.7 17.7a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0z"/>
+</svg>

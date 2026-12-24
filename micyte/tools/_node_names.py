@@ -501,13 +501,35 @@ def _fold_assembled(
 
 #: The folded SHARED sandboxes (`SHARED_NAME_SANDBOXES`), per (tenant, sandbox, store
 #: version): the `_Names` partial and the tables it yielded, merged read-only into every
-#: index built after. Four: two shared sandboxes for two store versions.
+#: index built after. Four: two shared sandboxes for two store versions. The version is the
+#: store's `memo_stamp` (`_store_stamp`).
 _SHARED_FOLD_LOCK = threading.Lock()
-_SHARED_FOLD: OrderedDict[tuple[str, str, int], tuple[Any, list[Any]]] = OrderedDict()
+_SHARED_FOLD: OrderedDict[tuple[str, str, tuple[int, int]], tuple[Any, list[Any]]] = OrderedDict()
 _SHARED_FOLD_MAX = 4
 
 
-def _shared_fold(tenant_id: str, token: str, store_version: int) -> tuple[Any, list[Any]] | None:
+def _store_stamp(store: Any) -> tuple[int, int] | None:
+    """The store's version for a memo of what it answered: its `memo_stamp` (the main
+    file's mtime and the door version every door raises in its own commit), taken BEFORE
+    the read it keys. ``None`` — nothing served, nothing kept — when the version cannot be
+    read, or the store cannot say one (no ``memo_stamp``).
+
+    The mtime alone (``_db_mtime_ns``) was the version until side-2026-11-03-0006, and it is
+    blind to a door write another process made while any other connection held the store
+    open: the commit stays in the WAL and the main file does not move until a checkpoint,
+    so an index kept serving the names as they were."""
+    stamp = getattr(store, "memo_stamp", None)
+    if not callable(stamp):
+        return None
+    try:
+        return stamp()
+    except Exception:
+        return None
+
+
+def _shared_fold(
+    tenant_id: str, token: str, store_version: tuple[int, int],
+) -> tuple[Any, list[Any]] | None:
     key = (tenant_id, token, store_version)
     with _SHARED_FOLD_LOCK:
         hit = _SHARED_FOLD.get(key)
@@ -517,7 +539,7 @@ def _shared_fold(tenant_id: str, token: str, store_version: int) -> tuple[Any, l
 
 
 def _remember_shared_fold(
-    tenant_id: str, token: str, store_version: int, partial: Any, found: list[Any]
+    tenant_id: str, token: str, store_version: tuple[int, int], partial: Any, found: list[Any]
 ) -> None:
     key = (tenant_id, token, store_version)
     with _SHARED_FOLD_LOCK:
@@ -557,10 +579,7 @@ def build_name_index(
     failed: list[tuple[str, str]] = []
     seen: set[str] = set()
     streamed = callable(getattr(store, "iter_document_rows_by_sandbox", None))
-    try:
-        store_version = int(store._db_mtime_ns()) if streamed else 0
-    except Exception:
-        store_version = 0
+    store_version = _store_stamp(store) if streamed else None
     for token in (sandbox, *SHARED_NAME_SANDBOXES):
         if not token or token in seen:
             continue
@@ -574,7 +593,7 @@ def build_name_index(
         # the assembled one is bounded by `max_payload_bytes`, a caller's choice.
         remembered = (
             _shared_fold(tenant_id, token, store_version)
-            if streamed and token != sandbox and store_version else None
+            if streamed and token != sandbox and store_version is not None else None
         )
         if remembered is not None:
             partial, found = remembered
@@ -602,7 +621,7 @@ def build_name_index(
                 failed.append((token, f"{type(exc).__name__}: {exc}"[:200]))
                 found = []
             else:
-                if streamed and token != sandbox and store_version:
+                if streamed and token != sandbox and store_version is not None:
                     _remember_shared_fold(tenant_id, token, store_version, partial, found)
         # The sandbox's OWN log, and only its own: an lcl address is LOCAL, so folding
         # another sandbox's log into `shared` would BE the defect this closes.
@@ -638,19 +657,25 @@ def build_name_index(
 
 
 #: Bounded memo, for the reason every cache in this program is bounded: an unbounded one
-#: cost +293 MiB per test on 2026-08-05. Keyed on the sandbox and the store's mtime, so any
-#: write invalidates it rather than serving a name the store no longer holds.
-_INDEX_CACHE: dict[tuple[str, str, int], NameIndex] = {}
+#: cost +293 MiB per test on 2026-08-05. Keyed on the sandbox and the store's version
+#: (`_store_stamp`), so any write invalidates it rather than serving a name the store no
+#: longer holds — a door write another process made too, which the store's mtime alone did
+#: not see while the commit was in the WAL (side-2026-11-03-0006).
+_INDEX_CACHE: dict[tuple[str, str, str, tuple[int, int]], NameIndex] = {}
 _INDEX_CACHE_MAX = 4
+#: Held while a miss checks the bound, evicts and inserts; never on a hit. Unlocked, two
+#: callers that missed at once chose the same victim and the second removal raised
+#: ``KeyError``, an eviction whose iterator saw another caller change the memo raised
+#: ``RuntimeError``, and the memo outgrew its bound (side-2026-11-03-0010).
+_INDEX_CACHE_LOCK = threading.Lock()
 
 
 def name_index_for(
     store: Any, *, tenant_id: str, sandbox: str, registry: arc.ArchetypeRegistry
 ) -> NameIndex:
-    try:
-        mtime = store._db_mtime_ns()
-    except Exception:
-        mtime = 0
+    # Taken before the read it keys; a version that cannot be read builds every time and
+    # keeps nothing.
+    stamp = _store_stamp(store)
     # The msn is part of the KEY, because a sandbox is addressed by (msn, sandbox) and the
     # index is built from that sandbox's documents. Keyed on the name alone, the first
     # instance to be rendered populated the entry and every other instance was served ITS
@@ -660,15 +685,19 @@ def name_index_for(
     from micyte.core.instance_scope import resolve_msn
 
     msn_id = resolve_msn("")
-    key = (tenant_id, msn_id, sandbox, mtime)
-    hit = _INDEX_CACHE.get(key)
+    key = (tenant_id, msn_id, sandbox, stamp)
+    hit = _INDEX_CACHE.get(key) if stamp is not None else None
     if hit is not None:
         return hit
     index = build_name_index(
         store, tenant_id=tenant_id, sandbox=sandbox, registry=registry, msn_id=msn_id)
-    if len(_INDEX_CACHE) >= _INDEX_CACHE_MAX:
-        _INDEX_CACHE.pop(next(iter(_INDEX_CACHE)))
-    _INDEX_CACHE[key] = index
+    if stamp is None:
+        return index
+    with _INDEX_CACHE_LOCK:
+        # A key another caller stored while this one built needs no room made.
+        if key not in _INDEX_CACHE and len(_INDEX_CACHE) >= _INDEX_CACHE_MAX:
+            _INDEX_CACHE.pop(next(iter(_INDEX_CACHE)))
+        _INDEX_CACHE[key] = index
     return index
 
 

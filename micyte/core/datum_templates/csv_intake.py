@@ -22,11 +22,11 @@ payloads only and does not touch the SQL adapter.
 from __future__ import annotations
 
 import csv
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from micyte.core.contact_fields import EMAIL_SHAPE
 from micyte.core.datum_documents import (
     AuthoritativeDatumDocument,
     AuthoritativeDatumDocumentRow,
@@ -324,7 +324,7 @@ def _single_column_update(
     )
 
 
-_VALID_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_VALID_EMAIL_RE = EMAIL_SHAPE
 
 
 def _run_intake_pipeline(

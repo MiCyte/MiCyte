@@ -56,8 +56,9 @@ the job profile is one.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
+
+from micyte.engine import Engine, engine_handed
 
 from .job_document_view import HOLDS_A_JOB, JobDocumentView
 from .job_manager import JobManager
@@ -83,15 +84,16 @@ class JobsPane:
     #: the viewscope and declares no write of its own, so it has no door to be dark from.
     composes: tuple[str, ...] = ("job_manager",)
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         table = JobManager().build_panel_payload(
-            authority_db_file=authority_db_file, sandbox_id=sandbox_id,
+            engine=engine, sandbox_id=sandbox_id,
             document_id=document_id, datum_address=datum_address, extra_query=extra_query)
         profile = JobDocumentView().build_panel_payload(
-            authority_db_file=authority_db_file, sandbox_id=sandbox_id,
+            engine=engine, sandbox_id=sandbox_id,
             document_id=document_id, datum_address=datum_address, extra_query=extra_query)
 
         panes: list[dict[str, Any]] = []

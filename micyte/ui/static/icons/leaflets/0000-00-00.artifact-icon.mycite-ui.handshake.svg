@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A handshake: a cuff at each side, the two hands clasped between them, the fingers of
+       one over the back of the other. It is the CRM's mark, redrawn from the operator's
+       mock-up of the Gadgets page (2026-12-10; the first drawing, of 2026-11-29, was the
+       glyph library's polylines). -->
+  <path d="M4.87 5.48l2.49 1.05-2.03 4.79-2.49-1.05z"/>
+  <path d="M19.13 5.48l-2.49 1.05 2.03 4.79 2.49-1.05z"/>
+  <path d="M7.36 6.53L11.8 5.5l4.84 1.03"/>
+  <path d="M5.33 11.32L9.9 15l4.6 1.1 4.17-4.78"/>
+  <path d="M11.8 5.5L9.32 8.9a1.5 1.5 0 0 0 2.43 1.77L13.56 8.19"/>
+  <path d="M11.8 5.5l5 7.65"/>
+  <path d="M5.6 16.3c1 1.3 2.6 2 4.6 2.2"/>
+</svg>

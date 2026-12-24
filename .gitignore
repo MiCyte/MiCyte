@@ -59,3 +59,6 @@ build/
 # Agent worktrees created by the batch orchestrator. Each is its own checkout
 # of this repo; committing them adds bare gitlinks that clone as empty dirs.
 .claude/worktrees/
+
+# The Rust core builds into native/target when CARGO_TARGET_DIR is unset.
+native/target/

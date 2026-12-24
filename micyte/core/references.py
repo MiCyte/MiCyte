@@ -37,7 +37,12 @@ CONTRACT_SCHEMA = "mycite.portal.contract.v2"
 # A contract whose negotiation ended in refusal grants nothing. Every other
 # status (including "pending", where the live FND->farm contract sits) declares
 # the relationship, which is all the read side needs.
-REFUSED_STATUSES: frozenset[str] = frozenset({"revoked", "rejected", "terminated", "expired"})
+#
+# ``refused`` is the word the contract store itself writes (``ChannelState.REFUSED``); until
+# 2026-12-03 it was not here, so a refused contract read back as *proposed*: it still named a
+# partner, and the transition table offered to accept it.
+REFUSED_STATUSES: frozenset[str] = frozenset(
+    {"refused", "revoked", "rejected", "terminated", "expired"})
 
 # `rc.<owner_msn>.<resource>`
 _RESOURCE_PREFIX = "rc."

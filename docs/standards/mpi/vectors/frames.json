@@ -1,0 +1,3440 @@
+{
+ "schema": "micyte.mpi.vectors.frames.v0",
+ "generated_by": "python -m micyte.core.mpi.vectors",
+ "version": 0,
+ "verbs": {
+  "read": "000",
+  "write": "001",
+  "edit": "010",
+  "delete": "011"
+ },
+ "answer_code": "100",
+ "statuses": {
+  "0": "done",
+  "1": "refused",
+  "2": "unknown base",
+  "3": "unknown node",
+  "4": "no such datum",
+  "5": "malformed",
+  "6": "full or occupied",
+  "7": "later"
+ },
+ "limits": {
+  "field_max": "4294967295",
+  "parts_max": 65535
+ },
+ "frames": [
+  {
+   "name": "profile",
+   "note": "Who I am, and which library version I speak.",
+   "bits": "10010000000101101101001100001000100000011000111111100101001000101011011101000110111000011101101011000000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "bit_length": 206,
+   "packed_hex": "6405b4c22063f948add1b876b0150c746865726d6f6d65746572",
+   "byte_length": 26,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ],
+    [
+     "cite, msn: 3-2-3-17-99-1-1-1-1-1",
+     "0001011011010011000010001000000110001111111"
+    ],
+    [
+     "cite, node: 1-4-2-1-3",
+     "00101001000101011"
+    ],
+    [
+     "cite, check: 746e1dac",
+     "01110100011011100001110110101100"
+    ],
+    [
+     "type 41",
+     "00000101010"
+    ],
+    [
+     "title 'thermometer'",
+     "00011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "746e1dac"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "define-log",
+   "note": "My log: 4,320 entries of (stamp, temperature) from 4-2-1, all empty.",
+   "bits": "100100110010101110000000000001000011011111101100100010100100010010001100101101010",
+   "bit_length": 81,
+   "packed_hex": "03265700086fd91489196a",
+   "byte_length": 11,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 4320",
+     "0000000000001000011011111"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1",
+     "count": 4320
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "reading-at-cursor",
+   "note": "A reading, stamp and temperature, into the first blank entry.",
+   "bits": "101000011000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "bit_length": 99,
+   "packed_hex": "0d0c68000006c45f870001ca0e",
+   "byte_length": 13,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ],
+    [
+     "form: the whole datum",
+     "1"
+    ],
+    [
+     "uses: the stored active set",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "active_set": [
+    "3-1-1",
+    "3-1-2"
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "reading-at-address",
+   "note": "The same reading at a named entry.",
+   "bits": "1010001000101011000000000001000011100001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "bit_length": 130,
+   "packed_hex": "0688ac00438468000006c45f870001ca0e",
+   "byte_length": 17,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-2160",
+     "0010101100000000000100001110000"
+    ],
+    [
+     "form: the whole datum",
+     "1"
+    ],
+    [
+     "uses: the stored active set",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "active_set": [
+    "3-1-1",
+    "3-1-2"
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "temperature-at-address",
+   "note": "The temperature alone, at a named entry.",
+   "bits": "101000100010101100000000000100001110000001010000000000000001110010100000111",
+   "bit_length": 75,
+   "packed_hex": "0d11580087028000e507",
+   "byte_length": 10,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-2160",
+     "0010101100000000000100001110000"
+    ],
+    [
+     "form: one tuple",
+     "0"
+    ],
+    [
+     "tuple 1",
+     "010"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "temperature-at-cursor",
+   "note": "The temperature alone, into the first blank entry.",
+   "bits": "10100001001010000000000000001110010100000111",
+   "bit_length": 44,
+   "packed_hex": "1a128000e507",
+   "byte_length": 6,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ],
+    [
+     "form: one tuple",
+     "0"
+    ],
+    [
+     "tuple 1",
+     "010"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "temperature-at-cursor-celsius",
+   "note": "The same, as hundredths of a degree Celsius.",
+   "bits": "10100001001010000000000001001000010111",
+   "bit_length": 38,
+   "packed_hex": "684a001217",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ],
+    [
+     "form: one tuple",
+     "0"
+    ],
+    [
+     "tuple 1",
+     "010"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 2315",
+     "0000000000001001000010111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 2315
+    }
+   }
+  },
+  {
+   "name": "relayed",
+   "note": "The thermostat sends the thermometer's reading for it.",
+   "bits": "101010010000100001010110100010101100000000000100001110000001010000000000000001110010100000111",
+   "bit_length": 93,
+   "packed_hex": "35210ad1580087028000e507",
+   "byte_length": 12,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: relayed",
+     "1"
+    ],
+    [
+     "actor 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-2160",
+     "0010101100000000000100001110000"
+    ],
+    [
+     "form: one tuple",
+     "0"
+    ],
+    [
+     "tuple 1",
+     "010"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "actor": "1-4-5-3",
+    "target": {
+     "datum": "4-2-2160"
+    },
+    "body": {
+     "tuple": 1,
+     "value": 29315
+    }
+   }
+  },
+  {
+   "name": "read-profile",
+   "note": "A party reads its own profile.",
+   "bits": "10000000",
+   "bit_length": 8,
+   "packed_hex": "0180",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read"
+   }
+  },
+  {
+   "name": "read-cursor",
+   "note": "Which entry is the first blank one?",
+   "bits": "10000001",
+   "bit_length": 8,
+   "packed_hex": "0181",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "datum": "cursor"
+    }
+   }
+  },
+  {
+   "name": "read-one",
+   "note": "One datum of a named node.",
+   "bits": "100001001000010000101011100010101100111",
+   "bit_length": 39,
+   "packed_hex": "c24215c567",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-7",
+     "0010101100111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-7"
+    }
+   }
+  },
+  {
+   "name": "read-run",
+   "note": "Three sibling datums of a named node.",
+   "bits": "10000100100001000010101111001010111010",
+   "bit_length": 38,
+   "packed_hex": "61210af2ba",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 3",
+     "010"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-1",
+     "count": 3
+    }
+   }
+  },
+  {
+   "name": "read-a-version",
+   "note": "Two datums of a fixed version of a source.",
+   "bits": "1000010010100100001010111110010101111",
+   "bit_length": 37,
+   "packed_hex": "3094857caf",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3-1",
+     "0010100100001010111"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 2",
+     "1"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1-4-5-3-1",
+     "datum": "4-2-1",
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "read-the-instance",
+   "note": "The instance's own node, named.",
+   "bits": "100001100",
+   "bit_length": 9,
+   "packed_hex": "030c",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1",
+     "1"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "target": {
+     "node": "1"
+    }
+   }
+  },
+  {
+   "name": "delete-one",
+   "note": "Remove one datum.",
+   "bits": "10110010001010110000000000001000011100000",
+   "bit_length": 41,
+   "packed_hex": "0364560010e0",
+   "byte_length": 6,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: delete",
+     "011"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-4320",
+     "001010110000000000001000011100000"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "datum": "4-2-4320"
+    }
+   }
+  },
+  {
+   "name": "delete-run",
+   "note": "Remove a run.",
+   "bits": "101101001000010000101011110010101110000000000001000011011111",
+   "bit_length": 60,
+   "packed_hex": "1b4842bcae0010df",
+   "byte_length": 8,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: delete",
+     "011"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 4320",
+     "0000000000001000011011111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "4-2-1",
+     "count": 4320
+    }
+   }
+  },
+  {
+   "name": "retire",
+   "note": "The party above retires a node.",
+   "bits": "10110100100001000010101100",
+   "bit_length": 26,
+   "packed_hex": "06d210ac",
+   "byte_length": 4,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: delete",
+     "011"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "delete",
+    "target": {
+     "node": "1-4-5-3"
+    }
+   }
+  },
+  {
+   "name": "profile-from-above",
+   "note": "The party above moves a module to a newer library version.",
+   "bits": "1010010010000100001010110000010110110100110000100010000001100011111110010100100010100100011010001110100110101100001110100000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "bit_length": 226,
+   "packed_hex": "069210ac16d308818fe52291a3a6b0e8150c746865726d6f6d65746572",
+   "byte_length": 29,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ],
+    [
+     "cite, msn: 3-2-3-17-99-1-1-1-1-1",
+     "0001011011010011000010001000000110001111111"
+    ],
+    [
+     "cite, node: 1-4-2-1-4",
+     "0010100100010100100"
+    ],
+    [
+     "cite, check: 68e9ac3a",
+     "01101000111010011010110000111010"
+    ],
+    [
+     "type 41",
+     "00000101010"
+    ],
+    [
+     "title 'thermometer'",
+     "00011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "node": "1-4-5-3"
+    },
+    "body": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-4",
+       "check": "68e9ac3a"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "profile-local-library",
+   "note": "A library the receiving instance itself holds: the cite's msn is empty. No type.",
+   "bits": "1001000010010100100010110100001110111110100101101011100010001101011000100110010101101110011000110110100000100000011100110110010101101110011100110110111101110010",
+   "bit_length": 160,
+   "packed_hex": "0190948b43be96b88d62656e63682073656e736f72",
+   "byte_length": 21,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ],
+    [
+     "cite, msn: the receiving instance",
+     "1"
+    ],
+    [
+     "cite, node: 1-4-2-1-1",
+     "001010010001011"
+    ],
+    [
+     "cite, check: 43be96b8",
+     "01000011101111101001011010111000"
+    ],
+    [
+     "type 0",
+     "1"
+    ],
+    [
+     "title 'bench sensor'",
+     "0001101011000100110010101101110011000110110100000100000011100110110010101101110011100110110111101110010"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "body": {
+     "profile": {
+      "library": {
+       "node": "1-4-2-1-1",
+       "check": "43be96b8"
+      },
+      "type": 0,
+      "title": "bench sensor"
+     }
+    }
+   }
+  },
+  {
+   "name": "setpoint",
+   "note": "Control goes down as an edit: a setpoint, in a manager's document.",
+   "bits": "1010010010000100001011100010101010110000000000000001110010111001111",
+   "bit_length": 67,
+   "packed_hex": "0d242171558000e5cf",
+   "byte_length": 9,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-1",
+     "0010000100001011"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-1-1",
+     "001010101"
+    ],
+    [
+     "form: one tuple",
+     "0"
+    ],
+    [
+     "tuple 0",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29415",
+     "0000000000000001110010111001111"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "node": "1-4-5-1",
+     "datum": "4-1-1"
+    },
+    "body": {
+     "tuple": 0,
+     "value": 29415
+    }
+   }
+  },
+  {
+   "name": "every-kind",
+   "note": "Integers (negative, zero, past 2^64), both booleans, text outside the Basic Multilingual Plane, a title; a table of five, so a reference is three bits.",
+   "bits": "100100100010100101110011000100010100100010010001000100110010001000100001000100010100001000000101000111010011010010011101110000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000101110000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000010001000001001001000011011000010110011011000011101010010010000011100110100101111010010111100110100111001010110000100000111100001001111110001100101100011000101101100101011101100110010101110010011110010010000001101011011010010110111001100100",
+   "bit_length": 639,
+   "packed_hex": "c914b988a44889911088a1028e9a4ee000000000000000002000000000000000005c000000000000000100000000000000004412436166c3a920e697a5e69cac20f09f8cb18b6576657279206b696e64",
+   "byte_length": 80,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-4-1",
+     "00101001011"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 5",
+     "00110"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "table 2: 3-1-3",
+     "00100010011"
+    ],
+    [
+     "table 3: 3-1-4",
+     "0010001000100"
+    ],
+    [
+     "table 4: 3-1-5",
+     "0010001000101"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 7",
+     "0001000"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "000"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value -1",
+     "010"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "001"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 0",
+     "1"
+    ],
+    [
+     "reference 2: 3-1-3",
+     "010"
+    ],
+    [
+     "kind 2: a boolean",
+     "011"
+    ],
+    [
+     "value True",
+     "010"
+    ],
+    [
+     "reference 2: 3-1-3",
+     "010"
+    ],
+    [
+     "kind 2: a boolean",
+     "011"
+    ],
+    [
+     "value False",
+     "1"
+    ],
+    [
+     "reference 3: 3-1-4",
+     "011"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 1180591620717411303424",
+     "00000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000001"
+    ],
+    [
+     "reference 3: 3-1-4",
+     "011"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value -18446744073709551616",
+     "00000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    [
+     "reference 4: 3-1-5",
+     "100"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value 'Café 日本 🌱'",
+     "0000100100100001101100001011001101100001110101001001000001110011010010111101001011110011010011100101011000010000011110000100111111000110010110001"
+    ],
+    [
+     "a title",
+     "1"
+    ],
+    [
+     "title 'every kind'",
+     "000101101100101011101100110010101110010011110010010000001101011011010010110111001100100"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-4-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        -1
+       ],
+       [
+        "3-1-2",
+        0
+       ],
+       [
+        "3-1-3",
+        true
+       ],
+       [
+        "3-1-3",
+        false
+       ],
+       [
+        "3-1-4",
+        {
+         "int": "1180591620717411303424"
+        }
+       ],
+       [
+        "3-1-4",
+        {
+         "int": "-18446744073709551616"
+        }
+       ],
+       [
+        "3-1-5",
+        "Café 日本 🌱"
+       ]
+      ],
+      "title": "every kind"
+     }
+    }
+   }
+  },
+  {
+   "name": "table-of-one",
+   "note": "A table of one entry: a reference takes no bits.",
+   "bits": "100100100010101011010001000100100010100000000000010000110011010",
+   "bit_length": 63,
+   "packed_hex": "c91568891400219a",
+   "byte_length": 8,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-1-1",
+     "001010101"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 1",
+     "010"
+    ],
+    [
+     "table 0: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 1",
+     "010"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 2150",
+     "0000000000001000011001101"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-1-1"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-2",
+        2150
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "refs-only",
+   "note": "A refs-only datum with a title.",
+   "bits": "100100100011011101100101011100101011010101101100111011000010010000001110000011000010110100101110010",
+   "bit_length": 99,
+   "packed_hex": "0c91bb2b95ab67612070616972",
+   "byte_length": 13,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 5-0-1",
+     "0011011"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 4-2-1",
+     "001010111"
+    ],
+    [
+     "table 1: 4-2-2",
+     "00101011010"
+    ],
+    [
+     "shape: refs-only",
+     "1"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 4-2-1",
+     "0"
+    ],
+    [
+     "reference 1: 4-2-2",
+     "1"
+    ],
+    [
+     "a title",
+     "1"
+    ],
+    [
+     "title 'a pair'",
+     "00111011000010010000001110000011000010110100101110010"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "5-0-1"
+    },
+    "body": {
+     "datum": {
+      "refs": [
+       "4-2-1",
+       "4-2-2"
+      ],
+      "title": "a pair"
+     }
+    }
+   }
+  },
+  {
+   "name": "refs-only-twice",
+   "note": "The same reference twice, on a table of one: no bits each.",
+   "bits": "10010010001101010101000101011110110",
+   "bit_length": 35,
+   "packed_hex": "0c91aa8af6",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 5-0-2",
+     "001101010"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 1",
+     "010"
+    ],
+    [
+     "table 0: 4-2-1",
+     "001010111"
+    ],
+    [
+     "shape: refs-only",
+     "1"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "5-0-2"
+    },
+    "body": {
+     "datum": {
+      "refs": [
+       "4-2-1",
+       "4-2-1"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "no-references",
+   "note": "A datum that references nothing: the table is empty.",
+   "bits": "10010010110010011111000101101100001001000000111001001110101011001000110100101101101011001010110111001110100",
+   "bit_length": 107,
+   "packed_hex": "0c964f8b6120727564696d656e74",
+   "byte_length": 14,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 0-0-4",
+     "1100100"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 0",
+     "1"
+    ],
+    [
+     "shape: refs-only",
+     "1"
+    ],
+    [
+     "arity 0",
+     "1"
+    ],
+    [
+     "a title",
+     "1"
+    ],
+    [
+     "title 'a rudiment'",
+     "000101101100001001000000111001001110101011001000110100101101101011001010110111001110100"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "0-0-4"
+    },
+    "body": {
+     "datum": {
+      "refs": [],
+      "title": "a rudiment"
+     }
+    }
+   }
+  },
+  {
+   "name": "empty-title",
+   "note": "The empty title is a title, not the absence of one.",
+   "bits": "10010010001010100101010001000100100010010111",
+   "bit_length": 44,
+   "packed_hex": "1922a5444897",
+   "byte_length": 6,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-1-2",
+     "00101010010"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 1",
+     "010"
+    ],
+    [
+     "table 0: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 1",
+     "010"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "a title",
+     "1"
+    ],
+    [
+     "title ''",
+     "1"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-1-2"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-2",
+        ""
+       ]
+      ],
+      "title": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "stored-table-of-three",
+   "note": "The receiver's active set has three entries, so a reference is two bits.",
+   "bits": "10100010001010110001001100011001000000000000000000000000110110001000101111110000101100000000000000011100101000001110",
+   "bit_length": 116,
+   "packed_hex": "1a22b1319000000d88bf0b0001ca0e",
+   "byte_length": 15,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-9",
+     "001010110001001"
+    ],
+    [
+     "form: the whole datum",
+     "1"
+    ],
+    [
+     "uses: the stored active set",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "00"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "01"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "active_set": [
+    "3-1-1",
+    "3-1-2",
+    "3-1-7"
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-9"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-2",
+        29315
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "edit-with-its-own-table",
+   "note": "An edit that carries its table: a new reference.",
+   "bits": "101000100010101100010011101100100010100100010000100100110100000000000000000000000011011000100010111111000011100010110",
+   "bit_length": 117,
+   "packed_hex": "3445627645221268000006c45f8716",
+   "byte_length": 15,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-9",
+     "001010110001001"
+    ],
+    [
+     "form: the whole datum",
+     "1"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-9",
+     "001000100001001"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-9",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 5",
+     "0001011"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "4-2-9"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-9",
+        5
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "relayed-define",
+   "note": "A manager defines a module's log for it.",
+   "bits": "100110010000100001010110110010101110000000000001000011011111101100100010100100010010001100101101010",
+   "bit_length": 99,
+   "packed_hex": "0cc842b65700086fd91489196a",
+   "byte_length": 13,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: relayed",
+     "1"
+    ],
+    [
+     "actor 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 4320",
+     "0000000000001000011011111"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "actor": "1-4-5-3",
+    "target": {
+     "datum": "4-2-1",
+     "count": 4320
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "relayed-from-a-sandbox-seat",
+   "note": "The relayed party is seated at a sandbox node.",
+   "bits": "100010110010000101100100001000010101101",
+   "bit_length": 39,
+   "packed_hex": "c590b210ad",
+   "byte_length": 5,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: read",
+     "000"
+    ],
+    [
+     "actor: relayed",
+     "1"
+    ],
+    [
+     "actor 1-4-5",
+     "0110010000101"
+    ],
+    [
+     "node: named",
+     "1"
+    ],
+    [
+     "node 1-4-5-3",
+     "001000010000101011"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "read",
+    "actor": "1-4-5",
+    "target": {
+     "node": "1-4-5-3",
+     "datum": "cursor"
+    }
+   }
+  },
+  {
+   "name": "run-of-two",
+   "note": "The shortest run.",
+   "bits": "100100110010101111101100100010100100010010001100101101010",
+   "bit_length": 57,
+   "packed_hex": "032657d91489196a",
+   "byte_length": 8,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: write",
+     "001"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 2",
+     "1"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "write",
+    "target": {
+     "datum": "4-2-1",
+     "count": 2
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        ""
+       ],
+       [
+        "3-1-2",
+        ""
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "reading-at-cursor-other-set",
+   "note": "The bits of reading-at-cursor, read by a receiver whose active set differs.",
+   "bits": "101000011000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "bit_length": 99,
+   "packed_hex": "0d0c68000006c45f870001ca0e",
+   "byte_length": 13,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "verb: edit",
+     "010"
+    ],
+    [
+     "actor: the sender",
+     "0"
+    ],
+    [
+     "node: the actor's own",
+     "0"
+    ],
+    [
+     "datum: the cursor",
+     "01"
+    ],
+    [
+     "form: the whole datum",
+     "1"
+    ],
+    [
+     "uses: the stored active set",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-5",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "active_set": [
+    "3-1-1",
+    "3-1-5"
+   ],
+   "call": {
+    "schema": "micyte.mpi.call.v0",
+    "verb": "edit",
+    "target": {
+     "datum": "cursor"
+    },
+    "body": {
+     "datum": {
+      "tuples": [
+       [
+        "3-1-1",
+        14191600
+       ],
+       [
+        "3-1-5",
+        29315
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "answers": [
+  {
+   "name": "status-0",
+   "note": "Done.",
+   "bits": "110010",
+   "bit_length": 6,
+   "packed_hex": "72",
+   "byte_length": 1,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "nothing was read",
+     "0"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0
+   }
+  },
+  {
+   "name": "status-1",
+   "note": "Refused.",
+   "bits": "1100010",
+   "bit_length": 7,
+   "packed_hex": "e2",
+   "byte_length": 1,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 1: refused",
+     "010"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 1
+   }
+  },
+  {
+   "name": "status-2",
+   "note": "Unknown base.",
+   "bits": "1100011",
+   "bit_length": 7,
+   "packed_hex": "e3",
+   "byte_length": 1,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 2: unknown base",
+     "011"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 2
+   }
+  },
+  {
+   "name": "status-3",
+   "note": "Unknown node.",
+   "bits": "110000100",
+   "bit_length": 9,
+   "packed_hex": "0384",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 3: unknown node",
+     "00100"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 3
+   }
+  },
+  {
+   "name": "status-4",
+   "note": "No such datum.",
+   "bits": "110000101",
+   "bit_length": 9,
+   "packed_hex": "0385",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 4: no such datum",
+     "00101"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 4
+   }
+  },
+  {
+   "name": "status-5",
+   "note": "Malformed.",
+   "bits": "110000110",
+   "bit_length": 9,
+   "packed_hex": "0386",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 5: malformed",
+     "00110"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 5
+   }
+  },
+  {
+   "name": "status-6",
+   "note": "Full or occupied.",
+   "bits": "110000111",
+   "bit_length": 9,
+   "packed_hex": "0387",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 6: full or occupied",
+     "00111"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 6
+   }
+  },
+  {
+   "name": "status-7",
+   "note": "Later.",
+   "bits": "11000001000",
+   "bit_length": 11,
+   "packed_hex": "0e08",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 7: later",
+     "0001000"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 7
+   }
+  },
+  {
+   "name": "status-not-named",
+   "note": "A status this version does not name is still read.",
+   "bits": "11000001010",
+   "bit_length": 11,
+   "packed_hex": "0e0a",
+   "byte_length": 2,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 9: not named",
+     "0001010"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 9
+   }
+  },
+  {
+   "name": "read-profile",
+   "note": "What a read of a node itself answers.",
+   "bits": "11001100000101101101001100001000100000011000111111100101001000101011011101000110111000011101101011000000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010",
+   "bit_length": 206,
+   "packed_hex": "7305b4c22063f948add1b876b0150c746865726d6f6d65746572",
+   "byte_length": 26,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "what was read follows",
+     "1"
+    ],
+    [
+     "datum: the node itself",
+     "00"
+    ],
+    [
+     "cite, msn: 3-2-3-17-99-1-1-1-1-1",
+     "0001011011010011000010001000000110001111111"
+    ],
+    [
+     "cite, node: 1-4-2-1-3",
+     "00101001000101011"
+    ],
+    [
+     "cite, check: 746e1dac",
+     "01110100011011100001110110101100"
+    ],
+    [
+     "type 41",
+     "00000101010"
+    ],
+    [
+     "title 'thermometer'",
+     "00011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "profile": {
+      "library": {
+       "msn": "3-2-3-17-99-1-1-1-1-1",
+       "node": "1-4-2-1-3",
+       "check": "746e1dac"
+      },
+      "type": 41,
+      "title": "thermometer"
+     }
+    }
+   }
+  },
+  {
+   "name": "read-one",
+   "note": "One datum, with the table its references index.",
+   "bits": "11001110001010110011110110010001010010001001000110100000000000000000000000011011000100010111111000011100000000000000011100101000001110",
+   "bit_length": 134,
+   "packed_hex": "738acf64522468000006c45f870001ca0e",
+   "byte_length": 17,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "what was read follows",
+     "1"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-7",
+     "0010101100111"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-7",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         14191600
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "read-cursor",
+   "note": "A read of the cursor answers the blank datum, by its address.",
+   "bits": "110011100010101100000000000100001110000101100100010100100010010001100101101010",
+   "bit_length": 78,
+   "packed_hex": "738ac00438591489196a",
+   "byte_length": 10,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "what was read follows",
+     "1"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 4-2-2160",
+     "0010101100000000000100001110000"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-2160",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         ""
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "read-run",
+   "note": "Three datums and one table: a filled entry, a half-filled one, a blank.",
+   "bits": "11001111001010111010101100100010100100010010001101000000000000000000000000110110001000101111110000111000000000000000111001010000011100011001011100000000000000011100101000001110001100101101010",
+   "bit_length": 191,
+   "packed_hex": "e795d5914891a000001b117e1c00072838cb8000e507196a",
+   "byte_length": 24,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "what was read follows",
+     "1"
+    ],
+    [
+     "datum: a run",
+     "11"
+    ],
+    [
+     "address 4-2-1",
+     "001010111"
+    ],
+    [
+     "run of 3",
+     "010"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 2",
+     "011"
+    ],
+    [
+     "table 0: 3-1-1",
+     "001000101"
+    ],
+    [
+     "table 1: 3-1-2",
+     "00100010010"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 14191600",
+     "0000000000000000000000001101100010001011111100001"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 0: an integer",
+     "1"
+    ],
+    [
+     "value 29315",
+     "0000000000000001110010100000111"
+    ],
+    [
+     "no title",
+     "0"
+    ],
+    [
+     "shape: tuple-bearing",
+     "0"
+    ],
+    [
+     "arity 2",
+     "011"
+    ],
+    [
+     "reference 0: 3-1-1",
+     "0"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "reference 1: 3-1-2",
+     "1"
+    ],
+    [
+     "kind 1: text",
+     "010"
+    ],
+    [
+     "value ''",
+     "1"
+    ],
+    [
+     "no title",
+     "0"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "4-2-1",
+     "datums": [
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         14191600
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      },
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         29315
+        ]
+       ]
+      },
+      {
+       "tuples": [
+        [
+         "3-1-1",
+         ""
+        ],
+        [
+         "3-1-2",
+         ""
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "read-no-references",
+   "note": "A datum that references nothing: an empty table.",
+   "bits": "11001110110010011111000101101100001001000000111001001110101011001000110100101101101011001010110111001110100",
+   "bit_length": 107,
+   "packed_hex": "0e764f8b6120727564696d656e74",
+   "byte_length": 14,
+   "fields": [
+    [
+     "version 0",
+     "1"
+    ],
+    [
+     "an answer",
+     "100"
+    ],
+    [
+     "status 0: done",
+     "1"
+    ],
+    [
+     "what was read follows",
+     "1"
+    ],
+    [
+     "datum: one",
+     "10"
+    ],
+    [
+     "address 0-0-4",
+     "1100100"
+    ],
+    [
+     "uses: a table follows",
+     "1"
+    ],
+    [
+     "table size 0",
+     "1"
+    ],
+    [
+     "shape: refs-only",
+     "1"
+    ],
+    [
+     "arity 0",
+     "1"
+    ],
+    [
+     "a title",
+     "1"
+    ],
+    [
+     "title 'a rudiment'",
+     "000101101100001001000000111001001110101011001000110100101101101011001010110111001110100"
+    ]
+   ],
+   "answer": {
+    "schema": "micyte.mpi.answer.v0",
+    "status": 0,
+    "read": {
+     "datum": "0-0-4",
+     "datums": [
+      {
+       "refs": [],
+       "title": "a rudiment"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "refused": [
+  {
+   "name": "empty",
+   "note": "No bits: the version is missing.",
+   "bits": ""
+  },
+  {
+   "name": "version-1",
+   "note": "A frame of a later version.",
+   "bits": "0100010000000101101101001100001000100000011000111111100101001000101011011101000110111000011101101011000000010101000011000111010001101000011001010111001001101101011011110110110101100101011101000110010101110010"
+  },
+  {
+   "name": "verb-101",
+   "note": "A reserved verb code.",
+   "bits": "1101"
+  },
+  {
+   "name": "verb-110",
+   "note": "A reserved verb code.",
+   "bits": "1110"
+  },
+  {
+   "name": "verb-111",
+   "note": "A reserved verb code.",
+   "bits": "1111"
+  },
+  {
+   "name": "cut-in-the-head",
+   "note": "A frame cut in its head.",
+   "bits": "10100"
+  },
+  {
+   "name": "cut-in-a-value",
+   "note": "A frame cut seven bits short.",
+   "bits": "1010000100101000000000000000111001010"
+  },
+  {
+   "name": "one-bit-more-0",
+   "note": "A whole frame and one bit.",
+   "bits": "101000010010100000000000000011100101000001110"
+  },
+  {
+   "name": "one-bit-more-1",
+   "note": "A whole frame and one bit.",
+   "bits": "101000010010100000000000000011100101000001111"
+  },
+  {
+   "name": "write-at-the-cursor",
+   "note": "A write names an address; the cursor is for an edit.",
+   "bits": "10010001"
+  },
+  {
+   "name": "delete-at-the-cursor",
+   "note": "A delete names what it removes.",
+   "bits": "10110001"
+  },
+  {
+   "name": "edit-a-run",
+   "note": "An edit changes one datum.",
+   "bits": "101000110010101111"
+  },
+  {
+   "name": "actor-is-the-instance",
+   "note": "A relayed actor is below the sender, so never the root.",
+   "bits": "100011000"
+  },
+  {
+   "name": "actor-is-a-version",
+   "note": "A version node is never a seat.",
+   "bits": "100010010100100001010111000"
+  },
+  {
+   "name": "actor-is-the-branch",
+   "note": "The branch that holds the sandboxes is not a node, so never a seat.",
+   "bits": "1000101000100000"
+  },
+  {
+   "name": "node-below-a-version",
+   "note": "A path of the system tree ends at a version.",
+   "bits": "1000010011000100001010111100"
+  },
+  {
+   "name": "node-under-another-branch",
+   "note": "A call names the instance or a node beneath 1-4.",
+   "bits": "1000010110110010100"
+  },
+  {
+   "name": "node-is-the-branch",
+   "note": "1-4 holds the sandboxes and names none.",
+   "bits": "1000010100010000"
+  },
+  {
+   "name": "uses-out-of-order",
+   "note": "A table is in canonical order.",
+   "bits": "10010010001010111101100100010010001000101001100101101010"
+  },
+  {
+   "name": "uses-twice",
+   "note": "A table names an address once.",
+   "bits": "100100100010101111011001000101001000101001100101101010"
+  },
+  {
+   "name": "uses-not-below",
+   "note": "A reference names a lower layer than the datum's own.",
+   "bits": "100100100010101111010001010101001001010"
+  },
+  {
+   "name": "uses-not-below-unused",
+   "note": "The same, though no reference uses the entry.",
+   "bits": "1001001000101011110110010001010010101010010001010"
+  },
+  {
+   "name": "reference-past-the-table",
+   "note": "A table of three, and a reference to its fourth entry.",
+   "bits": "10010010001010111100100001000101001000100100010001001100101101010"
+  },
+  {
+   "name": "tuple-bearing-with-no-tuples",
+   "note": "A datum with no tuples is refs-only.",
+   "bits": "1001001000101011111010"
+  },
+  {
+   "name": "value-kind-3",
+   "note": "Kinds are 0, 1 and 2.",
+   "bits": "101000010010001001"
+  },
+  {
+   "name": "boolean-2",
+   "note": "A boolean is 0 or 1.",
+   "bits": "101000010010011011"
+  },
+  {
+   "name": "text-not-utf8",
+   "note": "One byte, 0xFF.",
+   "bits": "10100001001001001011111111"
+  },
+  {
+   "name": "text-longer-than-the-frame",
+   "note": "Five bytes promised, one present.",
+   "bits": "1010000100100100011001100001"
+  },
+  {
+   "name": "cite-not-a-version",
+   "note": "A cite names a version; this one stops at a source.",
+   "bits": "100100000001011011010011000010001000000110001111111001000010001010000000000000000000000000000000011"
+  },
+  {
+   "name": "count-above-the-limit",
+   "note": "A path of 2^32 ordinals: no field is above 2^32 - 1.",
+   "bits": "1000100000000000000000000000000000000100000000000000000000000000000001000"
+  },
+  {
+   "name": "more-ordinals-than-bits",
+   "note": "A path of forty ordinals in a frame with ten bits left.",
+   "bits": "10001000001010011111111111000"
+  },
+  {
+   "name": "too-many-references",
+   "note": "65,536 references in one frame, at no bits each.",
+   "bits": "100100100011011101000101011110000000000000000100000000000000010"
+  },
+  {
+   "name": "tuple-index-above-the-limit",
+   "note": "A tuple index of 65,535.",
+   "bits": "10100001000000000000000001000000000000000011"
+  },
+  {
+   "name": "run-past-the-last-iteration",
+   "note": "A run of two from iteration 2^32.",
+   "bits": "1000001100101011000000000000000000000000000000001000000000000000000000000000000001"
+  },
+  {
+   "name": "answer-cut-after-done",
+   "note": "A done answer says whether something was read.",
+   "bits": "11001"
+  },
+  {
+   "name": "answer-refused-and-more",
+   "note": "Only a done answer carries what was read.",
+   "bits": "11000100"
+  },
+  {
+   "name": "answer-names-the-cursor",
+   "note": "An answer names the datum at the cursor by its address.",
+   "bits": "11001101"
+  },
+  {
+   "name": "answer-without-its-table",
+   "note": "An answer writes the table its references index.",
+   "bits": "1100111000101011001110001100101101010"
+  },
+  {
+   "name": "answer-run-longer-than-the-frame",
+   "note": "A run of 4,320 datums in a frame with none.",
+   "bits": "11001111001010111000000000000100001101111111"
+  }
+ ]
+}

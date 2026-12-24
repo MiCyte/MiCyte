@@ -25,7 +25,7 @@ knows by address.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
 _ADDRESS_RE = re.compile(r"^(\d+)-(\d+)-(\d+)$")
@@ -90,11 +90,30 @@ def readdressed(rows: Iterable[tuple[str, Sequence[Any]]], *,
     return moves
 
 
+def rows_led_by(rows: Iterable[Any], marker: str, *, layer: int = ROW_LAYER) -> Iterator[Any]:
+    """The rows at ``layer`` whose FIRST pair is ``marker`` — how a reader finds a kind of row.
+
+    Not by family: the family is the tuple count, so a record that carries an optional
+    cell sits at ``4-11-N`` beside its sibling at ``4-10-N``, and re-addressing a document
+    moves its rows wholesale. AgNet's demand reader looked for observers at ``4-11-N`` and
+    records at ``4-10-N``; after the documents were re-addressed it offered 46 products as
+    46 markets and read no records at all (2026-12-02). What a row IS sits in its cells,
+    and its first cell is the one every row of a kind shares.
+    """
+    prefix = f"{layer}-"
+    for row in rows or ():
+        raw = getattr(row, "raw", None)
+        head = raw[0] if isinstance(raw, list) and raw and isinstance(raw[0], list) else []
+        if len(head) > 2 and str(head[0]).startswith(prefix) and str(head[1]) == marker:
+            yield row
+
+
 __all__ = [
     "ROW_LAYER",
     "family_of",
     "highest_iteration",
     "next_row_address",
     "readdressed",
+    "rows_led_by",
     "value_group_of",
 ]

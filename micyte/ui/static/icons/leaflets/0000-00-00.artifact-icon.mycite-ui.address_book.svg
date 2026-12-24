@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#020202" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- An address book: a person in a ring on its page, three index tabs down its edge. It is
+       the Contacts instrument's mark as the operator's mock-up of the Gadgets page draws it
+       (2026-12-10). A mass, with the page and the tabs cut out of it. -->
+  <path fill="#020202" stroke="none" fill-rule="evenodd" d="M6.1 3.5h11.8a2.6 2.6 0 0 1 2.6 2.6v11.8a2.6 2.6 0 0 1-2.6 2.6H6.1a2.6 2.6 0 0 1-2.6-2.6V6.1a2.6 2.6 0 0 1 2.6-2.6zM6.3 5a1.3 1.3 0 0 0-1.3 1.3v11.4A1.3 1.3 0 0 0 6.3 19h9V5zM16.5 8.6v3.2h2.6V8.6zM16.5 12.5v3.2h2.6v-3.2zM16.5 16.4V19h1.4a1.2 1.2 0 0 0 1.2-1.2v-1.4zM10.15 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.15 8.3a3.7 3.7 0 1 1 0 7.4 3.7 3.7 0 0 1 0-7.4zM10.15 9.5a1.45 1.45 0 1 0 0 2.9 1.45 1.45 0 0 0 0-2.9zM7.32 14.38A2.83 1.15 0 0 1 12.98 14.38A3.7 3.7 0 0 1 7.32 14.38z"/>
+</svg>

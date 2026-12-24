@@ -34,7 +34,12 @@ from datetime import date, timedelta
 from typing import Any
 
 from micyte.core.datum_ops import archetype_shape as ash
-from micyte.core.datum_ops.datum_resolve import cached_index
+from micyte.core.datum_ops.datum_resolve import (
+    cached_index,
+    document_version,
+    is_stamped,
+    is_version_of,
+)
 from micyte.core.datum_ops.units import is_count_unit, parse_quantity, to_grams
 
 from ._archetype import find_anchor, find_local_domain, find_named_document
@@ -95,11 +100,21 @@ def batch_total_units(amount_text: str, density_units_per_g: float) -> int | Non
     return int(grams * density_units_per_g + 1e-9)
 
 
-# (product_profiles id, lcl id, txa id) -> product index. Memoised for the same reason as the
-# geospatial projection: this walks every product profile (~2900 on the largest farm) and one PLAN render asks
-# for it four times (the consumption model, the batch options, gestation, the calendar). A document
-# id embeds its content hash, so the key self-invalidates on any write.
-_PRODUCT_CACHE: dict[tuple[str, str, str], dict[str, dict[str, Any]]] = {}
+# (product_profiles id, lcl id, txa id, and whether each is stamped) -> (the three documents'
+# versions, product index). Memoised for the same reason as the geospatial projection: this walks
+# every product profile (~2900 on the largest farm) and one PLAN render asks for it four times
+# (the consumption model, the batch options, gestation, the calendar). The ids alone are no
+# version of the rows: `replace_authoritative_document` keeps a document's id while its rows
+# change, which was how the datum workbench saved a row until 2026-11-20, and keyed on the ids
+# the memo answered a
+# gestation of 95 days after the product row said 30 (side-2026-11-03-0024). So an entry answers
+# only the versions of the documents it was built from (`datum_resolve.document_version`), a new
+# version replaces it, and a stamped and an unstamped read keep an entry each
+# (`datum_resolve.is_stamped`).
+_PRODUCT_CACHE: dict[
+    tuple[str, str, str, bool, bool, bool],
+    tuple[tuple[Any, Any, Any], dict[str, dict[str, Any]]],
+] = {}
 _PRODUCT_CACHE_MAX = 8
 
 
@@ -115,12 +130,22 @@ def _product_index(docs: list[Any], sandbox: str) -> dict[str, dict[str, Any]]:
     lcl_doc = find_local_domain(docs, sandbox=sandbox)
     txa_doc = find_named_document(docs, sandbox=sandbox, name="txa")
     pp = find_named_document(docs, sandbox=sandbox, name="product_profiles")
-    key = (_doc_id(pp), _doc_id(lcl_doc), _doc_id(txa_doc))
-    # Only cache when the product doc's id carries its hash segment (lv.<msn>.<sandbox>.<name>.<hash>);
-    # a hand-built fixture may reuse an id across different content.
+    key = (_doc_id(pp), _doc_id(lcl_doc), _doc_id(txa_doc),
+           is_stamped(pp), is_stamped(lcl_doc), is_stamped(txa_doc))
+    # Only cache a product doc whose id carries the store's hash segment
+    # (lv.<msn>.<sandbox>.<name>.<hash>), i.e. one the store minted: a hand-built fixture need not
+    # be frozen, so not even its object promises its rows.
     cacheable = len(key[0].split(".")) > 4
-    if cacheable and key in _PRODUCT_CACHE:
-        return _PRODUCT_CACHE[key]
+    if cacheable:
+        # ONE read of the memo. A miss on another thread clears it wholesale, and a membership
+        # check followed by a read raised KeyError when the clear fell between the two
+        # (side-2026-11-03-0025).
+        entry = _PRODUCT_CACHE.get(key)
+        if entry is not None:
+            versions = entry[0]
+            if (is_version_of(versions[0], pp) and is_version_of(versions[1], lcl_doc)
+                    and is_version_of(versions[2], txa_doc)):
+                return entry[1]
     lcl = cached_index(lcl_doc)
     txa = cached_index(txa_doc)
     out: dict[str, dict[str, Any]] = {}
@@ -146,9 +171,11 @@ def _product_index(docs: list[Any], sandbox: str) -> dict[str, dict[str, Any]]:
             "gestation_days": int(gest_secs // 86400) if gest_secs else 0,
         }
     if cacheable:
-        if len(_PRODUCT_CACHE) >= _PRODUCT_CACHE_MAX:
-            _PRODUCT_CACHE.clear()
-        _PRODUCT_CACHE[key] = out
+        versions = (document_version(pp), document_version(lcl_doc), document_version(txa_doc))
+        if all(version is not None for version in versions):
+            if len(_PRODUCT_CACHE) >= _PRODUCT_CACHE_MAX:
+                _PRODUCT_CACHE.clear()
+            _PRODUCT_CACHE[key] = (versions, out)
     return out
 
 

@@ -257,7 +257,7 @@ The frontend binds `[data-nimm-action-id]` elements to `dispatchTransition({ kin
 - **A channel is on the rail of the instance that HOSTS it (2026-08-17).** The gate is
   the sandbox the channel declares, checked against the sandboxes the active instance
   holds — never a list of msns. Gating only on the portal-wide `tool_exposure` policy
-  put AGNET on all four instances' rails when one hosts it. Fails OPEN on an unreadable
+  put AgNet on all four instances' rails when one hosts it. Fails OPEN on an unreadable
   store, like every other rail gate.
 - **A surface owns its own navigation.** What a page needs in order to move within
   itself rides that page's `surface_payload`, never a shell region: `section_nav`

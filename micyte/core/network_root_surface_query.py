@@ -10,7 +10,18 @@ NETWORK_ROOT_DEFAULT_VIEW = "map"
 #: kept: keeping it would leave the canonical URL claiming a view the payload is not,
 #: and an address that names one thing while the page shows another is worse than an
 #: address that has been redirected.
-NETWORK_ROOT_VIEWS = frozenset({"map"})
+#: Two more since 2026-11-18, the operator's mockup of the page: MESSAGES and NOTIFICATIONS,
+#: "pages that can be backed out of", each opened from the page's head and drawn in the map's
+#: place. They are views of THIS root, not surfaces of their own, so the bar keeps Network lit
+#: and a client door keeps ``view`` beside ``node`` (app.py `_LITE_VIEW_PARAMS`), leaving the
+#: default view out of the address. The page
+#: declares them (`shell_registry.PrimaryPage.views`); this is the vocabulary the address
+#: accepts, and a test holds the two to each other.
+NETWORK_VIEW_QUERY_KEY = "view"
+NETWORK_VIEW_MESSAGES = "messages"
+NETWORK_VIEW_NOTIFICATIONS = "notifications"
+NETWORK_ROOT_VIEWS = frozenset({NETWORK_ROOT_DEFAULT_VIEW, NETWORK_VIEW_MESSAGES,
+                                NETWORK_VIEW_NOTIFICATIONS})
 #: `node` is the map's selected pin, and it is in the canonical query for the reason
 #: every other selection in this portal is: a view you cannot link to is a view you
 #: cannot show anyone. `msn_filter` rides along because the map is drawn per instance —

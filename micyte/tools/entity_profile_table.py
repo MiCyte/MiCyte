@@ -11,18 +11,19 @@ Pure builder over ``build_network_map_payload`` (so map + table never drift); re
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
+from micyte.engine import Engine, engine_handed
 from micyte.state_machine.portal_shell.shell_schemas import WORKBENCH_UI_TOOL_ROUTE
 
-from ._archetype import read_sandbox_catalog, resolve_tool_sandbox
+from ._archetype import read_sandboxes_catalog, resolve_tool_sandbox
 from ._registry import register
 from ._requirements import REGISTRAR
 from ._shared.utilities import as_text as _as_text
 from .network_map_viewer import (
     _CLASS_ORDER,
     ENTITY_CLASS_STYLES,
+    MAP_SANDBOXES,
     build_network_map_payload,
     section_view,
 )
@@ -154,8 +155,9 @@ class EntityProfileTable:
     applies_to_source_kind: tuple[str, ...] = ()
     wants_surface_query = True
 
+    @engine_handed
     def build_panel_payload(
-        self, *, authority_db_file: Path | None, sandbox_id: str, document_id: str,
+        self, *, engine: Engine, sandbox_id: str, document_id: str,
         datum_address: str, extra_query: dict[str, Any] | None = None,
         network_base: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
@@ -177,8 +179,9 @@ class EntityProfileTable:
                 return _notice("no sandbox specified")
             return build_entity_table_from_net(
                 section_view(network_base, section), sandbox_id=sandbox)
-        # The network payload is built from the registrar's documents (2026-09-25).
-        docs, err = read_sandbox_catalog(authority_db_file, tenant_id=_TENANT_DEFAULT, sandbox="registrar")
+        # The network payload is built from the map's two sandboxes: the registrar says who
+        # and where, AgNet what each farm is and when it is open (2026-11-30).
+        docs, err = read_sandboxes_catalog(engine, tenant_id=_TENANT_DEFAULT, sandboxes=MAP_SANDBOXES)
         if err:
             return _notice(err)
         sandbox = resolve_tool_sandbox(sandbox_id, docs=docs)

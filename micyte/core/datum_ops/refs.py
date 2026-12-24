@@ -45,9 +45,9 @@ _MULTI_SEG_RE = re.compile(r"^[0-9]+(-[0-9]+)+$")
 # the agro markers cannot double there). Only node-id markers produce cross-document
 # reference edges. Configurable per sandbox.
 NODE_REF_MARKERS = frozenset({
-    _fr.marker(_fr.FARM, "txa_id"),       # rf.3-1-1 — agro node id
-    _fr.marker(_fr.FARM, "lcl_id"),       # rf.3-1-5 — agro lcl id
-    _fr.marker(_fr.REGISTRAR, "lcl_id"),  # rf.3-1-13 — registrar (mycelium) lcl id
+    _fr.marker_in(_fr.FARM, "txa_id"),       # rf.3-1-1 — agro node id
+    _fr.marker_in(_fr.FARM, "lcl_id"),       # rf.3-1-5 — agro lcl id
+    _fr.marker_in(_fr.REGISTRAR, "lcl_id"),  # rf.3-1-13 — registrar (mycelium) lcl id
 })
 
 
@@ -79,12 +79,12 @@ def node_ref_markers_for(namespace: str) -> frozenset[str]:
     """
     out: set[str] = set()
     for field_name in _NODE_REF_FIELDS:
-        try:
-            out.add(_fr.marker(namespace, field_name))
-        except Exception:
-            # A namespace that does not define the field has no marker for it, which is
-            # an answer rather than an error: `registrar` has no `txa_id` at all.
-            continue
+        # A namespace that does not define the field has no marker for it, which is an
+        # answer rather than an error: `registrar` has no `txa_id` at all. A name that is
+        # no numbering is not an answer, and raises: the caller settles the numbering
+        # first (`field_registry.namespace_for_sandbox`) and hands it here.
+        if _fr.has_field_in(namespace, field_name):
+            out.add(_fr.marker_in(namespace, field_name))
     return frozenset(out)
 
 
@@ -211,6 +211,24 @@ def defined_node_addrs(doc: Any) -> set[str]:
         head = _head(row.raw)
         if head is not None and _is_definition_head(head):
             out.add(as_text(head[2]))
+    return out
+
+
+def definition_rows(doc: Any) -> dict[str, list[Any]]:
+    """node_addr -> the rows of ``doc`` that define it, in document order.
+
+    A node has ONE definition row. Where a document holds more, the FIRST is the node's: the rule
+    every reader of a title keeps (``datum_resolve.NameIndex``, ``local_domain.read_log``,
+    ``LclBuilder.row_by_node``), and the one :func:`build_reference_index` keeps across a workbook.
+    The workbook compiler reads a node's title through this and ``RenameNode`` writes through it, in
+    the sheet the edit is in, so the row one diffs is the row the other writes
+    (side-2026-11-03-0077).
+    """
+    out: dict[str, list[Any]] = {}
+    for row in doc.rows:
+        head = _head(row.raw)
+        if head is not None and _is_definition_head(head):
+            out.setdefault(as_text(head[2]), []).append(row)
     return out
 
 

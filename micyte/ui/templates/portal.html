@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <!-- `viewport-fit=cover` is LOAD-BEARING, not decoration (2026-10-31). Without it iOS
+       insets the layout viewport for the home indicator ITSELF, so a shell sized to
+       `100dvh` ends above that band and the bottom bar draws with a strip of page
+       background beneath it — the bar reads as floating up off the bottom of the screen.
+       With it the viewport is edge to edge and `env(safe-area-inset-bottom)` becomes a
+       real number, which is what `.ide-activitybar`'s padding has always assumed. The
+       insets are 0 on a desk, so nothing about the desktop changes. -->
+  <!-- `page_fixed_scale`: a host serving the page inside a native app's web view may fix
+       the page's scale, so a pinch reaches the surface under it (a map, the domain graph)
+       and never magnifies the whole screen. A browser tab keeps its page zoom. -->
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover{{ ', maximum-scale=1, user-scalable=no' if page_fixed_scale|default(false) else '' }}" />
+  <title>MiCyte Portal Workspace</title>
+  <style id="v2-shell-layout-fallback">
+    /* Critical-CSS fallback. The body's ground follows the page's default theme —
+       paper (light) for every instance since 2026-10-26, the operator's console
+       included; spore stays selectable — so the shell does not flash dark before
+       portal.css loads. The chrome below keeps the spore-print substrate until then.
+       These are FALLBACK values only; portal.css re-derives the same surfaces from
+       the theme tokens once it loads, and portal.js sets a chosen theme's tokens from
+       the theme library the page carries (#v2-portal-themes). */
+    html { height: 100%; }
+    body.v2-native-portal { margin: 0; min-height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: {{ '#464646' if default_theme == 'paper' else '#ece5d4' }}; background: {{ '#f0eedc' if default_theme == 'paper' else '#16130e' }}; }
+    .ide-shell { display: flex; flex-direction: column; min-height: 100vh; }
+    .ide-menubar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: #0f0d0b; border-bottom: 1px solid #332b20; }
+    .ide-menubar__menu { display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; opacity: 0.85; }
+    .ide-menubar__center { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; text-align: left; flex: 1 1 200px; min-width: 0; }
+    .ide-menubar__pageTitle { font-weight: 600; font-size: 15px; white-space: nowrap; }
+    .ide-menubar__pageSub { font-size: 12px; opacity: 0.75; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ide-menubar__right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .ide-menubar__shellActions { display: inline-flex; align-items: center; gap: 6px; }
+    .ide-sessionAction--icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 1px solid #332b20; background: #1e1a13; border-radius: 2px; }
+    .ide-sessionAction__icon { display: inline-flex; width: 16px; height: 16px; }
+    .ide-sessionAction__icon svg { width: 100%; height: 100%; }
+    .u-visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .ide-body { display: flex; flex: 1; min-height: 0; background: #16130e; }
+    .ide-activitybar { width: 56px; flex-shrink: 0; display: flex; flex-direction: column; background: #0f0d0b; color: #ece5d4; border-right: 1px solid #332b20; }
+    .ide-activitynav { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; flex: 1; }
+    .ide-workbench { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #16130e; border-left: 1px solid #332b20; }
+    .pagehead { display: flex; justify-content: space-between; align-items: flex-start; padding: 14px 18px; border-bottom: 1px solid #332b20; gap: 12px; }
+    .pagehead__title { font-size: 18px; font-weight: 600; margin: 0; }
+    .pagehead__sub { font-size: 13px; opacity: 0.75; margin-top: 4px; }
+    .viewport { flex: 1; overflow: auto; }
+  </style>
+  <link rel="stylesheet" href="{{ shell_asset_manifest['styles']['portal_css']['url'] }}" />
+  {%- for sheet in shell_asset_manifest['styles'].get('extensions') or [] %}
+  <link rel="stylesheet" href="{{ sheet['url'] }}" />
+  {%- endfor %}
+</head>
+<body
+  class="v2-native-portal{{ ' v2-client-shell' if shell_kind == 'client' else '' }}"
+  data-portal-shell-driver="v2-composition"
+  data-portal-instance-id="{{ portal_instance_id }}"
+  data-portal-build-id="{{ portal_build_id }}"
+  data-host-shape="{{ host_shape }}"
+  data-portal-domain="{{ portal_domain }}"
+  data-shell-endpoint="{{ shell_endpoint }}"
+  data-default-theme="{{ default_theme|default('') }}"
+  data-icon-base="{{ icon_base|default('') }}"
+  data-client-write-base="{{ client_crm_door|default('') }}"
+  data-runtime-envelope-schema="{{ runtime_envelope_schema }}"
+  data-shell-boot-state="template"
+  data-shell-watchdog-timeout-ms="1800"
+>
+  <script type="application/json" id="v2-bootstrap-shell-request">{{ bootstrap_shell_request | tojson }}</script>
+  <script type="application/json" id="v2-shell-asset-manifest">{{ shell_asset_manifest | tojson }}</script>
+  <script type="application/json" id="v2-portal-themes">{{ (portal_themes or {"themes": []}) | tojson }}</script>
+  <noscript>
+    <p style="margin:12px;padding:12px;background:#fff3cd;border:1px solid #ffc107;font-family:sans-serif">
+      This portal workspace requires JavaScript. The host loads composition from <code>POST {{ shell_endpoint }}</code>.
+    </p>
+  </noscript>
+  <div
+    class="ide-shell"
+    data-active-service="system"
+    data-shell-composition="system"
+    data-foreground-shell-region="center-workbench"
+    data-workbench-collapsed="false"
+  >
+    <header class="ide-menubar" aria-label="Menu bar">
+      <!-- The menubar tool search is right-aligned in .ide-menubar__right; choosing a
+           tool from its dropdown navigates the workbench (?tool=<id>). It opened a
+           full-screen overlay until the 2026-08-16 directive retired every modal.
+           `data-interface-panel-collapsed` sat on .ide-shell here until 2026-08-17,
+           with no reader left in any stylesheet or script. -->
+      <!-- No rail toggle: the phone rail is a permanent BOTTOM BAR (2026-08-21), not a
+           drawer, so nothing needs opening. -->
+      <!-- THE SIDE BAR's button (2026-12-10, the operator's mock-ups: two lines on a round
+           button at the head of every page, and the drawer it opens, headed "MiCyte"). From
+           2026-11-18 it was a page's own menu, "MiCyte - Instance", and Network and Profile
+           drew none. The renderer shows the button wherever regions.activity_bar.page_menu
+           holds rows, which is every page of every door but the one-cell rail. It is not
+           the rail's drawer come back: the pages stay in the bar, and what opens here is
+           the instance's settings and what it holds. -->
+      <button type="button" class="ide-pageMenu__button" data-page-menu-toggle
+              aria-haspopup="dialog" aria-controls="v2-page-menu" aria-expanded="false" hidden></button>
+      <!-- BACK, from a view the page opens in its own place (2026-11-18, the operator's
+           mockup of the Network page: Messages and Notifications, "pages that can be backed
+           out of"). An anchor to the page's address, so a reload or a regular browser can
+           follow it; the renderer pops history instead when that is where the reader came
+           from. It is the head's round button, the menu's own class, so it is the same
+           circle on a phone and the same box on a desk. -->
+      <a class="ide-pageMenu__button ide-pageBack" data-page-back hidden></a>
+      <div class="ide-menubar__center" aria-label="Page label">
+        <span class="ide-menubar__pageTitle">MiCyte</span>
+        {# A CLIENT's shell names no host shape, portal id or domain: those are the
+           operator's facts, and a client reading them learns how the host is arranged. #}
+        <span class="ide-menubar__pageSub">{% if shell_kind != 'client' %}{{ host_shape }} · portal {{ portal_instance_id }} · {{ portal_domain }}{% endif %}</span>
+      </div>
+      <!-- The open page's switch across its roots (Home: Graph, Docs), drawn from
+           regions.activity_bar.page_switch. Hidden until a page with more than one
+           root is open; Network, Gadgets and Profile have one and never fill it. -->
+      <nav class="ide-pageSwitch" data-page-switch hidden></nav>
+      <div class="ide-menubar__right" data-theme-slot>
+        <!-- No region toggles remain: the interface panel went with the tool overlay,
+             and the control panel was retired 2026-08-16. What is left is the tool
+             SEARCH and the theme selector.
+             THE THEME SELECTOR HAS ONE NODE, AND IT STAYS HERE. The side bar's Theme row
+             lists the themes and a choice there sets THIS select and tells it so, because
+             portal.js bound it once at load and everything a choice does hangs on that.
+             Where the side bar has the row the select is not drawn (`data-theme-in-menu`
+             on the menubar); a page with no side bar draws it here as it always did. -->
+        <!-- A PAGE WITH A HEAD OF ITS OWN (one that declares views: Network) draws its own
+             search here and its view buttons beside it, and the tool search and the theme
+             select below stand down (`PrimaryPage.views`; data-page-head on the menubar).
+             The page's renderer puts its search in this slot; the region renderer empties
+             it on every other page. -->
+        <div class="ide-pageSearch" data-page-search hidden></div>
+        <!-- THE BAND'S ONE ACTION: the search, as a glass (2026-12-10, the operator's list:
+             "Search icon instead of search bar"; from 2026-12-06 it was an open app's alone,
+             the handoff's TopBar: "a left control and at most one right action"). On a
+             phone the band holds the side bar's button, the page's middle and this;
+             pressed, the tool search below takes the middle's place until it is left. A
+             page with a head of its own (Network, Profile) keeps its own action instead.
+             A desk has the room for the search itself and never draws this. -->
+        <button type="button" class="ide-pageMenu__button ide-appSearch__toggle" data-app-search-toggle
+                aria-label="Search" title="Search" hidden>
+          <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false" fill="none"
+               stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.2" cy="10.2" r="8.1"/><path d="m16.2 16.2 5.4 5.4"/></svg>
+        </button>
+        <nav class="ide-pageViews" data-page-views hidden></nav>
+        {# A client door searches only its own gadgets; with none (MiCyte Lite) it draws no box. #}
+        {% if shell_kind != 'client' or menubar_tools %}
+        <nav class="ide-menubar__toolSearch portal-tool-palette" aria-label="Tool search" data-menubar-tool-search-mount></nav>
+        {% endif %}
+        <label class="themebar ide-menubar__theme" aria-label="Portal theme selector" data-theme-control>
+          <span class="themebar__label">Theme</span>
+          <select class="themebar__select" data-theme-selector data-theme-scope="portal"></select>
+        </label>
+        <!-- THE PAGE'S OWN MENU (2026-11-30, the operator: "When the three bars are selected I
+             want them to show a similar drop-down pop-up", a phone browser's). A page whose
+             views are rows of it (`PrimaryPage.views_in_menu`: Network's Messages and
+             Notifications) shows this button; the page's renderer adds its own rows around
+             the views (the accounts, a bookmark, share, copy the link). It stood at the
+             head's start, as three bars, until the side bar's button took that place on
+             every page (2026-12-10): it is the band's one action at its END now, and three
+             dots, so the two are never taken for one another. A panel under the button,
+             not a dialog: it covers nothing and a press anywhere else closes it. -->
+        <button type="button" class="ide-pageMenu__button ide-pageDrop__toggle" data-page-drop-toggle
+                aria-expanded="false" aria-controls="v2-page-drop" aria-label="More" title="More" hidden></button>
+      </div>
+      <div class="ide-pageDrop" id="v2-page-drop" data-page-drop hidden>
+        <ul class="ide-pageDrop__rows" role="list" data-page-drop-lead></ul>
+        <ul class="ide-pageDrop__rows" role="list" data-page-drop-views></ul>
+        <ul class="ide-pageDrop__rows" role="list" data-page-drop-tail></ul>
+        <div class="ide-pageDrop__quick" data-page-drop-quick></div>
+      </div>
+    </header>
+
+    <div class="ide-body">
+      <!-- The activity bar: the portal's pages (four since 2026-12-10, three from
+           2026-11-17, five axes from 2026-08-21). All but Profile render into the nav from
+           regions.activity_bar.items, with any pinned gadget beneath them on a
+           desk; Profile renders into the footer, pinned to the bar's actual bottom
+           on desktop and riding as the last cell of the bottom bar on a phone.
+           The old logo anchor (the Compendium's former entry), the drawer scrim
+           and the phone chrome slot left with the drawer. -->
+      <aside class="ide-activitybar" id="v2-activity-rail" aria-label="Activity bar">
+        <div class="ide-railBody">
+        <nav id="v2-activity-nav" class="ide-activitynav" aria-label="Primary navigation"></nav>
+        </div>
+        <!-- The Profile slot. Rendered from regions.activity_bar.footer; the same
+             payload carries the instance list the profile page's switcher reads. -->
+        <div id="v2-activity-footer" class="ide-activityfooter"></div>
+      </aside>
+
+      <main
+        class="ide-workbench"
+        data-shell-region="center-workbench"
+        data-shell-region-alias="workbench"
+        data-active-service="system"
+        data-foreground-visible="true"
+        aria-hidden="false"
+      >
+        <section class="viewport">
+          <div id="v2-workbench-body" class="v2-workbench-body"></div>
+        </section>
+      </main>
+
+      <!-- The interface-panel sidebar + its splitter were removed; tools render IN the
+           workbench (?tool=<id> on the system root — the modal tool overlay was retired
+           by the operator's 2026-08-16 directive). -->
+    </div>
+
+    <!-- The datum cell editor (DENOTATION / INFORMATION / MEDIATION) renders as an
+         INLINE pane beside the datum grid — built on demand by openDatumOverlay in
+         v2_portal_workbench_renderers.js. Nothing modal remains in the shell
+         (operator directive 2026-08-16). -->
+  </div>
+
+  <!-- THE SIDE BAR: a native dialog, so Esc, the focus trap and the return of focus to the
+       button are the browser's. One drawer, opened on purpose and closed by its button, Esc
+       or a press outside it; the 2026-08-16 directive retired the overlays a tool opened
+       over the workbench, and this covers no tool. Its head, its rows and its foot are
+       drawn from regions.activity_bar.page_menu; no word of them is written here.
+
+       OUTSIDE THE SHELL, beside it: on a phone the open drawer pushes the page aside, as
+       the mock-up draws it, and a dialog inside the thing being moved would be at the
+       mercy of how each engine treats the top layer under a transform.
+
+       The close button stands just past the drawer's edge at the band's height, which on
+       a phone is exactly where the pushed page's own button comes to rest: one press
+       there closes it, as a press anywhere on the dimmed page does. It is first in the
+       drawer's order, because the dialog gives its first control the focus. -->
+  <dialog class="ide-pageMenu" id="v2-page-menu" data-page-menu aria-labelledby="v2-page-menu-title">
+    <button type="button" class="ide-pageMenu__button ide-pageMenu__close" data-page-menu-close
+            aria-label="Close the menu"></button>
+    <h2 class="ide-pageMenu__title" id="v2-page-menu-title" data-page-menu-title></h2>
+    <div class="ide-pageMenu__body" data-page-menu-body></div>
+    <div class="ide-pageMenu__foot" data-page-menu-foot></div>
+  </dialog>
+
+  {#- The palette's tool seed, embedded in the authenticated page load so the search dropdown
+      populates without a separate request (which can fail or race through the auth proxy), and
+      whether the palette may ASK the server for more: false on a client's own domain, where the
+      discovery endpoints are not proxied. Data, not an inline script (2026-11-25): the page runs
+      no inline script, so its policy (micyte/ui/policy.py) can refuse every one. -#}
+  <script type="application/json" id="v2-portal-menubar">{{ {"tools": menubar_tools, "discovery": (palette_discovery if palette_discovery is defined else true)} | tojson }}</script>
+  <script src="{{ shell_asset_manifest['scripts']['portal_js']['url'] }}" defer></script>
+  <script src="{{ shell_asset_manifest['scripts']['shell_entry']['url'] }}" defer></script>
+</body>
+</html>
