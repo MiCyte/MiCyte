@@ -2,7 +2,7 @@
 name = "mss-python"
 # Equal to `micyte`'s version: `micyte-native` is released with the package it speeds up
 # (`micyte/tests/unit/test_the_native_core_is_laid_out_once.py` holds the two equal).
-version = "0.7.0"
+version = "0.7.1"
 description = "Python bindings to the MSS core, imported as micyte_native."
 publish = false
 edition.workspace = true

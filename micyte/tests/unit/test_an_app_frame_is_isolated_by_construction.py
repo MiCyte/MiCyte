@@ -10,6 +10,7 @@ and the shell page runs no inline script, so its own policy can refuse every one
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import json
 import re
 import sqlite3
@@ -172,6 +173,9 @@ class TheShellPageRunsNoInlineScript(unittest.TestCase):
         self.assertNotIn("trusted-types", ENFORCED_POLICY)
 
     def test_the_local_host_sends_it_with_the_page_only(self) -> None:
+        if importlib.util.find_spec("flask") is None:
+            # Importing the module succeeds without Flask; making the app is what needs it.
+            self.skipTest("the local host needs Flask (micyte[ui])")
         try:
             from micyte.ui.local_host import create_local_app
         except ImportError:  # pragma: no cover — flask absent

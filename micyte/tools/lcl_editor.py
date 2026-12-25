@@ -83,9 +83,10 @@ _SELECT_PARAM = "lcl_node"
 _AGRO_ROUTE = "/portal/api/v2/agro"
 _NOTES_ROUTE = "/portal/api/v2/notes"
 
-#: Every write the surface posts, stated once and carried in the payload. The client holds
-#: no route of its own: a URL hardcoded in JavaScript is a second declaration of where a
-#: write goes, and the register that gates these actions cannot see it.
+#: Every door the surface asks, stated once and carried in the payload: the writes it posts,
+#: and the one read. The client holds no route of its own: a URL hardcoded in JavaScript is
+#: a second declaration of where a write goes, and the register that gates these actions
+#: cannot see it.
 ROUTES = {
     "create_document": f"{_AGRO_ROUTE}/create_document",
     "attach_document": f"{_AGRO_ROUTE}/attach_document",
@@ -100,6 +101,12 @@ ROUTES = {
     "define_type": f"{_AGRO_ROUTE}/define_type",
     "define_root_type": f"{_AGRO_ROUTE}/define_root_type",
     "save_node_note": f"{_NOTES_ROUTE}/save_node_note",
+    # The one READ: the door that answers a document drawn as a panel, which View on a
+    # node's card fetches. Named here for the reason the writes are: until 2026-12-24 its
+    # address was written in the page's script, so a host that does not serve that door
+    # (the local one) drew a View that could only answer "HTTP 404". A host that serves no
+    # such door takes this key out of the `routes` it hands the page, and no View is drawn.
+    "view_document": "/portal/api/tool-panels",
 }
 
 
@@ -662,10 +669,10 @@ def _type_delete_pane(sandbox: str, node: str, label: str, tree: dict[str, Any],
     if later:
         return _notice(
             f"Delete {label or node}",
-            f"{node} is not the last child of {parent_of(node)} — {', '.join(later[:3])} "
-            f"{'come' if len(later) > 1 else 'comes'} after it — so removing it would leave its "
-            "container with non-contiguous child ordinals, which the lcl-SAMRAS magnitude "
-            "refuses. It becomes removable once those are gone.")
+            f"{node} is not the last child of {parent_of(node)}: {', '.join(later[:3])} "
+            f"{'come' if len(later) > 1 else 'comes'} after it, so taking it out would leave a "
+            f"gap in the numbering under {parent_of(node)}. It can be deleted once "
+            f"{'those are' if len(later) > 1 else 'that is'} gone.")
     return _delete_type_form(sandbox, node, label, declares)
 
 
@@ -1036,9 +1043,25 @@ def _ledger(log: Any, writings: dict[str, Any]) -> dict[str, Any]:
         "slots": slots,
         "sources": sources,
         "artifacts": artifacts,
-        "unassigned": sum(
-            1 for slot in slots if not slot["node"] and not slot["reserved"]),
+        # How many documents hang on no node: the log's own count, and the nodes it counts
+        # are the ones `_decorated` marks `unassigned`, so the button's number is the number
+        # of nodes its filter finds.
+        "unassigned": len(log.unassigned()),
     }
+
+
+def _top_level(log: Any) -> dict[str, str]:
+    """``{node, label}`` of the node a top-level branch is filed under, or both empty where
+    it becomes a root beside the others.
+
+    The rule is the writer's (`define_root_type`, and `move_node` to no parent): a tree
+    that carries the base structure keeps ONE root, and "the top level" there is the top of
+    its objects branch. Said here so the page's sentence and the write cannot differ: until
+    2026-12-24 the dialog said "a new root beside the others" on every tree and the branch
+    was filed under `objects`.
+    """
+    top = _as_text(getattr(log, "object_root", "")) if getattr(log, "canonical", False) else ""
+    return {"node": top, "label": _as_text(log.label_of(top)) if top else ""}
 
 
 def _every(writings: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1217,7 +1240,8 @@ def _card(
         "open_href": _document_href(sandbox, document_id),
         # VIEW (2026-10-26): the same document, drawn IN THE CARD through the viewscope
         # its archetype declares — the operator's "lens view … of a profile datum doc
-        # associated with a node", fetched through the read-only tool-panels door. Empty
+        # associated with a node", fetched through the read-only tool-panels door
+        # (`ROUTES["view_document"]`; no View is drawn on a host that hands none). Empty
         # wherever `open_href` is empty (a glyph, a source and a node denoting nothing address
         # no document), and ALSO for the two reserved slots: the log's own viewscope is
         # this surface, and a face of the anchor inside a card inside the tree it anchors
@@ -1277,7 +1301,7 @@ def _writing_block(entry: Any, sandbox: str, node: str, log: Any) -> dict[str, A
     A writing is a SLOT. It is saved by name (``save_note``, the slot's address) and
     deleted by deleting the slot — one verb, already gated, and already re-keying the
     slots after it. `save_node_note` remains the CREATE: a node with nothing on it yet
-    has no slot to name.
+    has no slot to name. ``delete`` is ``None`` where that verb would refuse the slot.
     """
     del sandbox
     if not entry:
@@ -1287,10 +1311,17 @@ def _writing_block(entry: Any, sandbox: str, node: str, log: Any) -> dict[str, A
                          "fixed": {"node": node, "option": ""}}}
     name = _as_text(entry.get("name"))
     save = {"route": ROUTES["save_note"], "fixed": {"name": name}}
-    delete = {"route": ROUTES["delete_node"],
-              "fixed": {"node": name, "descendants": "delete"},
-              "expect": _as_text(entry.get("confirm"))}
-    del log
+    # The bin deletes the SLOT, and `delete_node` refuses a slot a node still denotes. No
+    # verb deletes a document from under the node that holds it and keeps the node, so
+    # there the card offers no bin: until 2026-12-24 it drew one on every document, and on
+    # the card of the node holding it every press was refused ("... still denote
+    # document(s) or file(s) here"). The way is Detach, then the slot's own card; or the
+    # node's Delete, which names the document it destroys.
+    held = log is not None and bool(_as_text(log.node_of_slot(name)))
+    delete = None if held else {
+        "route": ROUTES["delete_node"],
+        "fixed": {"node": name, "descendants": "delete"},
+        "expect": _as_text(entry.get("confirm"))}
     return {
         "exists": True,
         "text": _as_text(entry.get("text")),
@@ -1331,6 +1362,12 @@ def _decorated(
     from micyte.core.datum_ops import local_domain_convention as ldc
 
     known = set(known)
+    # The documents no node points at, as the LOG counts them (`unassigned`): document slots
+    # only, and never the anchor or the log itself. The Unassigned button's count is this
+    # list's length and its filter keeps the nodes marked here. Until 2026-12-24 the page
+    # worked the filter out for itself, as "a slot nothing denotes", which also took in
+    # every glyph and both reserved slots: the button said 1 and found 14.
+    loose = set(log.unassigned()) if log is not None else set()
     out: list[dict[str, Any]] = []
     for entry in nodes or ():
         slug = _as_text(entry.get("full_slug"))
@@ -1371,6 +1408,7 @@ def _decorated(
             # Which node denotes THIS slot, so the ledger end of the thread reads as a
             # sentence rather than as an orphan.
             "denoted_by": holder.get(slug, "") if is_slot else "",
+            "unassigned": slug in loose,
             # The GLYPH this node wears, as a slot on the icon branch. The face is sent
             # once at the top of the payload rather than per node: a hundred nodes wearing
             # the circle is one drawing, not a hundred.
@@ -1674,6 +1712,10 @@ class LclEditorViewer:
             # shows the TITLES, which is the operator's whole point about it — a picker
             # listing `1-7` beside `1-8` asks somebody to remember which is which.
             "log": _ledger(log, writings),
+            # Where a branch named at the top of the tree is filed, so the dialog that asks
+            # for its name says what will happen: under `objects` on a tree that keeps one
+            # root, beside the roots on any other (`define_root_type`'s own rule).
+            "top_level": _top_level(log),
             # Every glyph this sandbox holds, decoded ONCE. The tree draws from it by slot
             # and the card's picker lists it by title, so "what glyphs are there" has one
             # answer on the screen instead of two that can disagree.

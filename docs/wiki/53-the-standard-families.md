@@ -88,7 +88,11 @@ looks for words such as `title-babelette`, `fiat`, `samras` and `hops` in it. A 
 against the base names a column by the base's field name
 ([`micyte/core/msl/reading.py`](../../micyte/core/msl/reading.py)).
 
-Neither reads the chain. Three things follow, and each is true of the draft as it stands:
+Neither reads the chain. One function does, and nothing asks it yet:
+[`micyte/core/mss/kind.py`](../../micyte/core/mss/kind.py) walks a datum down to its
+rudiments and gives one hash for its kind that holds no name and no address
+([`kind.md`](../standards/mss/kind.md), a draft). Read through it, three things are true of
+the base as it stands:
 
 - `temperature` and `number` ride the same quantity. By reference alone they are one kind
   of value; only the label and the address tell them apart.
@@ -100,9 +104,9 @@ Neither reads the chain. Three things follow, and each is true of the draft as i
 
 ## What is not built
 
-- **Recognising a value from its chain.** Reading down from a field to its rudiment, and
-  saying from that alone whether a value is a moment, a length or a count, is not built. A
-  datum's content-derived token, its hyphae value, is computed and nothing binds to it yet
+- **Recognising a value from its chain.** The walk is built and is not used: a lens, a
+  viewscope and a tool still ask what a field is called. A datum's content-derived token,
+  its hyphae value, is computed and nothing binds to it either
   ([60](60-canonical-datum-and-hyphae-flags.md)).
 - **Units on the rudiment of their own dimension.** The base has no unit of length, mass or
   temperature. A temperature is a whole number with a name.

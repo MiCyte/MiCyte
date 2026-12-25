@@ -31,6 +31,11 @@ tree in which one is missing:
 A minor bump below 1.0 moves the engine line, and an app that says the old line is refused
 by a host on the new one. Count the apps a live host holds before deploying the bump.
 
+The site says the new number only after the release exists. The catalogue and the renderer
+are written into a worktree of the site, the gate is pointed at it (`PACKAGE_MANIFEST`,
+`DEMO_FRONTEND`, and `MICYTE_DEMO_FRONTEND` for the unit test that reads the same files),
+and the live site is moved to that commit once `--apply` has tagged the release.
+
 ## Where a release lives (D5)
 
 The public repository `MiCyte/MiCyte` is the release source of truth (since

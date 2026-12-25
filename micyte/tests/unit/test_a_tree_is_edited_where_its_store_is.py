@@ -1411,8 +1411,9 @@ class Records(_Home):
         held = self.held()
         plain = self.call(write.delete_node, node=container, descendants="delete", confirm="suppliers")
         self.assertFalse(plain["ok"])
-        self.assertIn("1-3-1 carries the 'suppliers' view, so it is a record container", plain["error"])
-        self.assertIn("Use delete_type", plain["error"])
+        self.assertIn("1-3-1 is a record type (suppliers), and its declaration goes when it does",
+                      plain["error"])
+        self.assertIn("Delete it as a type", plain["error"])
         interior = self.call(write.delete_type, node=container, confirm="suppliers")
         self.assertFalse(interior["ok"])
         self.assertIn("1-3-1 is not the last child of 1-3 (1 after it: 1-3-2)", interior["error"])

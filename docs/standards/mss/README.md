@@ -17,6 +17,8 @@ its meaning. This text was first published with MiCyte 0.7.0.
 | [`vectors/v4-transport.json`](vectors/v4-transport.json) | v4 vectors: rows, their bitstreams, the packed bytes the store keeps, and hashes; streams a decoder must refuse, rows an encoder must refuse, and what a decoder reads although no encoder writes it. |
 | [`vectors/primitives.json`](vectors/primitives.json) | The pieces both formats are built from, a section each: Elias-gamma, fixed-width fields, token magnitudes and title codes, token-table entries, the packed form, the hash input, and canonical JSON (338 spellings, every float layout); with what each must refuse. An implementation can be checked a function at a time. |
 | [`reference/mss.js`](reference/mss.js) | The JavaScript reference decoder for v3 (and the `.mss` envelope). |
+| [`kind.md`](kind.md) | **Draft 0.** What a datum is, read from what it refers down to: the walk, the signature of a kind, and the form. It changes no format and no stored bit. |
+| [`vectors/kinds.json`](vectors/kinds.json) | Vectors for the draft: sets of rows and what each datum in them reads as. |
 
 The local network standard, MPI ([`../mpi/README.md`](../mpi/README.md)), builds its frames
 from these same pieces: the gamma code, the fixed field, the reference width, the integer and

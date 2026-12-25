@@ -565,6 +565,7 @@ class TheHost(_Home):
             "error": "this store keeps no system tree, so nobody is seated in it to act"}))
 
 
+@unittest.skipIf(flask is None, "the local host needs Flask (micyte[ui])")
 class WhoIsAnswered(_Home):
     """Bound to loopback, the page answers only a request that names this machine; a page of
     another site pointed at the port by a name that resolves to 127.0.0.1 (DNS rebinding) is

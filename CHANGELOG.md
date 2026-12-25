@@ -5,6 +5,36 @@ repository is tagged `v<version>` and the wheel on its release page is the artif
 `docs/standards/release_and_versioning.md` is the process; `scripts/publish_micyte.py` is
 the cut. A section is added when the version is bumped, not after.
 
+## 0.7.1 — 2026-12-25
+
+The tree editor says what it does, and a first reading of what a datum is.
+
+### The page
+- **A name is refused in a sentence.** A name its parent already holds is said to be there
+  and the dialog stays open; a name longer than 64 characters is refused, and the box stops
+  there. A node is no longer filed under a name cut short without a word.
+- **A control that cannot succeed is not drawn.** A document's bin appears only where it
+  would delete the document; Attach offers the documents that would be attached and not the
+  two a tree reserves; the local host offers no View where there is nowhere to view.
+- **A count is what its button finds.** Unassigned counts document slots, as the tree's log
+  does, and the filter keeps as many. A record type's table counts records.
+- **A record renamed on the tree is renamed in its type's document**, in the same write.
+- **The open card follows its node** when the node is moved, and what a delete kept is said
+  on the card.
+- `docs/wiki/51` and `52` are rewritten against the page as it now is.
+
+### The standards
+- **A datum's kind, draft 0.** `docs/standards/mss/kind.md`: what a datum is, read from what
+  it refers down to and from no name. `micyte.core.mss.kind` is the reference and
+  `vectors/kinds.json` the cases. Nothing in the engine asks it yet; a datum is still
+  recognised by its label. The draft is published to be corrected.
+
+### For a contributor
+- **The suite passes on the package alone.** 0.7.0 held seven tests that opened the local
+  host without asking whether Flask was installed; they failed wherever the `ui` extra was
+  not. They skip there now, and this repository's CI runs the suite twice: on the package
+  alone, and with the `ui` and `keys` extras.
+
 ## 0.7.0 — 2026-12-24
 
 The first release that runs on your own machine as more than a library, and the first that

@@ -140,7 +140,10 @@ def _declared_table(engine: Engine, sandbox: str, token: str) -> dict[str, Any] 
         for field, value in zip(spec.fields, [*values, *[""] * len(spec.fields)], strict=False):
             entry[field.name] = value
         rows.append(entry)
-    return _table(token.replace("_", " ").title(), columns, rows, noun=token.replace("_", " "))
+    # The tally counts RECORDS. The type's name is whatever its maker typed, singular or
+    # plural, and it is already the table's title: counted as the noun it read "4 toolss"
+    # and "No toolss." for a type named `tools`.
+    return _table(token.replace("_", " ").title(), columns, rows, noun="record")
 
 
 def build_record_view(token: str, *, engine: Engine, sandbox_id: str) -> dict[str, Any] | None:

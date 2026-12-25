@@ -20,15 +20,26 @@ jobs:
       - run: ruff check micyte/ scripts/
 
   pytest:
-    name: pytest (the public suite)
+    # Twice. As installed, with no extra: the package must pass its suite on a machine that
+    # has neither Flask nor a curve library, and a test that needs one skips there. With the
+    # extras: so the tests that open the local host and sign a call are run by something.
+    name: pytest (the public suite, ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: as installed
+            install: "."
+          - name: with the ui and keys extras
+            install: ".[ui,keys]"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -e . "pytest>=9.0.0" "pytest-subtests>=0.14.0"
+      - run: pip install -e "${{ matrix.install }}" "pytest>=9.0.0" "pytest-subtests>=0.14.0"
       - run: pytest micyte/tests -q
   native:
     name: native (the Rust core)

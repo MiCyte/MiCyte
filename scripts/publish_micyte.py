@@ -97,15 +97,26 @@ jobs:
       - run: ruff check micyte/ scripts/
 
   pytest:
-    name: pytest (the public suite)
+    # Twice. As installed, with no extra: the package must pass its suite on a machine that
+    # has neither Flask nor a curve library, and a test that needs one skips there. With the
+    # extras: so the tests that open the local host and sign a call are run by something.
+    name: pytest (the public suite, ${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: as installed
+            install: "."
+          - name: with the ui and keys extras
+            install: ".[ui,keys]"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -e . "pytest>=9.0.0" "pytest-subtests>=0.14.0"
+      - run: pip install -e "${{ matrix.install }}" "pytest>=9.0.0" "pytest-subtests>=0.14.0"
       - run: pytest micyte/tests -q
   native:
     name: native (the Rust core)
@@ -348,6 +359,55 @@ def run_public_suite(repo: Path) -> bool:
     return result.returncode == 0
 
 
+#: What the public workflow installs beside the package, and the two ways it installs the
+#: package (its ``matrix``). The runs below install the same, and
+#: ``test_the_release_gate_judges_what_ships`` holds the workflow's text to these.
+SUITE_REQUIREMENTS = ("pytest>=9.0.0", "pytest-subtests>=0.14.0")
+SUITE_INSTALLS = (("as installed", ""), ("with the ui and keys extras", "[ui,keys]"))
+
+
+def run_public_suite_as_installed(repo: Path, out: Path, *, name: str = SUITE_INSTALLS[0][0],
+                                  extras: str = SUITE_INSTALLS[0][1]) -> bool:
+    """Run ``micyte/tests`` in the export from a NEW environment that holds the package as
+    one job of the public repository's CI installs it: with no extra, or with ``extras``.
+
+    ``run_public_suite`` runs under this host's interpreter, which has Flask and a curve
+    library. It therefore could not see what 0.7.0 shipped (2026-12-24): seven tests made the
+    local host without asking whether Flask was there, passed here, and failed on the public
+    repository's CI, which installs ``.`` alone. A check that cannot produce a failure cannot
+    clear its cause, so this one runs where the failure happens.
+
+    An environment that cannot be made (no network for pip) is a refusal, not a pass:
+    ``--no-bare-suite`` skips it and says so.
+    """
+    home = out / "bare-venv"
+    if home.exists():
+        shutil.rmtree(home)
+    made = subprocess.run([sys.executable, "-m", "venv", str(home)], capture_output=True, text=True,
+                          check=False)
+    python = home / "bin" / "python"
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME")}
+    env["PRIVATE_DIR"] = str(repo / ".no-private")
+    if made.returncode == 0:
+        made = subprocess.run([str(python), "-m", "pip", "install", "--quiet", "-e",
+                               f"{repo}{extras}", *SUITE_REQUIREMENTS], capture_output=True,
+                              text=True, check=False, env=env)
+    if made.returncode != 0:
+        print(f"public suite, {name}: COULD NOT RUN — the environment was not made:")
+        sys.stdout.write((made.stderr or made.stdout)[-2000:])
+        return False
+    result = subprocess.run([str(python), "-m", "pytest", "micyte/tests", "-q", "-p", "no:cacheprovider"],
+                            cwd=repo, env=env, capture_output=True, text=True, check=False)
+    tail = "\n".join(result.stdout.strip().splitlines()[-3:])
+    print(f"public suite, {name}: {'PASS' if result.returncode == 0 else 'FAIL'} — {tail}")
+    if result.returncode != 0:
+        sys.stdout.write(result.stdout[-4000:])
+    shutil.rmtree(home, ignore_errors=True)
+    for leftover in repo.glob("*.egg-info"):
+        shutil.rmtree(leftover, ignore_errors=True)
+    return result.returncode == 0
+
+
 def build_wheel(repo: Path, out: Path) -> Path:
     dist = out / "dist"
     if dist.exists():
@@ -381,6 +441,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-clone", action="store_true", help="export into a fresh repository (offline)")
     parser.add_argument("--get-page", type=Path, default=None,
                         help="micyte.com's get.html; the cut refuses when it does not offer this version")
+    parser.add_argument("--no-bare-suite", action="store_true",
+                        help="do not run the suite in a new environment with no extra (offline only)")
     parser.add_argument("--rehearse", action="store_true",
                         help="export, gate and build only — the tag may already exist (CI, and a local check)")
     args = parser.parse_args(argv)
@@ -425,6 +487,14 @@ def main(argv: list[str] | None = None) -> int:
     if not run_public_suite(repo):
         print("REFUSED: the public suite does not pass in the export")
         return 1
+    if args.no_bare_suite:
+        print("!! THE SUITE AS INSTALLED WAS NOT RUN (--no-bare-suite): the public repository's "
+              "CI jobs are unrehearsed")
+    else:
+        for name, extras in SUITE_INSTALLS:
+            if not run_public_suite_as_installed(repo, args.out, name=name, extras=extras):
+                print(f"REFUSED: the public suite does not pass in a new environment, {name}")
+                return 1
     wheel = build_wheel(repo, args.out)
     if not args.apply:
         print(f"dry run: {repo} is the tree, {wheel} is the wheel; --apply tags {tag} and releases")

@@ -10,6 +10,7 @@ that was the only line break between two statements.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import sqlite3
 import tempfile
 import unittest
@@ -97,6 +98,9 @@ class TheHostSendsWhatIsServed(unittest.TestCase):
             self.assertEqual(served_bytes(path), b"var a = 22;\n")
 
     def test_the_local_host_serves_the_stripped_script_and_revalidates_it(self) -> None:
+        if importlib.util.find_spec("flask") is None:
+            # Importing the module succeeds without Flask; making the app is what needs it.
+            self.skipTest("the local host needs Flask (micyte[ui])")
         try:
             from micyte.ui.local_host import create_local_app
         except ImportError:  # pragma: no cover — flask absent

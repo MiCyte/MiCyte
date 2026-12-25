@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import importlib.util
 import json
 import os
 import sys
@@ -322,6 +323,9 @@ class AStoreMadeFromTheBaseIsClaimed(_Store):
         self.assertEqual(len(provision.claim_numbering(store)), 3, "a second claim is not an error")
 
     def test_the_local_host_claims_when_it_opens_the_store(self) -> None:
+        if importlib.util.find_spec("flask") is None:
+            # Importing the module succeeds without Flask; making the app is what needs it.
+            self.skipTest("the local host needs Flask (micyte[ui])")
         from micyte.ui.local_host import create_local_app
 
         self.make()
@@ -361,6 +365,9 @@ class AStoreMadeFromTheBaseIsClaimed(_Store):
                          "named, an instance's sandboxes are looked at whoever keeps a system tree")
 
     def test_the_local_host_opens_over_a_store_that_is_not_there_yet(self) -> None:
+        if importlib.util.find_spec("flask") is None:
+            # Importing the module succeeds without Flask; making the app is what needs it.
+            self.skipTest("the local host needs Flask (micyte[ui])")
         from micyte.ui.local_host import create_local_app
 
         missing = Path(self._dir.name) / "not_yet.sqlite3"

@@ -428,10 +428,13 @@ class TheEngine(unittest.TestCase):
         settling = {_named(path): count for path in _engine()
                     if (count := settles(path.read_text(encoding="utf-8")))}
         # `apps` reads an app's record types for the instance its host opened it on.
+        # `local_domain/write.py` settles a fourth time since 2026-12-24: a rename reads the
+        # record type of the node it renames, for the instance its documents were loaded
+        # from, to retitle that record's row in the same transaction.
         self.assertEqual(settling, {"engine/apps.py": 1,
                                     "engine/documents/write.py": 1,
                                     "engine/local_domain/notes.py": 1,
-                                    "engine/local_domain/write.py": 3,
+                                    "engine/local_domain/write.py": 4,
                                     "engine/write_kernel.py": 1})
 
 

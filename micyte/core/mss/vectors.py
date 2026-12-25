@@ -24,6 +24,12 @@ magnitude of a token and the code of a title, a token-table entry, the packed fo
 hash input (``sha256`` of the policy, a colon and the bitstream). Every ``*_refused`` entry
 is refused by the reference when this file is generated.
 
+``kinds.json`` (draft 0): what each datum of a set of rows IS, read from what it refers
+down to by ``micyte.core.mss.kind``: the chain as one line, the signature (the kind), the
+form (its dimensions) and the rudiments it comes down to. The owner's worked anthology is the
+first case and the base table (``micyte/core/msl/base.json``) the second, so a change to the
+base shows here as the kinds that moved.
+
 Magnitudes are written as decimal STRINGS, so a reader whose numbers are doubles loses
 nothing past 2^53.
 """
@@ -452,10 +458,114 @@ def _json_values() -> list[object]:
             {"z": 1, "é": 2, "a": 3, "\uffff": 4, "\U0001f600": 5, "A": [1.0, "x"]}]
 
 
+#: The owner's worked example (``docs/contracts/mss_binary_sequence/anthology-notes.txt``),
+#: row for row: each head, then the name he gave it. Eleven rudiments, then units, quantities,
+#: two fields and four records. The names are carried for a reader; nothing reads them.
+_ANTHOLOGY = (
+    (("1-1-1", "0-0-4", "16162550000000000000000000000000000000"), "centameter-babel"),
+    (("1-1-2", "0-0-6", "34560"), "phoneme_bacillete-34560"),
+    (("1-1-3", "0-0-6", "16"), "hexcode_bacillete-16"),
+    (("1-1-4", "0-0-6", "0"), "msn-SAMRAS"),
+    (("1-1-5", "0-0-5", "128"), "ASCII_bacillete-128"),
+    (("1-1-6", "0-0-6", "4096"), "lcl-bacillete-4096"),
+    (("1-1-7", "0-0-2", "315569254450000000000000000000000000000"),
+     "sec-babel-315569254450000000000000000000000000000"),
+    (("1-1-8", "0-0-6", "8"), "byte_bacillete-8"),
+    (("1-1-9", "0-0-1", "946707763350000000"), "UTC_bacillete-946707763350000000"),
+    (("1-1-10", "0-0-6", "1"), "bit-bacillete-1"),
+    (("2-1-1", "1-1-7", "1"), "second-isolette"),
+    (("2-1-2", "1-1-3", "256"), "hexcode_baciloid-256"),
+    (("2-1-3", "1-1-1", "16"), "hexcode_baciloid-16"),
+    (("2-1-4", "1-1-5", "256"), "ASCII_baciloid-256"),
+    (("2-1-5", "1-1-8", "4"), "IP_v4-byte_baciloid-4"),
+    (("2-1-6", "1-1-8", "6"), "IP_v6-byte_baciloid-6"),
+    (("2-1-7", "1-1-8", "255"), "dns_wire_format-baciloid"),
+    (("2-1-8", "1-1-9", "1"), "utc_baciloid-1"),
+    (("2-1-9", "1-1-10", "1"), "bit_baciloid-1"),
+    (("2-1-10", "1-1-8", "320"), "text_byte_baciloid-320"),
+    (("2-1-11", "1-1-4", "1"), "msn_id_baciloid-1"),
+    (("3-1-1", "2-1-11", "0"), "msn_id-babelette"),
+    (("3-1-2", "2-1-8", "0"), "utc_babelette"),
+    (("4-1-1", "3-1-1", "1a667275697466756c6e6574776f726b646576656c6f706d656e7403636f6d00"),
+     "fruitfulnetworkdevelopment.com-dns_wire_format"),
+    (("4-1-2", "3-1-1", "6669656c642e6f70657261746f722e64656d6f406578616d706c652e636f6d"),
+     "field.operator.demo@example.com-text_byte_email_format"),
+    (("4-2-1", "1-1-9", "63072000000", "3-1-2", "1"), "y2k-event"),
+    (("4-2-2", "1-1-9", "63072000000", "3-1-2", "3153600000"), "21st_century-event"),
+)
+
+
+def _kind_rows(heads) -> list[list]:
+    return [[list(head), [name]] for head, name in heads]
+
+
+def kind_cases() -> list[dict]:
+    """The row sets ``kinds.json`` reads: a name, a note, the rows, and the anchor a
+    document's ``rf.`` references are followed in (``None``: the rows themselves)."""
+    from micyte.core.msl import anchor_rows, load_base
+    from micyte.core.mss.kind import ANCHOR_MARKER
+
+    # This case's own anchor is three rows written a few lines down, and its one field is
+    # the third of them: the marker is made from that address, never spelled.
+    title = ANCHOR_MARKER + "3-1-1"
+    base = [list(row.raw) for row in anchor_rows(load_base()) if not row.datum_address.startswith("0-")]
+    field = (("1-1-1", "0-0-6", "256"), ""), (("2-1-1", "1-1-1", "64"), ""), (("3-1-1", "2-1-1", "0"), "")
+    moved = (("1-1-7", "0-0-6", "256"), ""), (("2-1-40", "1-1-7", "64"), ""), (("3-1-9", "2-1-40", "0"), "")
+    return [
+        {"name": "the anthology", "note": "The owner's worked example. A y2k-event is a "
+         "position in time counted from an epoch, and a value of a field that comes down to "
+         "the same epoch: read with no name consulted.",
+         "rows": _kind_rows(_ANTHOLOGY), "anchor": None},
+        {"name": "the base, draft 0", "note": "Every datum of micyte/core/msl/base.json with "
+         "each structure empty. Two fields with one signature are the same kind of thing in "
+         "the bits, whatever they are called.", "rows": base, "anchor": None},
+        {"name": "one field, numbered twice", "note": "The same field at 3-1-1 of one anchor "
+         "and 3-1-9 of another: one signature, because an address is followed and dropped.",
+         "rows": _kind_rows(field + moved), "anchor": None},
+        {"name": "a record beside its anchor", "note": "A document's row names its fields "
+         "with rf. and they are followed in the sandbox's anchor. The record's own values "
+         "are not part of its kind: a second record of the same fields has the same signature.",
+         "rows": [[["4-2-1", title, "spade", title, "long handle"], ["spade"]],
+                  [["4-2-2", title, "rake", title, ""], ["rake"]],
+                  [["5-0-1", "~", "4-2-1", "4-2-2"], ["tools"]]],
+         "anchor": _kind_rows(field)},
+        {"name": "references that lead nowhere", "note": "A missing row, a token that is no "
+         "address, a row that refers to itself and a layer-0 address that is no rudiment are "
+         "kept as unresolved and are never read as a rudiment.",
+         "rows": [[["1-1-1", "0-0-6", "256"], [""]], [["2-1-1", "1-1-9", "4"], [""]],
+                  [["2-1-2", "ref.1-1-1", "4"], [""]], [["2-1-3", "2-1-3", "4"], [""]],
+                  [["2-1-4", "0-1-1", "4"], [""]]],
+         "anchor": None},
+    ]
+
+
+def build_kinds() -> dict:
+    from micyte.core.mss import kind
+
+    cases = []
+    for case in kind_cases():
+        read = []
+        for row in case["rows"]:
+            head, name = row[0], (row[1][0] if len(row) > 1 and row[1] else "")
+            found = kind.kind_of(head[0], case["rows"], anchor=case["anchor"])
+            read.append({
+                "address": head[0], "name": name, "written": kind.written(found),
+                "signature": kind.signature(found), "form": kind.form(found),
+                "rudiments": [r.ordinal for r in kind.rudiments(found)],
+                "unresolved": [u.token for u in kind.unresolved(found)],
+            })
+        cases.append({**case, "read": read})
+    return {"schema": "micyte.mss.vectors.kinds.v0", "status": "draft",
+            "generated_by": "python -m micyte.core.mss.vectors",
+            "rudiments": {str(k): {"dimension": d, "aspect": a}
+                          for k, (d, a) in sorted(kind.RUDIMENTS.items())},
+            "cases": cases}
+
+
 def build() -> dict[str, dict]:
     """Every vector file, by name, as this build makes it."""
     return {"v3-document.json": build_v3(), "v4-transport.json": build_v4(),
-            "primitives.json": build_primitives()}
+            "primitives.json": build_primitives(), "kinds.json": build_kinds()}
 
 
 def text_of(body: dict) -> str:

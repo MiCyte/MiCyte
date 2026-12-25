@@ -48,8 +48,8 @@ when nodes before them move or go, so read the address on the card before you ac
 1. Press the branch button at the top right of the graph (its tip reads **Name a top-level branch**).
 2. Type a name under **Branch name** and press **Add branch**.
 
-`Garden tools` became `garden_tools` at `1-3-1`: the dialog says a new root beside the
-others, and the branch is filed under `objects`. A name is kept in lower case, with
+The dialog says where the branch goes: `It is filed under objects (1-3), at the next free
+number.` `Garden tools` became `garden_tools` at `1-3-1`. A name is kept in lower case, with
 underscores for spaces.
 
 ## Add a node
@@ -59,8 +59,10 @@ asks for a **Group name** and puts a new node in this node's place, with this no
 first child. Under `garden_tools`, **Child** made `spades`, `hoses` and `hand_tools`;
 **Above** on `spades` made `digging` at `1-3-1-1` and moved `spades` to `1-3-1-1-1`.
 
-- A name longer than 64 characters is cut to 64 and nothing says so.
-- A name already used under the same parent adds nothing, and the dialog closes as if it had.
+- A name holds 64 characters, and the box stops there.
+- A name already used under the same parent adds nothing. The dialog stays open and says
+  so: `spades is already under 1-3-1, at 1-3-1-1. Nothing was added.` Type another name, or
+  press **Cancel**.
 - A name with an accented letter is refused with a sentence that names the letter, and
   nothing is written. A name is kept in plain letters, digits and underscores.
 
@@ -70,8 +72,9 @@ node that holds a document.
 ## Rename a node
 
 Type over the name at the top of the card and press Enter. `Rakes` became `rakes`. A name a
-sibling already has is refused with a sentence, and the old name comes back. The nodes a
-tree is made with (`meta`, `classes`, `objects`, those under `meta`) take no typing.
+sibling already has is refused (`Two nodes under one parent cannot share a name; choose
+another.`), and the old name comes back. The nodes a tree is made with (`meta`, `classes`,
+`objects`, those under `meta`) take no typing.
 
 ## Move a node
 
@@ -82,8 +85,9 @@ tree is made with (`meta`, `classes`, `objects`, those under `meta`) take no typ
    place this node leaves. Press **Move**.
 
 **(top level)** in the list means directly under `objects`. Moving `hoses` under
-`hand_tools` gave `hand_tools` the address `1-3-1-2` and `hoses` `1-3-1-2-1`, and the card
-that was open stayed on `1-3-1-2`, now showing `hand_tools`. Close the card after a move.
+`hand_tools` gave `hand_tools` the address `1-3-1-2` and `hoses` `1-3-1-2-1`. The card
+that was open follows the node it is on: it showed `hoses` at `1-3-1-2-1`. It does the same
+when **Above** puts a group over the node.
 
 ## Delete a node
 
@@ -106,15 +110,17 @@ refused: `Error: this store has no text_note archetype; mint the library first`.
 
 `Tool inventory` was filed under `meta`, `documents`, at `1-1-2-3`, and its card opened. The
 **Unassigned** button in the bar then read **Unassigned 1**: one document hangs on no node.
+Press it and every other node dims (`1 match`); press it again to show them all.
 A title with an accented letter is refused with a sentence that names the letters.
 
 ## Hang a document on a node
 
 Open the card of a node with nothing under it and press **Attach**. Choose the document's
-title under **Denote** and press **Attach**. The list begins with `anchor` and
-`local_domain`, the two documents every sandbox is made with; choosing either is refused.
+title under **Denote** and press **Attach**. The list holds the documents that hang on no
+node. `anchor` and `local_domain`, the two documents every sandbox is made with, hang on
+none and are not offered.
 
-The card then reads **denotes 1-1-2-3** and offers **Open**, **View** and **Detach** in
+The card then reads **denotes 1-1-2-3** and offers **Open** and **Detach** in
 place of **Child**, **Document** and **Attach**. The node's disc wears a page, and a press
 on it opens the document. Two other buttons make the document and hang it in one step.
 **Document**, on a node with nothing under it, makes a document on this node. **New
@@ -127,6 +133,8 @@ nothing. **Detach** takes the document off the node and keeps it, unassigned aga
 
 To delete a document: **Detach** it, open the card of its own node under `meta`,
 `documents`, press **Delete** and type its title. The documents after it move up a place.
+The bin beside a document's title is on that card too, and not on the card of a node that
+holds the document.
 
 A Contacts or Event log document says on its card that it is edited by the tool that knows
 its shape. The editor makes, hangs and deletes one, and does not fill it.
@@ -152,8 +160,9 @@ place gives it: a branch, a page or a ring.
 - **Saving a writing on a store made by `init`.** The store holds no `text_note` archetype.
 - **Keeping a file from the page.** No control posts `file_artifact`.
 - **Choosing a glyph on a store with no glyph library.** The row offers **No glyph** only.
-- **View.** On this host it answers `Could not view this document: HTTP 404`. **Open** works.
+- **A document drawn inside its node's card.** This host serves no view of one, and the
+  card offers none. **Open** shows the document on the instance's page.
 - **An accented letter in a node's name or a document's title.** Both are refused.
 - **Filling a Contacts or Event log document from the editor.**
-- **Deleting a document from the node that holds it.** The bin by its title is refused.
+- **Deleting a document from the node that holds it.** Detach it first.
 - **Renaming or deleting the nodes a tree is made with**, or a node under `sandboxes`.

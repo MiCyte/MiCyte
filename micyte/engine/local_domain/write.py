@@ -164,10 +164,33 @@ _MAX_LABEL_CHARS = 64  # TITLE_BITS // 8 — a longer title would be truncated o
 # Shared validation
 # --------------------------------------------------------------------------- #
 def _slug(text: Any) -> str:
+    """``text`` as a node's name: lower case, an underscore for anything that is not a letter
+    or a digit. It is not cut: a name too long to keep is refused (:func:`_too_long`)."""
     out = "".join(c if str(c).isalnum() else "_" for c in str(text or "").strip().lower())
     while "__" in out:
         out = out.replace("__", "_")
-    return out.strip("_")[:_MAX_LABEL_CHARS]
+    return out.strip("_")
+
+
+def _too_long(name: str) -> str:
+    """Why ``name`` is too long to be a node's name, or the empty string.
+
+    A node's name is kept in one title cell: 64 characters. Until 2026-12-24 ``_slug`` cut a
+    longer one to 64 and the verb answered that it had made the node, under a name nobody
+    typed. It is refused as a document's title is (``local_domain.checked_title``), with
+    the overage named.
+    """
+    over = len(name) - _MAX_LABEL_CHARS
+    if over <= 0:
+        return ""
+    return (f"this name is {len(name)} characters; a name holds at most {_MAX_LABEL_CHARS}. "
+            f"Trim {over}.")
+
+
+def _unnameable(name: str) -> str:
+    """Why a node cannot be called ``name``, or the empty string: every verb that names a
+    node asks here, so none keeps a name another would refuse."""
+    return _too_long(name) or _not_plain(name)
 
 
 def _not_plain(name: str) -> str:
@@ -252,7 +275,7 @@ def define_type(store: Any, *, sandbox_id: str, parent_node: str, label: str,
     name = _slug(label)
     if not name:
         return _err("a type needs a label")
-    if why := _not_plain(name):
+    if why := _unnameable(name):
         return _err(why)
     live, err = _load_live(store, needed=("anchor", LCL_DOCUMENT), sandbox=sandbox_id, msn_id=msn_id)
     if err:
@@ -296,7 +319,7 @@ def define_root_type(store: Any, *, sandbox_id: str, label: str,
     name = _slug(label)
     if not name:
         return _err("a top-level branch needs a label")
-    if why := _not_plain(name):
+    if why := _unnameable(name):
         return _err(why)
     live, err = _load_live(store, needed=("anchor", LCL_DOCUMENT), sandbox=sandbox_id, msn_id=msn_id)
     if err:
@@ -441,7 +464,7 @@ def define_record_type(store: Any, *, sandbox_id: str, parent_node: str, label: 
     token = _slug(label)
     if not token:
         return _err("a record type needs a name")
-    if why := _not_plain(token):
+    if why := _unnameable(token):
         return _err(why)
     why = reserved_token(token)
     if why:
@@ -765,9 +788,12 @@ def delete_instance(store: Any, *, sandbox_id: str, node: str,
                     ("anchor", new_anchor, anchor_hash, True)]
         node_removed, note = True, f"{node} was removed from the tree"
     else:
-        note = (f"{node} is not the last child of {container}, so the node was kept — the "
-                "lcl-SAMRAS magnitude needs contiguous ordinals. It is now an empty record "
-                "node, and entering this record again will adopt it.")
+        # Said to a person at the page, who is shown it (2026-12-24): what was kept, why in
+        # the tree's own terms, and what the empty node is good for.
+        note = (f"{node} is not the last child of {container}, so the node was kept: taking "
+                f"it out would leave a gap in the numbering under {container}. The record is "
+                "gone and the node is empty. Entering a record of this name again takes the "
+                "node back.")
 
     _persist(store, live, updates)
     return {"ok": True, "node": node, "view": view, "document": spec.document,
@@ -864,8 +890,8 @@ def delete_type(store: Any, *, sandbox_id: str, node: str,
         return _err(
             f"{node} is not the last child of {parent_of(node)}"
             + (f" ({len(later)} after it: {_listed(later, sep=', ')})" if later else "")
-            + ", so dropping it would leave non-contiguous child ordinals and the lcl-SAMRAS "
-              "magnitude would not compile. Delete those first, or leave this container in place.")
+            + f", so taking it out would leave a gap in the numbering under {parent_of(node)}. "
+              "Delete those first, or leave this one in place.")
 
     # The declaration is this token's only if nothing that SURVIVES still carries it.
     declared, _problems = load_specs(live.get(SPEC_DOCUMENT))
@@ -1593,7 +1619,7 @@ def insert_node(store: Any, *, sandbox_id: str, node: str, label: str,
     name = _slug(label)
     if not name:
         return _err("the inserted node needs a label")
-    if why := _not_plain(name):
+    if why := _unnameable(name):
         return _err(why)
     live, err = _load_live(store, needed=("anchor", LCL_DOCUMENT), sandbox=sandbox_id, msn_id=msn_id)
     if err:
@@ -1664,6 +1690,13 @@ def rename_node(store: Any, *, sandbox_id: str, node: str, label: str,
     gloss, so renaming touches neither the anchor magnitude nor any writing. That is also
     why it is safe to offer inline while everything else asks first.
 
+    **A record's row is titled by its node, and follows it.** ``create_instance`` writes the
+    node's label as the row's own title, beside the head that carries the fields, and the
+    page that draws a record document lists each row under that title. The tree is where a
+    name is given and changed, so the row holds a COPY: a rename that left it showed the
+    record under its old name in its type's document for good (2026-12-24). It is rewritten
+    here, in the transaction that renames the node.
+
     A sibling's label is refused rather than silently disambiguated. ``mint_child`` reuses
     by ``(parent, label)``, so two children of one parent sharing a name would make a later
     ``define_type`` return the wrong node — and a rename that quietly became ``forward_2``
@@ -1679,8 +1712,49 @@ def rename_node(store: Any, *, sandbox_id: str, node: str, label: str,
     live, new_lcl, result = retitled_tree(store, sandbox_id=sandbox_id, node=node, label=label,
                                           msn_id=msn_id)
     if new_lcl is not None:
-        _persist(store, live, [(LCL_DOCUMENT, new_lcl, "", False)])
+        carried = _record_row_retitled(live, node, was=result["was"], name=result["label"],
+                                       sandbox_id=sandbox_id, msn_id=msn_id)
+        _persist(store, live, [(LCL_DOCUMENT, new_lcl, "", False), *carried])
+        if carried:
+            result["document"] = carried[0][0]
     return result
+
+
+def _record_row_retitled(live: dict[str, Any], node: str, *, was: str, name: str,
+                         sandbox_id: str, msn_id: str) -> list[tuple[str, Any, str, bool]]:
+    """What ``_persist`` is handed so that the record ``node``'s row carries its new name:
+    the record document with that row's title rewritten, or nothing.
+
+    Nothing unless ``node`` is a record whose type this module writes (the conditions
+    ``save_instance`` refuses on, here a reason to leave the row alone: a record another
+    writer owns is that writer's to title), and nothing for a row whose title is not the
+    name the node had. Such a title was not copied from this node, and a rename has no
+    business deciding what it should say.
+    """
+    lcl = live[LCL_DOCUMENT]
+    if node_kind_index(lcl).get(node) != NODE_KIND_INSTANCE:
+        return []
+    view = view_token_index(lcl).get(parent_of(node), "")
+    if not view or view in OWNED_ELSEWHERE:
+        return []
+    spec = specs_for(live, sandbox_id=sandbox_id, msn_id=_owner_msn(live, msn_id)).get(view)
+    document = live.get(spec.document) if spec is not None else None
+    if document is None:
+        return []
+    mine = {address for address, found, _values in record_rows(document, spec) if found == node}
+    rows: list[Any] = []
+    retitled = False
+    for row in _as_rows(document):
+        raw = row.raw
+        if (str(row.datum_address) in mine and isinstance(raw, list) and len(raw) > 1
+                and raw[1] == [was]):
+            row = _row(str(row.datum_address), [raw[0], [name]])
+            retitled = True
+        rows.append(row)
+    if not retitled:
+        return []
+    updated, updated_hash = _finalized(document, rows, spec.document)
+    return [(spec.document, updated, updated_hash, False)]
 
 
 def retitled_tree(store: Any, *, sandbox_id: str, node: str, label: str,
@@ -1712,7 +1786,7 @@ def retitled_tree(store: Any, *, sandbox_id: str, node: str, label: str,
     if is_slot and log.is_reserved(node):
         return live, None, _err(_reserved_refusal(node, log, "retitled"))
     name, refused = (_ld.checked_title(label) if is_slot
-                     else (_slug(label), _not_plain(_slug(label))))
+                     else (_slug(label), _unnameable(_slug(label))))
     if refused:
         return live, None, _err(refused)
     if not name:
@@ -1721,9 +1795,12 @@ def retitled_tree(store: Any, *, sandbox_id: str, node: str, label: str,
     parent = parent_of(node)
     taken = None if is_slot else builder.child_label_to_node.get((parent, name.lower()))
     if taken is not None and taken != node:
+        # Why, for whoever reads the code: `mint_child` reuses by ``(parent, label)``, so a
+        # second child of that name would be the node a later add of it answers with. What
+        # the person is told is the rule and what to do (2026-12-24: it named the verb).
         return live, None, _err(f"{taken} is already called {name!r} under "
-                                f"{parent or 'the tree'} — two children of one parent sharing "
-                                "a name makes a later define_type return the wrong node")
+                                f"{parent or 'the tree'}. Two nodes under one parent cannot "
+                                "share a name; choose another.")
     was = _lcl_label(lcl, node)
     if was == name:
         return live, None, {"ok": True, "node": node, "label": name, "renamed": False}
@@ -1933,8 +2010,9 @@ def delete_node(store: Any, *, sandbox_id: str, node: str, descendants: str = ""
         return _err(f"{node} is not a defined lcl node")
     view = view_token_index(lcl).get(node, "")
     if view:
-        return _err(f"{node} carries the {view!r} view, so it is a record container and its "
-                    "declaration goes with it. Use delete_type, which knows about that.")
+        return _err(f"{node} is a record type ({view}), and its declaration goes when it "
+                    "does, so it is not deleted as a plain node. Delete it as a type, with "
+                    "Delete type on its card.")
 
     builder = LclBuilder(_as_rows(lcl))
     node_set = builder.node_set

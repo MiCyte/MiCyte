@@ -261,15 +261,16 @@ Drawn by the renderer registered as `domain_surface`.
 | `limits` | yes | Object {line_chars, note_chars, title_chars} of integer input limits. |
 | `log` | yes | Object {root, kinds: [{value, label, headed}], slots: [{slot, title, node, kind, ...}], unassigned} describing the document slots of the local-domain log. |
 | `msn_id` | yes | String msn of the active instance. |
-| `nodes` | yes | List of node objects {full_slug, parent_slug, label, kind_below?, doc?, documents_below?, icon?, is_slot?, slot?, placed?, options?, denoted_by?, is_decision?, framed?, source?, open_href?, ...}: full_slug/parent_slug are SAMRAS addresses, open_href is the address of the document the node holds (a press on a node with nothing beneath it opens it), doc describes a document written at the node, placed marks a document placed under a class node rather than a tree row, framed draws the node's glyph inside corner brackets (an archetype), source is {msn, sandbox, label, archetype} for a source pin. |
+| `nodes` | yes | List of node objects {full_slug, parent_slug, label, kind_below?, doc?, documents_below?, icon?, is_slot?, slot?, placed?, options?, denoted_by?, unassigned?, is_decision?, framed?, source?, open_href?, ...}: full_slug/parent_slug are SAMRAS addresses, open_href is the address of the document the node holds (a press on a node with nothing beneath it opens it), doc describes a document written at the node, placed marks a document placed under a class node rather than a tree row, framed draws the node's glyph inside corner brackets (an archetype), source is {msn, sandbox, label, archetype} for a source pin, unassigned marks a document no node points at (the nodes the Unassigned filter keeps, counted by log.unassigned). |
 | `panes` |  | List of {panel_payload, tool_id?} record panes for the selected node, painted under the card by their own renderers. |
-| `routes` | yes | Object of POST routes by verb {create_document, attach_document, detach_document, file_artifact, set_node_icon, save_note, rename_node, move_node, delete_node, insert_node, define_type, define_root_type, save_node_note}; every POST carries sandbox_id and msn_id. |
+| `routes` | yes | Object of POST routes by verb {create_document, attach_document, detach_document, file_artifact, set_node_icon, save_note, rename_node, move_node, delete_node, insert_node, define_type, define_root_type, save_node_note}; every POST carries sandbox_id and msn_id. Beside them view_document, the GET door that answers a document drawn as a panel for a card's View; a host that serves no such door leaves it out, and no View is drawn. |
 | `sandbox_title` |  | String display name of the sandbox for the title bar; the renderer falls back to sandbox_id. |
 | `select_param` | yes | String surface-query parameter that records the selected node (default "lcl_node"). |
 | `selected_node` | yes | String address of the selected node, or empty. |
 | `source_updates` |  | Object mapping a node address to a sentence saying the document pinned at that node has a newer version (set by the workbench runtime). |
 | `structure` | yes | String SAMRAS structure drawn ("lcl" by default). |
 | `structures` | yes | List of {name, has_titles} structures the anchor denotes. |
+| `top_level` |  | Object {node, label}: the node a branch named at the top of the tree is filed under (the objects branch of a tree that keeps one root), which the dialog that asks for its name says; both empty where such a branch becomes a root beside the others. |
 | `undenoted_nodes` | yes | List of addresses used by rows but not denoted by the structure. |
 | `undenoted_reason` | yes | String explaining undenoted_nodes. |
 

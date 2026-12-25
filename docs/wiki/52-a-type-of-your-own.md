@@ -105,7 +105,8 @@ node's name, filled with the record's values. Change them and press **Save recor
 same limits apply.
 
 Changing the first field changes the record's name in the list. The node keeps the name it
-was made with; type over the name at the top of the card to rename it.
+was made with; type over the name at the top of the card to rename it. The `tools` document
+lists each record under its node's name, and a rename of the node renames it there too.
 
 ## Delete a record
 
@@ -113,14 +114,16 @@ On the record's card, press **Delete record**, type the record's name as the dia
 (the value of its first field, `Border spade`), and press **Delete record**.
 
 The last record under a type goes with its node. A record that is not the last leaves the
-list and its node stays, and the node's card says that no row names it. Entering a record
-of that name again took the same node back.
+list and its node stays, empty. The card says so under what it holds: `Deleted. 1-3-3-1 is
+not the last child of 1-3-3, so the node was kept: taking it out would leave a gap in the
+numbering under 1-3-3.` Entering a record of that name again took the same node back.
 
 ## Delete a record type
 
 A record type's card has **Delete type** when it holds no record and is the last node under
 its parent. Press it and type the type's name. The node and its declaration both go. On a
-type that is not last, the card says which nodes come after it in place of the button.
+type that is not last, the card says which nodes come after it in place of the button. The
+card's own **Delete** does not delete a record type, and says to use **Delete type**.
 
 ## What this says about an abstraction of your own
 

@@ -121,8 +121,28 @@ INDEX_ITEM_ID = "tools"
 TOOLS_INDEX_SCHEMA = "micyte.ui.local_host.tools.v1"
 
 
+#: Doors a tool's page may name in its ``routes`` that this host does not serve. A page is
+#: not handed one, so it draws no control that asks it. ``view_document`` is the door that
+#: answers a document drawn as a panel (the tree editor's View): here a document is opened
+#: on the instance's page, which the card's Open does.
+NOT_SERVED = ("view_document",)
+
+
 def _as_text(value: object) -> str:
     return str(value or "").strip()
+
+
+def _without_unserved_doors(payload: Any, **_about: Any) -> Any:
+    """A tool's payload with the doors of :data:`NOT_SERVED` taken out of its ``routes``:
+    the last word this host has on every panel (``panels.build_panels``' ``finish``).
+
+    A copy: a tool hands every payload the same table of routes, and the next host to ask
+    for one is owed all of it."""
+    routes = payload.get("routes") if isinstance(payload, Mapping) else None
+    if not isinstance(routes, Mapping) or not any(door in routes for door in NOT_SERVED):
+        return payload
+    return {**payload, "routes": {name: route for name, route in routes.items()
+                                  if name not in NOT_SERVED}}
 
 
 def _tools() -> list[Any]:
@@ -281,6 +301,7 @@ def shell_envelope(engine: Engine, request_payload: Mapping[str, Any] | None, *,
             sandbox_id=query.get("sandbox_filter", ""),
             surface_query={**query, **({"msn_id": query["msn_filter"]}
                                        if query.get("msn_filter") else {})},
+            finish=_without_unserved_doors,
             apps=lambda app_id: app_panel(engine, apps, app_id, can_write=can_write))
         title = _as_text(panels[0].get("tool_label")) if panels else open_tool
     elif open_node:

@@ -1,0 +1,1386 @@
+{
+ "schema": "micyte.mss.vectors.kinds.v0",
+ "status": "draft",
+ "generated_by": "python -m micyte.core.mss.vectors",
+ "rudiments": {
+  "1": {
+   "dimension": "time",
+   "aspect": "position"
+  },
+  "2": {
+   "dimension": "time",
+   "aspect": "unit"
+  },
+  "3": {
+   "dimension": "space",
+   "aspect": "position"
+  },
+  "4": {
+   "dimension": "space",
+   "aspect": "unit"
+  },
+  "5": {
+   "dimension": "nominal",
+   "aspect": "position"
+  },
+  "6": {
+   "dimension": "nominal",
+   "aspect": "unit"
+  },
+  "7": {
+   "dimension": "mass",
+   "aspect": "position"
+  },
+  "8": {
+   "dimension": "mass",
+   "aspect": "unit"
+  }
+ },
+ "cases": [
+  {
+   "name": "the anthology",
+   "note": "The owner's worked example. A y2k-event is a position in time counted from an epoch, and a value of a field that comes down to the same epoch: read with no name consulted.",
+   "rows": [
+    [
+     [
+      "1-1-1",
+      "0-0-4",
+      "16162550000000000000000000000000000000"
+     ],
+     [
+      "centameter-babel"
+     ]
+    ],
+    [
+     [
+      "1-1-2",
+      "0-0-6",
+      "34560"
+     ],
+     [
+      "phoneme_bacillete-34560"
+     ]
+    ],
+    [
+     [
+      "1-1-3",
+      "0-0-6",
+      "16"
+     ],
+     [
+      "hexcode_bacillete-16"
+     ]
+    ],
+    [
+     [
+      "1-1-4",
+      "0-0-6",
+      "0"
+     ],
+     [
+      "msn-SAMRAS"
+     ]
+    ],
+    [
+     [
+      "1-1-5",
+      "0-0-5",
+      "128"
+     ],
+     [
+      "ASCII_bacillete-128"
+     ]
+    ],
+    [
+     [
+      "1-1-6",
+      "0-0-6",
+      "4096"
+     ],
+     [
+      "lcl-bacillete-4096"
+     ]
+    ],
+    [
+     [
+      "1-1-7",
+      "0-0-2",
+      "315569254450000000000000000000000000000"
+     ],
+     [
+      "sec-babel-315569254450000000000000000000000000000"
+     ]
+    ],
+    [
+     [
+      "1-1-8",
+      "0-0-6",
+      "8"
+     ],
+     [
+      "byte_bacillete-8"
+     ]
+    ],
+    [
+     [
+      "1-1-9",
+      "0-0-1",
+      "946707763350000000"
+     ],
+     [
+      "UTC_bacillete-946707763350000000"
+     ]
+    ],
+    [
+     [
+      "1-1-10",
+      "0-0-6",
+      "1"
+     ],
+     [
+      "bit-bacillete-1"
+     ]
+    ],
+    [
+     [
+      "2-1-1",
+      "1-1-7",
+      "1"
+     ],
+     [
+      "second-isolette"
+     ]
+    ],
+    [
+     [
+      "2-1-2",
+      "1-1-3",
+      "256"
+     ],
+     [
+      "hexcode_baciloid-256"
+     ]
+    ],
+    [
+     [
+      "2-1-3",
+      "1-1-1",
+      "16"
+     ],
+     [
+      "hexcode_baciloid-16"
+     ]
+    ],
+    [
+     [
+      "2-1-4",
+      "1-1-5",
+      "256"
+     ],
+     [
+      "ASCII_baciloid-256"
+     ]
+    ],
+    [
+     [
+      "2-1-5",
+      "1-1-8",
+      "4"
+     ],
+     [
+      "IP_v4-byte_baciloid-4"
+     ]
+    ],
+    [
+     [
+      "2-1-6",
+      "1-1-8",
+      "6"
+     ],
+     [
+      "IP_v6-byte_baciloid-6"
+     ]
+    ],
+    [
+     [
+      "2-1-7",
+      "1-1-8",
+      "255"
+     ],
+     [
+      "dns_wire_format-baciloid"
+     ]
+    ],
+    [
+     [
+      "2-1-8",
+      "1-1-9",
+      "1"
+     ],
+     [
+      "utc_baciloid-1"
+     ]
+    ],
+    [
+     [
+      "2-1-9",
+      "1-1-10",
+      "1"
+     ],
+     [
+      "bit_baciloid-1"
+     ]
+    ],
+    [
+     [
+      "2-1-10",
+      "1-1-8",
+      "320"
+     ],
+     [
+      "text_byte_baciloid-320"
+     ]
+    ],
+    [
+     [
+      "2-1-11",
+      "1-1-4",
+      "1"
+     ],
+     [
+      "msn_id_baciloid-1"
+     ]
+    ],
+    [
+     [
+      "3-1-1",
+      "2-1-11",
+      "0"
+     ],
+     [
+      "msn_id-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-2",
+      "2-1-8",
+      "0"
+     ],
+     [
+      "utc_babelette"
+     ]
+    ],
+    [
+     [
+      "4-1-1",
+      "3-1-1",
+      "1a667275697466756c6e6574776f726b646576656c6f706d656e7403636f6d00"
+     ],
+     [
+      "fruitfulnetworkdevelopment.com-dns_wire_format"
+     ]
+    ],
+    [
+     [
+      "4-1-2",
+      "3-1-1",
+      "6669656c642e6f70657261746f722e64656d6f406578616d706c652e636f6d"
+     ],
+     [
+      "field.operator.demo@example.com-text_byte_email_format"
+     ]
+    ],
+    [
+     [
+      "4-2-1",
+      "1-1-9",
+      "63072000000",
+      "3-1-2",
+      "1"
+     ],
+     [
+      "y2k-event"
+     ]
+    ],
+    [
+     [
+      "4-2-2",
+      "1-1-9",
+      "63072000000",
+      "3-1-2",
+      "3153600000"
+     ],
+     [
+      "21st_century-event"
+     ]
+    ]
+   ],
+   "anchor": null,
+   "read": [
+    {
+     "address": "1-1-1",
+     "name": "centameter-babel",
+     "written": "(space-unit * _)",
+     "signature": "74019ce436a7bf8a182b5e4384371c17c6905f48b9c70a9126569bf2d751f6ed",
+     "form": "74019ce436a7bf8a182b5e4384371c17c6905f48b9c70a9126569bf2d751f6ed",
+     "rudiments": [
+      4
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-2",
+     "name": "phoneme_bacillete-34560",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-3",
+     "name": "hexcode_bacillete-16",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-4",
+     "name": "msn-SAMRAS",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-5",
+     "name": "ASCII_bacillete-128",
+     "written": "(nominal-position * _)",
+     "signature": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "form": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-6",
+     "name": "lcl-bacillete-4096",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-7",
+     "name": "sec-babel-315569254450000000000000000000000000000",
+     "written": "(time-unit * _)",
+     "signature": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "form": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "rudiments": [
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-8",
+     "name": "byte_bacillete-8",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-9",
+     "name": "UTC_bacillete-946707763350000000",
+     "written": "(time-position * _)",
+     "signature": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "form": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-10",
+     "name": "bit-bacillete-1",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-1",
+     "name": "second-isolette",
+     "written": "((time-unit * 315569254450000000000000000000000000000) * _)",
+     "signature": "1a683fcbaf2884c356700c4d7aa937e196696e398a4512ec95604dcbc0a00349",
+     "form": "3697f0c75fd40de9732227bff0225c2c2979dcd889ab2100537177cb15eb0978",
+     "rudiments": [
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-2",
+     "name": "hexcode_baciloid-256",
+     "written": "((nominal-unit * 16) * _)",
+     "signature": "63f03755da52f5fe50259777f1fe2983ad2c6636cd6210e6c4b761bd820bf649",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-3",
+     "name": "hexcode_baciloid-16",
+     "written": "((space-unit * 16162550000000000000000000000000000000) * _)",
+     "signature": "e359d9ced39eac08557f9457f106ed92c50ff22bc6ad6948e73aa7e90f3572c7",
+     "form": "39a9957ed39ca35cb31c377795997cef67797c8c8a5827b70e96f92e896a4ff3",
+     "rudiments": [
+      4
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-4",
+     "name": "ASCII_baciloid-256",
+     "written": "((nominal-position * 128) * _)",
+     "signature": "4fa6b1bba2ba361427e1905d2452838d1f14f29b81025337dbde12d69a22a819",
+     "form": "2b6f7a51253f7829b6b1c46730e64a96213cb3d5038c14da7e5c78d463bf0a95",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-5",
+     "name": "IP_v4-byte_baciloid-4",
+     "written": "((nominal-unit * 8) * _)",
+     "signature": "b988bb7199b61d0e945334b2be2885c533144c3fbc659859de3cd826b48d8b33",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-6",
+     "name": "IP_v6-byte_baciloid-6",
+     "written": "((nominal-unit * 8) * _)",
+     "signature": "b988bb7199b61d0e945334b2be2885c533144c3fbc659859de3cd826b48d8b33",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-7",
+     "name": "dns_wire_format-baciloid",
+     "written": "((nominal-unit * 8) * _)",
+     "signature": "b988bb7199b61d0e945334b2be2885c533144c3fbc659859de3cd826b48d8b33",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-8",
+     "name": "utc_baciloid-1",
+     "written": "((time-position * 946707763350000000) * _)",
+     "signature": "88cc1a7f4c660ccb1c9c937d3712ce44de78b5ab3357947d94d35e4350a2a5ce",
+     "form": "b4a7a21c767b44b1ad620b70a11f7dab66419ee54956d4cbc042fa57dffa7da9",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-9",
+     "name": "bit_baciloid-1",
+     "written": "((nominal-unit * 1) * _)",
+     "signature": "afdfd34fdfe0a8485b5ba54f5bfe2680d8e57bd50ef70928fc42155bdbc75596",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-10",
+     "name": "text_byte_baciloid-320",
+     "written": "((nominal-unit * 8) * _)",
+     "signature": "b988bb7199b61d0e945334b2be2885c533144c3fbc659859de3cd826b48d8b33",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-11",
+     "name": "msn_id_baciloid-1",
+     "written": "((nominal-unit * 0) * _)",
+     "signature": "f1b034b781f96cc111b9348f500e2a8bcc0bf4f5ef81bb5bbecd9b8ca313de9e",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-1",
+     "name": "msn_id-babelette",
+     "written": "(((nominal-unit * 0) * 1) * _)",
+     "signature": "abbd4626055d63bf062b994c8eecde8a91646b45c46b1b461af962b9d01f8ec7",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-2",
+     "name": "utc_babelette",
+     "written": "(((time-position * 946707763350000000) * 1) * _)",
+     "signature": "3190514ce9a1e4959410095bd855356b6f0685fe81d9a7035ac22a9ba131310b",
+     "form": "93ed3c9f770c26f383b7a8c31b5cca16004d3b733036998c2539c947a9176e51",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "4-1-1",
+     "name": "fruitfulnetworkdevelopment.com-dns_wire_format",
+     "written": "((((nominal-unit * 0) * 1) * 0) * _)",
+     "signature": "edcce6e42d6ae78d9e58a1e727c8b5a0407b013d7bb23e5f8ddeb024daa7d92d",
+     "form": "1d24ba90715f622839a456ad24fa8069bfc3ae5d4a6011f44c680019a5f64c30",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "4-1-2",
+     "name": "field.operator.demo@example.com-text_byte_email_format",
+     "written": "((((nominal-unit * 0) * 1) * 0) * _)",
+     "signature": "edcce6e42d6ae78d9e58a1e727c8b5a0407b013d7bb23e5f8ddeb024daa7d92d",
+     "form": "1d24ba90715f622839a456ad24fa8069bfc3ae5d4a6011f44c680019a5f64c30",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "4-2-1",
+     "name": "y2k-event",
+     "written": "((time-position * 946707763350000000) * _, (((time-position * 946707763350000000) * 1) * 0) * _)",
+     "signature": "f3abb200410c946ec6c9093ddced4e40d64c296d03814cfffbb4cad2eb73f55c",
+     "form": "ef9cbe5ef384b5baf725c0fdb070508197a46bb3fa4f09ef222b3445541a2e4d",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "4-2-2",
+     "name": "21st_century-event",
+     "written": "((time-position * 946707763350000000) * _, (((time-position * 946707763350000000) * 1) * 0) * _)",
+     "signature": "f3abb200410c946ec6c9093ddced4e40d64c296d03814cfffbb4cad2eb73f55c",
+     "form": "ef9cbe5ef384b5baf725c0fdb070508197a46bb3fa4f09ef222b3445541a2e4d",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  {
+   "name": "the base, draft 0",
+   "note": "Every datum of micyte/core/msl/base.json with each structure empty. Two fields with one signature are the same kind of thing in the bits, whatever they are called.",
+   "rows": [
+    [
+     [
+      "1-1-2",
+      "0-0-6",
+      "256"
+     ],
+     [
+      "nominal-bacillete-256"
+     ]
+    ],
+    [
+     [
+      "1-1-3",
+      "0-0-6",
+      "2"
+     ],
+     [
+      "nominal-bacillete-2"
+     ]
+    ],
+    [
+     [
+      "1-1-4",
+      "0-0-5",
+      "010100"
+     ],
+     [
+      "lcl-SAMRAS"
+     ]
+    ],
+    [
+     [
+      "1-1-12",
+      "0-0-5",
+      "010100"
+     ],
+     [
+      "msn-SAMRAS"
+     ]
+    ],
+    [
+     [
+      "1-2-1",
+      "0-0-1",
+      "185485860000000000000000000000000000000000000000000"
+     ],
+     [
+      "second"
+     ]
+    ],
+    [
+     [
+      "2-0-1",
+      "~",
+      "1-1-4"
+     ],
+     [
+      "SAMRAS-space-lcl"
+     ]
+    ],
+    [
+     [
+      "2-0-8",
+      "~",
+      "1-1-12"
+     ],
+     [
+      "SAMRAS-space-msn"
+     ]
+    ],
+    [
+     [
+      "2-1-11",
+      "1-1-2",
+      "64"
+     ],
+     [
+      "niu-baciloid-256-64"
+     ]
+    ],
+    [
+     [
+      "2-1-12",
+      "1-1-2",
+      "32"
+     ],
+     [
+      "niu-baciloid-256-32"
+     ]
+    ],
+    [
+     [
+      "2-1-13",
+      "1-1-2",
+      "17"
+     ],
+     [
+      "nominal-256-17"
+     ]
+    ],
+    [
+     [
+      "2-1-14",
+      "1-2-1",
+      "0"
+     ],
+     [
+      "second-baciloid"
+     ]
+    ],
+    [
+     [
+      "3-1-2",
+      "2-0-8",
+      "0"
+     ],
+     [
+      "SAMRAS-babelette-msn_id"
+     ]
+    ],
+    [
+     [
+      "3-1-3",
+      "2-1-11",
+      "0"
+     ],
+     [
+      "title-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-12",
+      "2-1-12",
+      "0"
+     ],
+     [
+      "mss_source_binary-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-13",
+      "2-0-1",
+      "0"
+     ],
+     [
+      "SAMRAS-babelette-lcl_id"
+     ]
+    ],
+    [
+     [
+      "3-1-31",
+      "2-1-13",
+      "0"
+     ],
+     [
+      "nominal-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-35",
+      "2-1-11",
+      "0"
+     ],
+     [
+      "name-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-73",
+      "2-1-14",
+      "0"
+     ],
+     [
+      "instant-babelette"
+     ]
+    ],
+    [
+     [
+      "3-1-75",
+      "2-1-13",
+      "0"
+     ],
+     [
+      "kelvin_centi-babelette"
+     ]
+    ]
+   ],
+   "anchor": null,
+   "read": [
+    {
+     "address": "1-1-2",
+     "name": "nominal-bacillete-256",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-3",
+     "name": "nominal-bacillete-2",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-4",
+     "name": "lcl-SAMRAS",
+     "written": "(nominal-position * _)",
+     "signature": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "form": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-12",
+     "name": "msn-SAMRAS",
+     "written": "(nominal-position * _)",
+     "signature": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "form": "ee07a43a5b579134bcaca8173ef476b1e3d9891d57fc3c1cceba1195fdf55d7e",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-2-1",
+     "name": "second",
+     "written": "(time-position * _)",
+     "signature": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "form": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-0-1",
+     "name": "SAMRAS-space-lcl",
+     "written": "({(nominal-position * _)})",
+     "signature": "a0c8916db9833068e2d21d44268752ad79c9641503615d0f2f63d684100035ee",
+     "form": "a0c8916db9833068e2d21d44268752ad79c9641503615d0f2f63d684100035ee",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-0-8",
+     "name": "SAMRAS-space-msn",
+     "written": "({(nominal-position * _)})",
+     "signature": "a0c8916db9833068e2d21d44268752ad79c9641503615d0f2f63d684100035ee",
+     "form": "a0c8916db9833068e2d21d44268752ad79c9641503615d0f2f63d684100035ee",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-11",
+     "name": "niu-baciloid-256-64",
+     "written": "((nominal-unit * 256) * _)",
+     "signature": "3bf63dda2aaa381c2443b2ea8236b4a4ed84bad42c81d56734ef702e91750c79",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-12",
+     "name": "niu-baciloid-256-32",
+     "written": "((nominal-unit * 256) * _)",
+     "signature": "3bf63dda2aaa381c2443b2ea8236b4a4ed84bad42c81d56734ef702e91750c79",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-13",
+     "name": "nominal-256-17",
+     "written": "((nominal-unit * 256) * _)",
+     "signature": "3bf63dda2aaa381c2443b2ea8236b4a4ed84bad42c81d56734ef702e91750c79",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-14",
+     "name": "second-baciloid",
+     "written": "((time-position * 185485860000000000000000000000000000000000000000000) * _)",
+     "signature": "e6d8356a8b9c1a244f2d8de9f6b972bed71d7732336058059ce960cb7b124229",
+     "form": "b4a7a21c767b44b1ad620b70a11f7dab66419ee54956d4cbc042fa57dffa7da9",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-2",
+     "name": "SAMRAS-babelette-msn_id",
+     "written": "(({(nominal-position * _)}) * _)",
+     "signature": "15965992d2e2da86626ad3345424c7d9f54141eb1e3a6346626859e62b946240",
+     "form": "15965992d2e2da86626ad3345424c7d9f54141eb1e3a6346626859e62b946240",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-3",
+     "name": "title-babelette",
+     "written": "(((nominal-unit * 256) * 64) * _)",
+     "signature": "a471736f0c603597a797eee3e183ea343f98c75ef5e57a1964768befff9c53c5",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-12",
+     "name": "mss_source_binary-babelette",
+     "written": "(((nominal-unit * 256) * 32) * _)",
+     "signature": "4e8ed4a63873e262a3f1e29c6548cd7a29c1a8fe4381c4979f93a5cb9236ea75",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-13",
+     "name": "SAMRAS-babelette-lcl_id",
+     "written": "(({(nominal-position * _)}) * _)",
+     "signature": "15965992d2e2da86626ad3345424c7d9f54141eb1e3a6346626859e62b946240",
+     "form": "15965992d2e2da86626ad3345424c7d9f54141eb1e3a6346626859e62b946240",
+     "rudiments": [
+      5
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-31",
+     "name": "nominal-babelette",
+     "written": "(((nominal-unit * 256) * 17) * _)",
+     "signature": "849be5f14da2dea2bdfda05645779331a6644fde6b430eff4fa1fac96b58f96a",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-35",
+     "name": "name-babelette",
+     "written": "(((nominal-unit * 256) * 64) * _)",
+     "signature": "a471736f0c603597a797eee3e183ea343f98c75ef5e57a1964768befff9c53c5",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-73",
+     "name": "instant-babelette",
+     "written": "(((time-position * 185485860000000000000000000000000000000000000000000) * 0) * _)",
+     "signature": "0c3946b8b89b3c953d0c6594d2f50649e271a6f4354e33a72610f65a44df37ff",
+     "form": "93ed3c9f770c26f383b7a8c31b5cca16004d3b733036998c2539c947a9176e51",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-75",
+     "name": "kelvin_centi-babelette",
+     "written": "(((nominal-unit * 256) * 17) * _)",
+     "signature": "849be5f14da2dea2bdfda05645779331a6644fde6b430eff4fa1fac96b58f96a",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  {
+   "name": "one field, numbered twice",
+   "note": "The same field at 3-1-1 of one anchor and 3-1-9 of another: one signature, because an address is followed and dropped.",
+   "rows": [
+    [
+     [
+      "1-1-1",
+      "0-0-6",
+      "256"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-1",
+      "1-1-1",
+      "64"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "3-1-1",
+      "2-1-1",
+      "0"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "1-1-7",
+      "0-0-6",
+      "256"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-40",
+      "1-1-7",
+      "64"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "3-1-9",
+      "2-1-40",
+      "0"
+     ],
+     [
+      ""
+     ]
+    ]
+   ],
+   "anchor": null,
+   "read": [
+    {
+     "address": "1-1-1",
+     "name": "",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-1",
+     "name": "",
+     "written": "((nominal-unit * 256) * _)",
+     "signature": "3bf63dda2aaa381c2443b2ea8236b4a4ed84bad42c81d56734ef702e91750c79",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-1",
+     "name": "",
+     "written": "(((nominal-unit * 256) * 64) * _)",
+     "signature": "a471736f0c603597a797eee3e183ea343f98c75ef5e57a1964768befff9c53c5",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-7",
+     "name": "",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-40",
+     "name": "",
+     "written": "((nominal-unit * 256) * _)",
+     "signature": "3bf63dda2aaa381c2443b2ea8236b4a4ed84bad42c81d56734ef702e91750c79",
+     "form": "9b14619ec20bfe74382b834f84e0494e22305b44bc7c11c96b670d4f79b44a83",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-9",
+     "name": "",
+     "written": "(((nominal-unit * 256) * 64) * _)",
+     "signature": "a471736f0c603597a797eee3e183ea343f98c75ef5e57a1964768befff9c53c5",
+     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  {
+   "name": "a record beside its anchor",
+   "note": "A document's row names its fields with rf. and they are followed in the sandbox's anchor. The record's own values are not part of its kind: a second record of the same fields has the same signature.",
+   "rows": [
+    [
+     [
+      "4-2-1",
+      "rf.3-1-1",
+      "spade",
+      "rf.3-1-1",
+      "long handle"
+     ],
+     [
+      "spade"
+     ]
+    ],
+    [
+     [
+      "4-2-2",
+      "rf.3-1-1",
+      "rake",
+      "rf.3-1-1",
+      ""
+     ],
+     [
+      "rake"
+     ]
+    ],
+    [
+     [
+      "5-0-1",
+      "~",
+      "4-2-1",
+      "4-2-2"
+     ],
+     [
+      "tools"
+     ]
+    ]
+   ],
+   "anchor": [
+    [
+     [
+      "1-1-1",
+      "0-0-6",
+      "256"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-1",
+      "1-1-1",
+      "64"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "3-1-1",
+      "2-1-1",
+      "0"
+     ],
+     [
+      ""
+     ]
+    ]
+   ],
+   "read": [
+    {
+     "address": "4-2-1",
+     "name": "spade",
+     "written": "((((nominal-unit * 256) * 64) * 0) * _, (((nominal-unit * 256) * 64) * 0) * _)",
+     "signature": "b6b462d5a8fc01310683fee07a7a368d553b04c72b37443454f5a9f3111c86e3",
+     "form": "f35fcb81a641412a5da7bf90b7f2b75911f0fc3e883b209502f032b68e18dea1",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "4-2-2",
+     "name": "rake",
+     "written": "((((nominal-unit * 256) * 64) * 0) * _, (((nominal-unit * 256) * 64) * 0) * _)",
+     "signature": "b6b462d5a8fc01310683fee07a7a368d553b04c72b37443454f5a9f3111c86e3",
+     "form": "f35fcb81a641412a5da7bf90b7f2b75911f0fc3e883b209502f032b68e18dea1",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "5-0-1",
+     "name": "tools",
+     "written": "({((((nominal-unit * 256) * 64) * 0) * _, (((nominal-unit * 256) * 64) * 0) * _)})",
+     "signature": "4d2f4a493d54eeae6bb9b733af38b27f761031afb440392a9bc57e022020a1d8",
+     "form": "d5c514774995c9986d7e12d43ecc51c6ccdf7c7af8a0b2183c0ce507f647dda0",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  {
+   "name": "references that lead nowhere",
+   "note": "A missing row, a token that is no address, a row that refers to itself and a layer-0 address that is no rudiment are kept as unresolved and are never read as a rudiment.",
+   "rows": [
+    [
+     [
+      "1-1-1",
+      "0-0-6",
+      "256"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-1",
+      "1-1-9",
+      "4"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-2",
+      "ref.1-1-1",
+      "4"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-3",
+      "2-1-3",
+      "4"
+     ],
+     [
+      ""
+     ]
+    ],
+    [
+     [
+      "2-1-4",
+      "0-1-1",
+      "4"
+     ],
+     [
+      ""
+     ]
+    ]
+   ],
+   "anchor": null,
+   "read": [
+    {
+     "address": "1-1-1",
+     "name": "",
+     "written": "(nominal-unit * _)",
+     "signature": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "form": "45b9900ce4f72afe2086c2ee70a82afb85d98f70c4a2567c2c0ae490ef104048",
+     "rudiments": [
+      6
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-1",
+     "name": "",
+     "written": "(? * _)",
+     "signature": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "form": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "rudiments": [],
+     "unresolved": [
+      "1-1-9"
+     ]
+    },
+    {
+     "address": "2-1-2",
+     "name": "",
+     "written": "(? * _)",
+     "signature": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "form": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "rudiments": [],
+     "unresolved": [
+      "ref.1-1-1"
+     ]
+    },
+    {
+     "address": "2-1-3",
+     "name": "",
+     "written": "(? * _)",
+     "signature": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "form": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "rudiments": [],
+     "unresolved": [
+      "2-1-3"
+     ]
+    },
+    {
+     "address": "2-1-4",
+     "name": "",
+     "written": "(? * _)",
+     "signature": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "form": "810acecae1eeddd778616f2fa8f958069be207b65409cf10b8aae1ceb5e8abff",
+     "rudiments": [],
+     "unresolved": [
+      "0-1-1"
+     ]
+    }
+   ]
+  }
+ ]
+}

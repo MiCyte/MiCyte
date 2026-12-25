@@ -18068,6 +18068,22 @@
   // `root` is the form's OWN <section>, never the surface. Scoping matters as soon as a page
   // carries two forms: `content.querySelector("[data-form-submit]")` finds the FIRST one, so
   // an unscoped wire would make every button on the page submit the first form's fields.
+  // WHAT A WRITE SAID BESIDE "DONE". A verb can answer `note`: a sentence about what it did
+  // that the person did not ask for and cannot see (a deleted record whose node was kept,
+  // because it is not the last under its type). The form's status line would be the place,
+  // but a successful submit refetches and the form is redrawn or gone before it is read, so
+  // until 2026-12-24 no note a form's verb answered was ever shown. It is kept here over
+  // that one redraw, with the sandbox it is about, for the surface that redraws to show:
+  // the tree editor's card takes it (`takeFormNote`). Taken once, and dropped by any
+  // surface that takes it for another sandbox, so a sentence cannot turn up later
+  // somewhere it is not about.
+  var _formNote = null;
+  function takeFormNote(sandbox) {
+    var kept = _formNote;
+    _formNote = null;
+    return kept && kept.sandbox === sandbox ? kept.text : "";
+  }
+
   function wireRecordForm(root, payload) {
     var asObject = function (x) { return x || {}; },
         asText = function (x) { return x == null ? "" : String(x); };
@@ -18214,8 +18230,11 @@
           // publishes were all one 137-byte refusal — "start the article with a '# Title'
           // line" — and what the tab showed them was "(object Object)". The same unwrap
           // three other readers in this file already do.
-          statusEl.textContent = o.ok ? (doneWord + " " + ((o.j && o.j.datum_address) || ""))
+          var said = o.ok && o.j && typeof o.j.note === "string" ? o.j.note : "";
+          statusEl.textContent = o.ok
+            ? (doneWord + " " + ((o.j && o.j.datum_address) || "") + (said ? ". " + said : ""))
             : ("Error: " + serverRefusal(o.j, "save failed"));
+          if (said) _formNote = { sandbox: body.sandbox_id, text: doneWord + ". " + said };
           if (o.ok && window.PortalShellCore && typeof window.PortalShellCore.refetchOverlayPanels === "function") {
             window.PortalShellCore.refetchOverlayPanels({});
           }
@@ -22811,9 +22830,12 @@
       Object.keys(values).forEach(function (k) { core.setSurfaceQuery(k, values[k]); });
     }
   }
-  function domainRefresh() {
+  // `patch`: surface query values that change WITH the reload (the selection, after a write
+  // that gave the selected node another address). They replace the page's address in place:
+  // the old one no longer names what the person was looking at.
+  function domainRefresh(patch) {
     var core = domainCore();
-    if (core && typeof core.refetchOverlayPanels === "function") core.refetchOverlayPanels({});
+    if (core && typeof core.refetchOverlayPanels === "function") core.refetchOverlayPanels(patch || {});
   }
 
   // THE WAY OUT OF A SANDBOX'S TREE, as the host states it (`back`: a name, a glyph and the
@@ -22988,7 +23010,10 @@
       // A PIN denotes a document in another sandbox, not nothing: it says where from.
       var source = asObject(n.source);
       if (asText(source.label)) bits.push("source from " + asText(source.label));
-      else if (isSlot) bits.push(denotedBy ? "← " + denotedBy : "unassigned");
+      else if (isSlot && denotedBy) bits.push("← " + denotedBy);
+      // "Unassigned" is the server's word for a document no node points at, said once
+      // (`unassigned`); a glyph or the anchor that nothing denotes is not one.
+      else if (n.unassigned === true) bits.push("unassigned");
       else if (slot) bits.push(slot);
       // PLACED by the convention (2026-11-22): a document no node reaches, stood under the
       // objects branch with the others of its kind. Not a row of the log, so it says so.
@@ -23028,7 +23053,8 @@
         className: (hasDoc ? "has-doc" : "") + (n.is_decision ? " is-decision" : "") +
           (isSlot ? " is-slot" : "") + (behind ? " has-update" : ""),
         match: (full + " " + label + " " + preview + " " + asText(doc.title)).toLowerCase(),
-        loose: isSlot && !denotedBy && !n.source,
+        // What the Unassigned filter keeps: the nodes the server counted for its button.
+        loose: n.unassigned === true,
         // A press opens a group's row, or the document a node with nothing beneath it holds.
         // A node with neither is drawn hollow, and a press on it offers its menu.
         still: !kids.length && !asText(n.open_href),
@@ -23175,13 +23201,23 @@
       });
     }
     root.querySelector("[data-domain-branch]").addEventListener("click", function () {
+      // WHERE it goes is the server's to say (`top_level`): a tree that keeps one root files
+      // a top-level branch under its objects branch, and the sentence says that.
+      var top = asObject(payload.top_level);
       domainPrompt({
         title: "Name a top-level branch",
-        text: "A new root beside the others, at the next free number.",
+        text: asText(top.node)
+          ? "It is filed under " + (asText(top.label) || asText(top.node)) + " (" +
+            asText(top.node) + "), at the next free number."
+          : "A new root beside the others, at the next free number.",
         label: "Branch name", verb: "Add branch",
+        limit: asObject(payload.limits).title_chars || 64,
         onGo: function (value, ui) {
           post(routes.define_root_type, { label: value }).then(function (o) {
-            if (o.ok) { ui.close(); domainRefresh(); } else ui.fail(o.error);
+            if (!o.ok) { ui.fail(o.error); return; }
+            var there = domainAlreadyThere(o.body, asText(top.label) || asText(top.node));
+            if (there) { ui.say(there); return; }
+            ui.close(); domainRefresh();
           });
         },
       });
@@ -23685,6 +23721,19 @@
     return /[.!?]$/.test(sentence) ? sentence : sentence + ".";
   }
 
+  // THE NAME WAS ALREADY THERE. Adding a child is idempotent by name: asked for a name its
+  // parent already has, the server makes nothing and answers `created: false` with the node
+  // that has it. That is an answer, not a refusal, and until 2026-12-24 the dialog closed on
+  // it exactly as it does on a node made, so a person saw their name accepted and no new
+  // node. The sentence for that answer, or "" for a node that was made.
+  function domainAlreadyThere(answer, parent) {
+    answer = asObject(answer);
+    if (answer.created !== false) return "";
+    return (asText(answer.label) || "That name") + " is already" +
+      (asText(parent) ? " under " + asText(parent) : " there") +
+      (asText(answer.node) ? ", at " + asText(answer.node) : "") + ". Nothing was added.";
+  }
+
   // A one-field ask. Naming a branch, a child or an option is a single word and a modal
   // with a textarea would be a form; this is the smallest thing that can still be
   // cancelled, report a server refusal in place, and be reached from a keyboard.
@@ -23700,7 +23749,11 @@
       '<div class="v2-modal__body">' +
       (asText(opts.text) ? '<p class="v2-modal__text">' + escapeHtml(asText(opts.text)) + "</p>" : "") +
       '<label class="v2-modal__field"><span>' + escapeHtml(asText(opts.label) || "Name") + "</span>" +
-      '<input data-dp-input autocomplete="off" value="' + escapeHtml(asText(opts.value)) + '" /></label></div>' +
+      // `limit`: how many characters the name being asked for holds. The box stops there, as
+      // a document's title box does, so nobody types a name to be told it is too long.
+      '<input data-dp-input autocomplete="off"' +
+      (Number(opts.limit) > 0 ? ' maxlength="' + Number(opts.limit) + '"' : "") +
+      ' value="' + escapeHtml(asText(opts.value)) + '" /></label></div>' +
       '<div class="v2-modal__bar"><span class="v2-modal__status" data-dp-status></span>' +
       '<button type="button" class="v2-modal__cancel" data-dp-cancel>Cancel</button>' +
       '<button type="button" class="v2-modal__go" data-dp-go>' +
@@ -23713,7 +23766,12 @@
       var value = input.value.trim();
       if (!value) { status.textContent = "Name it first."; return; }
       status.textContent = "Working…";
-      opts.onGo(value, { close: close, fail: function (msg) { status.textContent = "Error: " + msg; } });
+      opts.onGo(value, {
+        close: close,
+        fail: function (msg) { status.textContent = "Error: " + msg; },
+        // Something to tell the person that is not a refusal; the dialog stays open on it.
+        say: function (msg) { status.textContent = msg; input.focus(); input.select(); },
+      });
     }
     m.querySelector("[data-dp-close]").addEventListener("click", close);
     m.querySelector("[data-dp-cancel]").addEventListener("click", close);
@@ -23818,8 +23876,13 @@
     // artifact slot under its kind. One picker, grouped, because the row the server
     // writes is the same row — which reading the log gives it is decided by the branch
     // the chosen slot sits under, never by which list it was picked from.
+    // What is offered is what the server would attach: a slot nothing denotes yet, and not
+    // one of the two it marks `reserved` (the anchor and the log are listed on the tree and
+    // hung on no node; until 2026-12-24 they led this list and choosing one was refused).
     function free(list) {
-      return asList(list).map(asObject).filter(function (o) { return !asText(o.node); });
+      return asList(list).map(asObject).filter(function (o) {
+        return !asText(o.node) && o.reserved !== true;
+      });
     }
     var slots = free(opts.slots);
     var sources = free(opts.sources);
@@ -23888,6 +23951,9 @@
   // tree keeps the whole surface and the card can be the width a phone can actually read.
   function renderDomainCard(payload, cardEl, post, routes, selectParam) {
     var card = asObject(payload.card);
+    // What the write that caused this redraw said beside "done" (`takeFormNote`): shown on
+    // the card's status line, whichever card the selection now draws.
+    var told = takeFormNote(asText(payload.sandbox_id));
     if (!payload.card) { cardEl.hidden = true; cardEl.innerHTML = ""; return; }
     cardEl.hidden = false;
     if (card.missing || card.unclassified) {
@@ -23898,7 +23964,9 @@
         '<button type="button" class="v2-domain__ctl v2-domain__ctl--close" ' +
         'data-domain-deselect aria-label="Close">' + domainGlyph("close") + "</button></header>" +
         '<div class="v2-domain__cardBody"><p class="v2-domain__why">' +
-        escapeHtml(asText(card.why)) + "</p></div>";
+        escapeHtml(asText(card.why)) + "</p>" +
+        (told ? '<p class="v2-domain__status" data-domain-status>' + escapeHtml(told) + "</p>" : "") +
+        "</div>";
       cardEl.addEventListener("click", function (e) {
         if (e.target.closest && e.target.closest("[data-domain-deselect]")) {
           domainGo((function (o) { o[selectParam] = ""; return o; })({}));
@@ -23941,9 +24009,12 @@
           '"><header class="v2-domain__writingHead"><span>' + escapeHtml(label) +
           (title ? " · " + escapeHtml(title) : "") + "</span>" +
           '<span class="v2-domain__kindTag">' + escapeHtml(kind) + "</span>" +
-          '<button type="button" class="v2-domain__mini is-danger" data-domain-delwriting="' +
-          escapeHtml(key) + '" title="Delete this document" aria-label="Delete document">' +
-          domainGlyph("trash") + "</button></header>" +
+          // The bin only where the server gave it somewhere to post (`delete`): a document
+          // a node still holds is not deleted from here, so no bin is drawn for one.
+          (block.delete ? '<button type="button" class="v2-domain__mini is-danger" ' +
+            'data-domain-delwriting="' + escapeHtml(key) +
+            '" title="Delete this document" aria-label="Delete document">' +
+            domainGlyph("trash") + "</button>" : "") + "</header>" +
           '<p class="v2-domain__why">This document is edited by the tool that knows its ' +
           "shape. Open it from the Compendium.</p></section>";
       }
@@ -23977,7 +24048,8 @@
       // the log: `can_rename` false) is drawn read-only: the same element, so it reads and
       // is selected as every card's name is, and nothing typed there is posted.
       '<input class="v2-domain__title' + (card.can_rename === false ? " is-fixed" : "") +
-      '" data-domain-title value="' + escapeHtml(asText(card.label)) + '"' +
+      '" data-domain-title maxlength="' + escapeHtml(String(limits.title_chars || 64)) +
+      '" value="' + escapeHtml(asText(card.label)) + '"' +
       (card.can_rename === false
         ? ' readonly aria-readonly="true" aria-label="Node name (not renamed here)"'
         : ' aria-label="Node name"') + " />" +
@@ -24021,9 +24093,11 @@
       // VIEW (2026-10-26). The same document, drawn HERE through the viewscope its
       // archetype declares — the operator's "lens view … of a profile datum doc
       // associated with a node". Offered only where the server resolved a document id
-      // (never for a glyph, a source or the two reserved slots); Open stays beside it
-      // for the Compendium level with the raw tab and the crumbs.
-      (asText(card.document_id)
+      // (never for a glyph, a source or the two reserved slots) AND named the door that
+      // draws one (`routes.view_document`; a host that serves none hands none, and a View
+      // drawn there could only answer "HTTP 404"). Open stays beside it for the Compendium
+      // level with the raw tab and the crumbs.
+      (asText(card.document_id) && asText(routes.view_document)
         ? '<button type="button" class="v2-domain__act" data-domain-act="view" ' +
           'title="View this document here, as the thing it is" ' +
           'aria-label="View this document here">' + domainGlyph("view") +
@@ -24120,6 +24194,7 @@
 
     var status = cardEl.querySelector("[data-domain-status]");
     function say(text) { status.textContent = text; }
+    if (told) say(told);
     function done(o, word) {
       if (o.ok) { say(word); domainRefresh(); } else say("Error: " + o.error);
       return o.ok;
@@ -24145,7 +24220,8 @@
     // pane, never a blank: a face that failed to arrive is a fact worth a sentence.
     function viewDocument() {
       var documentId = asText(card.document_id);
-      if (!documentId) return;
+      var door = asText(routes.view_document);
+      if (!documentId || !door) return;
       var host = panes.querySelector("[data-domain-view]");
       if (!host) {
         host = document.createElement("div");
@@ -24158,7 +24234,7 @@
         tool: "viewscope", document: documentId, sandbox: asText(payload.sandbox_id),
         msn_filter: asText(window.__MYCITE_V2_ACTIVE_INSTANCE_MSN || payload.msn_id),
       });
-      fetch("/portal/api/tool-panels?" + params.toString(), {
+      fetch(door + "?" + params.toString(), {
         credentials: "same-origin", headers: { Accept: "application/json" },
       }).then(function (response) {
         if (!response.ok) throw new Error("HTTP " + response.status);
@@ -24203,6 +24279,17 @@
     // runtime. Whether the branch follows, rises or goes produces three different trees,
     // and picking one for the operator in the only place that cannot be undone is not a
     // convenience.
+    // THE CARD FOLLOWS ITS NODE. A node's address is its place, so a move gives the node
+    // another one, and the place it left may be taken by a sibling that closed up into it.
+    // The selection is an address: reloaded unchanged it opened whatever stands there now,
+    // and the card a person had just moved `hoses` from showed `hand_tools` (2026-12-24).
+    // The verb answers where the node went; the reload selects that.
+    function follow(address) {
+      var patch = {};
+      if (asText(address)) patch[selectParam] = asText(address);
+      domainRefresh(patch);
+    }
+
     function moveTo(target) {
       var kids = asList(card.children).length;
       confirmDestructive({
@@ -24224,7 +24311,7 @@
         onConfirm: function (_typed, ui, choice) {
           post(routes.move_node, { node: node, new_parent: target,
                                    descendants: choice || "follow" }).then(function (o) {
-            if (o.ok) { ui.close(); domainRefresh(); } else ui.fail(o.error);
+            if (o.ok) { ui.close(); follow(asObject(o.body).new_node); } else ui.fail(o.error);
           });
         },
       });
@@ -24334,9 +24421,13 @@
         if (kind === "child") {
           domainPrompt({
             title: "Add a child of " + node, label: "Name", verb: "Add",
+            limit: limits.title_chars || 64,
             onGo: function (value, ui) {
               post(routes.define_type, { parent_node: node, label: value }).then(function (o) {
-                if (o.ok) { ui.close(); domainRefresh(); } else ui.fail(o.error);
+                if (!o.ok) { ui.fail(o.error); return; }
+                var there = domainAlreadyThere(o.body, node);
+                if (there) { ui.say(there); return; }
+                ui.close(); domainRefresh();
               });
             },
           });
@@ -24345,9 +24436,11 @@
             title: "Insert a group above " + node,
             text: "The new node takes " + node + ", and " + node + " becomes its first child.",
             label: "Group name", verb: "Insert",
+            limit: limits.title_chars || 64,
             onGo: function (value, ui) {
               post(routes.insert_node, { node: node, label: value }).then(function (o) {
-                if (o.ok) { ui.close(); domainRefresh(); } else ui.fail(o.error);
+                if (o.ok) { ui.close(); follow(asObject(o.body).first_child); }
+                else ui.fail(o.error);
               });
             },
           });
