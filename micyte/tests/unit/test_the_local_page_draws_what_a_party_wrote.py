@@ -399,7 +399,8 @@ class ThePage(unittest.TestCase):
         self.assertEqual(log["column_kinds"], {"Entry": "path", "instant": "date"})
         self.assertEqual(log["notice"], "")
         self.assertEqual(log["note"], "instant: a moment: seconds since 1970-01-01 00:00 UTC; "
-                                      "temperature: a temperature, in hundredths of a kelvin. "
+                                      "temperature: a temperature: a count of hundredths of a "
+                                      "kelvin. "
                                       "A moment is shown as its time.")
         self.assertEqual(payload["chrome"]["back"], {"label": "Close", "href": "/portal/compendium"})
         self.assertEqual(envelope["canonical_url"], "/portal/compendium?node=1-4-3-1")
@@ -472,7 +473,9 @@ class ThePage(unittest.TestCase):
         self.assertEqual(seated["note"].count("lcl_id:"), 1, "a field is explained once")
         *groups, others = self.panels(node=address(self, THERMOSTAT, "anchor"))
         self.assertEqual([g["count_label"] for g in groups],
-                         ["4 entries", "1 entry", "4 entries", "8 entries"])
+                         ["4 entries", "2 entries", "4 entries", "1 entry", "8 entries"],
+                         "units, the two seconds, quantities, a hundredth of a kelvin (a row of "
+                         "two pairs), fields")
         self.assertEqual(sum(g["row_count"] for g in groups) + others["row_count"], len(BASE.rows),
                          "every row of the anchor is drawn in one table or the other")
         self.assertEqual(others["rows"][0], {"Datum": "0-0-1", "Titled": "time-ordinal-position",

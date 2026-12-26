@@ -74,6 +74,13 @@ RUDIMENTS: Mapping[int, tuple[str, str]] = {
     7: ("mass", POSITION), 8: ("mass", UNIT),
 }
 
+#: What the rudiments past the eighth are called when a kind is written for a person: the
+#: owner's ``gold photon json``, the base's ``octet``, and ``hydrogen``, which stands for
+#: matter that vibrates as the photon stands for light. Each is a thing that carries a
+#: quantity the four dimensions do not name. A name here is never hashed: a rudiment is its
+#: place, and one past the thirteenth is written ``rudiment-k``.
+CARRIERS: Mapping[int, str] = {9: "gold", 10: "photon", 11: "json", 12: "octet", 13: "hydrogen"}
+
 
 @dataclass(frozen=True)
 class Rudiment:
@@ -90,6 +97,11 @@ class Rudiment:
     def aspect(self) -> str:
         """``position`` or ``unit``."""
         return RUDIMENTS.get(self.ordinal, ("", UNIT))[1]
+
+    @property
+    def carrier(self) -> str:
+        """``gold``, ``photon``, ``json``, ``octet``, ``hydrogen``, or ``""``."""
+        return CARRIERS.get(self.ordinal, "")
 
 
 @dataclass(frozen=True)
@@ -281,11 +293,14 @@ def written(kind: Kind) -> str:
     """The kind as one line a person can read, for a vector or a refusal: each strand as
     what it rides, then ``*`` and its magnitude; ``_`` where the magnitude is the datum's own
     to hold; ``{…}`` for what a row of references alone groups, each kind once. A rudiment is
-    its dimension and aspect, or ``rudiment-k``. It says what :func:`signature` hashes."""
+    its dimension and aspect, the carrier it is, or ``rudiment-k``. It says what
+    :func:`signature` hashes."""
 
     def say(node: Kind, own: bool) -> str:
         if isinstance(node, Rudiment):
-            return f"{node.dimension}-{node.aspect}" if node.dimension else f"rudiment-{node.ordinal}"
+            if node.dimension:
+                return f"{node.dimension}-{node.aspect}"
+            return node.carrier or f"rudiment-{node.ordinal}"
         if isinstance(node, Unresolved):
             return "?"
         parts: list[str] = []
@@ -301,6 +316,6 @@ def written(kind: Kind) -> str:
     return say(kind, True)
 
 
-__all__ = ["ANCHOR_MARKER", "POSITION", "RUDIMENTS", "UNIT", "Datum", "Kind", "Rudiment",
+__all__ = ["ANCHOR_MARKER", "CARRIERS", "POSITION", "RUDIMENTS", "UNIT", "Datum", "Kind", "Rudiment",
            "Strand", "Unresolved", "form", "kind_of", "rudiments", "signature", "unresolved",
            "written"]

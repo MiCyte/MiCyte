@@ -168,16 +168,16 @@ class AnOlderAnchorIsGivenWhatAFieldRidesOn(unittest.TestCase):
             BASE, before, _wanted(fr.REGISTRAR, "name", "instant", "nominal"))
         self.assertEqual(added, (
             "3-1-35 name-babelette",
-            "1-2-1 second", "2-1-2 second-baciloid", "3-1-73 instant-babelette",
+            "1-2-1 utc-second", "2-1-2 utc-second-baciloid", "3-1-73 instant-babelette",
             "2-1-3 nominal-256-17", "3-1-31 nominal-babelette"))
         now = _by_label(rows)
         # Each rides on the ANCHOR's row for the datum below, wherever that is here, with
         # the magnitude and the label the base gives it.
         self.assertEqual(now["name-babelette"], ["3-1-35", "2-1-1", "0"])
-        self.assertEqual(now["second"][:2], ["1-2-1", "0-0-1"])
-        self.assertEqual(now["second"][2],
-                         next(row.magnitude for row in BASE.rows if row.label == "second"))
-        self.assertEqual(now["second-baciloid"], ["2-1-2", "1-2-1", "0"])
+        self.assertEqual(now["utc-second"][:2], ["1-2-1", "0-0-1"])
+        self.assertEqual(now["utc-second"][2],
+                         next(row.magnitude for row in BASE.rows if row.label == "utc-second"))
+        self.assertEqual(now["utc-second-baciloid"], ["2-1-2", "1-2-1", "0"])
         self.assertEqual(now["instant-babelette"], ["3-1-73", "2-1-2", "0"])
         self.assertEqual(now["nominal-256-17"], ["2-1-3", "1-1-3", "17"])
         self.assertEqual(now["nominal-babelette"], ["3-1-31", "2-1-3", "0"])
@@ -203,7 +203,7 @@ class AnOlderAnchorIsGivenWhatAFieldRidesOn(unittest.TestCase):
 
     def test_a_row_goes_after_the_ones_its_family_already_holds(self) -> None:
         rows, added = msl.grounded(BASE, older_rows(fr.SYSTEM), _wanted(fr.SYSTEM, "instant"))
-        self.assertEqual(added, ("1-2-2 second", "2-1-3 second-baciloid",
+        self.assertEqual(added, ("1-2-2 utc-second", "2-1-3 utc-second-baciloid",
                                  "3-1-73 instant-babelette"))
         self.assertEqual(_by_label(rows)["a-magnitude-of-its-own"][0], "1-2-1")
 
@@ -216,6 +216,13 @@ class AnOlderAnchorIsGivenWhatAFieldRidesOn(unittest.TestCase):
         now = _by_label(rows)
         self.assertEqual(now["instant-babelette"], ["3-1-73", "2-1-2", "0"])
         self.assertEqual(now["second"], _by_label(before)["second"])
+        self.assertNotIn("utc-second", now, "the label it had before is the same datum")
+
+    def test_a_row_held_under_both_the_old_label_and_the_new_is_refused(self) -> None:
+        both = [*older_rows(fr.FARM), _row("2-1-9", "1-2-1", "0", "utc-second-baciloid")]
+        with self.assertRaises(msl.BaseError) as refused:
+            msl.grounded(BASE, both, _wanted(fr.FARM, "instant"))
+        self.assertIn("under two labels", str(refused.exception))
 
     def test_a_field_the_anchor_already_types_is_left_as_the_anchor_types_it(self) -> None:
         """The system's own name is typed by 32 bytes where the base types one by 64. It

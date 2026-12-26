@@ -118,6 +118,13 @@ reading, whoever writes it.
   `micyte.core.datum_ops.field_registry`). A field that is new to the base sits at an
   address that no numbering in use gives to anything. The reference holds both with a test.
 
+  A row of the table is a rudiment, a structure, a space, or magnitudes on lower datums.
+  A row of magnitudes holds one pair (what it rides, how many) or, in value group 2, two:
+  a hundredth of a kelvin is so many vibrations of hydrogen and one second
+  ([`grounding.md`](grounding.md)). A row MAY list the labels it had before (`was`). An
+  anchor that was not made from the library and holds a datum under one of them holds that
+  datum. Those labels are no part of the table's hash.
+
   A store made from one draft is not read with another. Its anchors say which base they
   were made from; an instance that ships a different draft does not load its tree, and
   answers *unknown base* to a call (§5, the third row).

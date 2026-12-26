@@ -16,6 +16,7 @@
     {"address": "0-0-10", "rudiment": "photon-particle-unit"},
     {"address": "0-0-11", "rudiment": "json-file-unit"},
     {"address": "0-0-12", "rudiment": "octet"},
+    {"address": "0-0-13", "rudiment": "hydrogen-vibration-unit"},
 
     {"address": "1-1-2", "on": "0-0-6", "magnitude": "256", "label": "nominal-bacillete-256",
      "is": "one byte"},
@@ -26,8 +27,11 @@
     {"address": "1-1-12", "on": "0-0-5", "structure": "msn", "label": "msn-SAMRAS",
      "is": "the registrar's tree, as far as this sandbox holds it"},
     {"address": "1-2-1", "on": "0-0-1",
-     "magnitude": "185485860000000000000000000000000000000000000000000", "label": "second",
-     "is": "the second"},
+     "magnitude": "185485860000000000000000000000000000000000000000000", "label": "utc-second",
+     "was": ["second"], "is": "a place on the UTC line, one second wide"},
+    {"address": "1-2-2", "on": "0-0-2",
+     "magnitude": "18548586000000000000000000000000000000000000", "label": "tiu-babel-second",
+     "is": "the second, a length of time: 1.8548586 x 10^43 Planck times"},
 
     {"address": "2-0-1", "space": "1-1-4", "label": "SAMRAS-space-lcl",
      "is": "the ids of the local domain"},
@@ -39,8 +43,11 @@
      "is": "32 bytes"},
     {"address": "2-1-13", "on": "1-1-2", "magnitude": "17", "label": "nominal-256-17",
      "is": "a whole number"},
-    {"address": "2-1-14", "on": "1-2-1", "magnitude": "0", "label": "second-baciloid",
-     "is": "a count of seconds"},
+    {"address": "2-1-14", "on": "1-2-1", "magnitude": "0", "label": "utc-second-baciloid",
+     "was": ["second-baciloid"], "is": "a place on the UTC line, counted in seconds from 1970-01-01 00:00"},
+    {"address": "2-2-1", "on": "0-0-13", "magnitude": "208366191", "and": [["1-2-2", "1"]],
+     "label": "kelvin_centi",
+     "is": "a hundredth of a kelvin: 208,366,191 vibrations of a hydrogen atom in one second"},
 
     {"address": "3-1-2", "on": "2-0-8", "magnitude": "0", "label": "SAMRAS-babelette-msn_id",
      "field": "msn_id", "is": "an instance's address among instances"},
@@ -57,7 +64,7 @@
      "field": "name", "is": "the name a sandbox or a document is stored under"},
     {"address": "3-1-73", "on": "2-1-14", "magnitude": "0", "label": "instant-babelette",
      "field": "instant", "is": "a moment: seconds since 1970-01-01 00:00 UTC"},
-    {"address": "3-1-75", "on": "2-1-13", "magnitude": "0", "label": "kelvin_centi-babelette",
-     "field": "temperature", "is": "a temperature, in hundredths of a kelvin"}
+    {"address": "3-1-75", "on": "2-2-1", "magnitude": "0", "label": "kelvin_centi-babelette",
+     "field": "temperature", "is": "a temperature: a count of hundredths of a kelvin"}
   ]
 }

@@ -51,6 +51,7 @@ A v0 frame says so in its first bit, so what is specified here can be built agai
 | [`localitor.md`](localitor.md) | Withdrawn: where each thing the Localitor named is now. |
 | [`hardware-tree.md`](hardware-tree.md) | A draft. The instance's hardware as a branch of its tree, to any depth: what a device's node carries, the route key, what a junction does with a frame, the Ethernet address made from an id. |
 | [`msl.md`](msl.md) | The hardened chain, fixed places, the cite, lag, a party's type. |
+| [`grounding.md`](grounding.md) | A draft. How a thing is said in rudiments: what a magnitude says, the questions to ask, and worked cases (a moment, a length, a speed, a colour, a temperature). |
 | [`frame.md`](frame.md) | The call, its JSON spelling, the frame bit by bit, answers, what a reader refuses, a worked example. |
 | [`vectors/paths.json`](vectors/paths.json) | SAMRAS paths in text and in bits, what each path of the system tree names, addresses among instances, cites; spellings a reader must refuse. |
 | [`vectors/frames.json`](vectors/frames.json) | Call frames and answer frames: bits, packed bytes, every field in order, and the call each says; bit strings a decoder must refuse. |

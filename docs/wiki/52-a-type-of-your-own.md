@@ -137,8 +137,8 @@ one kind (`MARKER_FIELDS` in
 `title` and nothing else), which is why the `tools` table heads every column `title`.
 
 `classes`, `datum_types` lists six names on a new sandbox, such as `nominal-256-17` and
-`second-baciloid`. **Child** there added `furlong` to the tree. The sandbox's anchor, where
-a field's kind is defined, held 31 datums before and 31 after, and no field line can name
+`utc-second-baciloid`. **Child** there added `furlong` to the tree. The sandbox's anchor, where
+a field's kind is defined, held 34 datums before and 34 after, and no field line can name
 `furlong`. It was a label and was deleted again.
 
 The verbs that give an anchor a kind of field are in

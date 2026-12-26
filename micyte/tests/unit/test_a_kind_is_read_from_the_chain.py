@@ -8,6 +8,7 @@ at a missing row) and holds that the function does not.
 
 from __future__ import annotations
 
+import inspect
 import json
 import unittest
 from pathlib import Path
@@ -45,7 +46,96 @@ class TheRudimentsAreTheStandardsLayerZero(unittest.TestCase):
         ninth = kind.kind_of("1-1-1", _rows(("1-1-1", "0-0-9", "1")))
         (found,) = kind.rudiments(ninth)
         self.assertEqual((found.ordinal, found.dimension, found.aspect), (9, "", kind.UNIT))
-        self.assertEqual(kind.written(ninth), "(rudiment-9 * _)")
+        self.assertEqual(kind.written(ninth), "(gold * _)")
+        far = kind.kind_of("1-1-1", _rows(("1-1-1", "0-0-14", "1")))
+        self.assertEqual(kind.written(far), "(rudiment-14 * _)", "a place nobody has named yet")
+
+    def test_a_carrier_is_named_as_the_base_names_it_and_its_name_is_never_hashed(self) -> None:
+        labels = {int(row.address.split("-")[2]): row.label for row in load_base().rows if row.rudiment}
+        self.assertEqual(set(kind.CARRIERS), set(labels) - set(kind.RUDIMENTS),
+                         "every rudiment of the base past the eighth has a name here")
+        for ordinal, name in kind.CARRIERS.items():
+            # The ninth is the owner's `gold`; the base still labels it for what rides it.
+            said = "fiat" if ordinal == 9 else name
+            with self.subTest(rudiment=ordinal):
+                self.assertTrue(labels[ordinal].startswith(said), labels[ordinal])
+        source = inspect.getsource(kind._said)
+        self.assertNotIn("carrier", source)
+        self.assertNotIn("CARRIERS", source)
+
+
+class TheBaseSaysWhatItsNamesSay(unittest.TestCase):
+    """Draft 0 as first shipped typed a temperature by the same quantity as a whole number
+    and put the second on the time POSITION. Read by reference alone the two fields were one
+    thing, and a length of time could not be said at all."""
+
+    def setUp(self) -> None:
+        base = load_base()
+        self.base = base
+        self.rows = [list(row.raw) for row in anchor_rows(base)]
+
+    def kind_of(self, field: str) -> kind.Kind:
+        return kind.kind_of(self.base.field(field), self.rows)
+
+    def test_a_temperature_is_not_a_whole_number(self) -> None:
+        temperature, number = self.kind_of("temperature"), self.kind_of("number")
+        self.assertNotEqual(kind.signature(temperature), kind.signature(number))
+        self.assertNotEqual(kind.form(temperature), kind.form(number))
+
+    def test_a_temperature_is_vibrations_of_hydrogen_in_one_second(self) -> None:
+        found = self.kind_of("temperature")
+        self.assertEqual([(r.carrier or r.dimension, r.aspect) for r in kind.rudiments(found)],
+                         [("hydrogen", kind.UNIT), ("time", kind.UNIT)])
+        # k/h, both exact since 2019: 20,836,619,123.3 vibrations a second for each kelvin.
+        self.assertIn("hydrogen * 208366191,", kind.written(found))
+        self.assertEqual(round(1.380649e-23 / 6.62607015e-34 / 100), 208366191)
+
+    def test_a_moment_is_a_place_in_time_and_the_second_is_a_length_of_it(self) -> None:
+        (where,) = kind.rudiments(self.kind_of("instant"))
+        self.assertEqual((where.dimension, where.aspect), ("time", kind.POSITION))
+        second = next(row for row in self.base.rows if row.label == "tiu-babel-second")
+        (what,) = kind.rudiments(kind.kind_of(second.address, self.rows))
+        self.assertEqual((what.dimension, what.aspect), ("time", kind.UNIT))
+        self.assertFalse([row.label for row in self.base.rows
+                          if row.label.startswith("second") and row.on == "0-0-1"],
+                         "nothing named for a length of time rides the place in time")
+
+    def test_the_same_form_on_two_carriers_is_a_colour_and_a_temperature(self) -> None:
+        case = next(c for c in mss_vectors.kind_cases() if c["name"] == "things grounded by reasoning")
+        named = {row[1][0]: row[0][0] for row in case["rows"]}
+
+        def strands(name: str) -> list[str]:
+            found = kind.kind_of(named[name], case["rows"])
+            return [r.carrier or f"{r.dimension}-{r.aspect}" for r in kind.rudiments(found)]
+
+        self.assertEqual(strands("colour, as how fast its light vibrates"), ["photon", "time-unit"])
+        self.assertEqual(strands("temperature, as how fast matter vibrates"), ["hydrogen", "time-unit"])
+        self.assertEqual(strands("speed"), ["space-unit", "time-unit"])
+        self.assertEqual(strands("moment"), ["time-position"])
+        self.assertEqual(strands("duration"), ["time-unit"])
+
+    def test_what_the_second_thing_is_says_a_rate_from_a_substance(self) -> None:
+        """``docs/standards/mpi/grounding.md`` §2: a row of two pairs has no sign for "per"
+        and needs none. The counted thing is first; the second thing is a dimension's unit
+        (so much IN a second) or a carrier (so much OF gold), and which is read from its
+        place in layer 0. A cent is written here as the package writes it: 4600 increments
+        of mass, of gold."""
+        case = next(c for c in mss_vectors.kind_cases() if c["name"] == "things grounded by reasoning")
+        named = {row[1][0]: row[0][0] for row in case["rows"]}
+        rows = [*case["rows"], [["2-2-9", "1-1-3", "4600", "0-0-9", "1"], ["a cent"]]]
+
+        def second(address: str) -> tuple[str, str]:
+            last = kind.rudiments(kind.kind_of(address, rows))[-1]
+            return last.dimension, last.carrier
+
+        rates = ["speed", "colour, as how fast its light vibrates",
+                 "temperature, as how fast matter vibrates"]
+        self.assertEqual([second(named[name]) for name in rates], [("time", "")] * 3)
+        self.assertEqual(second("2-2-9"), ("", "gold"))
+        # Written the other way round it is another kind, and reads as time of a metre.
+        turned = [*case["rows"], [["2-2-8", "1-1-1", "1", "1-1-2", "1"], ["a second in a metre"]]]
+        self.assertNotEqual(kind.signature(kind.kind_of("2-2-8", turned)),
+                            kind.signature(kind.kind_of("2-2-1", turned)))
 
 
 class TheOwnersExampleIsReadWithNoNameConsulted(unittest.TestCase):

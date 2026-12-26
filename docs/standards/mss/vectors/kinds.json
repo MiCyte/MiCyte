@@ -36,6 +36,13 @@
    "aspect": "unit"
   }
  },
+ "carriers": {
+  "9": "gold",
+  "10": "photon",
+  "11": "json",
+  "12": "octet",
+  "13": "hydrogen"
+ },
  "cases": [
   {
    "name": "the anthology",
@@ -668,7 +675,17 @@
       "185485860000000000000000000000000000000000000000000"
      ],
      [
-      "second"
+      "utc-second"
+     ]
+    ],
+    [
+     [
+      "1-2-2",
+      "0-0-2",
+      "18548586000000000000000000000000000000000000"
+     ],
+     [
+      "tiu-babel-second"
      ]
     ],
     [
@@ -728,7 +745,19 @@
       "0"
      ],
      [
-      "second-baciloid"
+      "utc-second-baciloid"
+     ]
+    ],
+    [
+     [
+      "2-2-1",
+      "0-0-13",
+      "208366191",
+      "1-2-2",
+      "1"
+     ],
+     [
+      "kelvin_centi"
      ]
     ],
     [
@@ -804,7 +833,7 @@
     [
      [
       "3-1-75",
-      "2-1-13",
+      "2-2-1",
       "0"
      ],
      [
@@ -860,12 +889,23 @@
     },
     {
      "address": "1-2-1",
-     "name": "second",
+     "name": "utc-second",
      "written": "(time-position * _)",
      "signature": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
      "form": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
      "rudiments": [
       1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-2-2",
+     "name": "tiu-babel-second",
+     "written": "(time-unit * _)",
+     "signature": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "form": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "rudiments": [
+      2
      ],
      "unresolved": []
     },
@@ -926,12 +966,24 @@
     },
     {
      "address": "2-1-14",
-     "name": "second-baciloid",
+     "name": "utc-second-baciloid",
      "written": "((time-position * 185485860000000000000000000000000000000000000000000) * _)",
      "signature": "e6d8356a8b9c1a244f2d8de9f6b972bed71d7732336058059ce960cb7b124229",
      "form": "b4a7a21c767b44b1ad620b70a11f7dab66419ee54956d4cbc042fa57dffa7da9",
      "rudiments": [
       1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-2-1",
+     "name": "kelvin_centi",
+     "written": "(hydrogen * _, (time-unit * 18548586000000000000000000000000000000000000) * _)",
+     "signature": "99235842f8f923c94dde788a090f66e554cc454d61f5e27e2f700af209388ed8",
+     "form": "3389dad12772e4bdeafda2b472149e5e916a8185a00ce5c4ab83b8a3105251bd",
+     "rudiments": [
+      13,
+      2
      ],
      "unresolved": []
     },
@@ -1015,11 +1067,411 @@
     {
      "address": "3-1-75",
      "name": "kelvin_centi-babelette",
-     "written": "(((nominal-unit * 256) * 17) * _)",
-     "signature": "849be5f14da2dea2bdfda05645779331a6644fde6b430eff4fa1fac96b58f96a",
-     "form": "7295b98387f111515d287fb71c2c33766fff3ed92acc526ddb4cc62f8d6dd4d0",
+     "written": "((hydrogen * 208366191, (time-unit * 18548586000000000000000000000000000000000000) * 1) * _)",
+     "signature": "26156f119f4756e305a6c51b1a068b7f21947ee62940598bf1cf9eabc91aa53a",
+     "form": "44af250323bdb8d0a8f5e6eabc143cde6b0b4e4056680459b35a7fde8a9e436a",
      "rudiments": [
-      6
+      13,
+      2
+     ],
+     "unresolved": []
+    }
+   ]
+  },
+  {
+   "name": "things grounded by reasoning",
+   "note": "A duration and a moment, a length, a mass, a speed, a colour and a temperature, each read down to what it is counted in. A colour and a temperature are the same form on two carriers: vibrations of light, and of matter, in one second.",
+   "rows": [
+    [
+     [
+      "1-1-1",
+      "0-0-2",
+      "18548586000000000000000000000000000000000000"
+     ],
+     [
+      "second"
+     ]
+    ],
+    [
+     [
+      "1-1-2",
+      "0-0-4",
+      "61871425000000000000000000000000000"
+     ],
+     [
+      "metre"
+     ]
+    ],
+    [
+     [
+      "1-1-3",
+      "0-0-8",
+      "1"
+     ],
+     [
+      "nanogram"
+     ]
+    ],
+    [
+     [
+      "1-1-4",
+      "0-0-1",
+      "185485860000000000000000000000000000000000000000000"
+     ],
+     [
+      "utc-second"
+     ]
+    ],
+    [
+     [
+      "2-1-1",
+      "1-1-1",
+      "0"
+     ],
+     [
+      "a count of seconds"
+     ]
+    ],
+    [
+     [
+      "2-1-2",
+      "1-1-2",
+      "0"
+     ],
+     [
+      "a count of metres"
+     ]
+    ],
+    [
+     [
+      "2-1-3",
+      "1-1-3",
+      "1000000000"
+     ],
+     [
+      "gram"
+     ]
+    ],
+    [
+     [
+      "2-1-4",
+      "1-1-4",
+      "0"
+     ],
+     [
+      "a place on the UTC line"
+     ]
+    ],
+    [
+     [
+      "2-2-1",
+      "1-1-2",
+      "1",
+      "1-1-1",
+      "1"
+     ],
+     [
+      "a metre in a second"
+     ]
+    ],
+    [
+     [
+      "2-2-2",
+      "0-0-10",
+      "1000000000000",
+      "1-1-1",
+      "1"
+     ],
+     [
+      "a terahertz of light"
+     ]
+    ],
+    [
+     [
+      "2-2-3",
+      "0-0-13",
+      "208366191",
+      "1-1-1",
+      "1"
+     ],
+     [
+      "a hundredth of a kelvin"
+     ]
+    ],
+    [
+     [
+      "3-1-1",
+      "2-1-1",
+      "0"
+     ],
+     [
+      "duration"
+     ]
+    ],
+    [
+     [
+      "3-1-2",
+      "2-1-2",
+      "0"
+     ],
+     [
+      "length"
+     ]
+    ],
+    [
+     [
+      "3-1-3",
+      "2-1-3",
+      "0"
+     ],
+     [
+      "mass"
+     ]
+    ],
+    [
+     [
+      "3-1-4",
+      "2-1-4",
+      "0"
+     ],
+     [
+      "moment"
+     ]
+    ],
+    [
+     [
+      "3-1-5",
+      "2-2-1",
+      "0"
+     ],
+     [
+      "speed"
+     ]
+    ],
+    [
+     [
+      "3-1-6",
+      "2-2-2",
+      "0"
+     ],
+     [
+      "colour, as how fast its light vibrates"
+     ]
+    ],
+    [
+     [
+      "3-1-7",
+      "2-2-3",
+      "0"
+     ],
+     [
+      "temperature, as how fast matter vibrates"
+     ]
+    ]
+   ],
+   "anchor": null,
+   "read": [
+    {
+     "address": "1-1-1",
+     "name": "second",
+     "written": "(time-unit * _)",
+     "signature": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "form": "925d211f6a619d9cfdf415fc25ff95595692f499e331dece01faa3c0fb2f480a",
+     "rudiments": [
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-2",
+     "name": "metre",
+     "written": "(space-unit * _)",
+     "signature": "74019ce436a7bf8a182b5e4384371c17c6905f48b9c70a9126569bf2d751f6ed",
+     "form": "74019ce436a7bf8a182b5e4384371c17c6905f48b9c70a9126569bf2d751f6ed",
+     "rudiments": [
+      4
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-3",
+     "name": "nanogram",
+     "written": "(mass-unit * _)",
+     "signature": "e102b91b0e42347c85848e6bd03d93b22091e9f24b210ad1b01b4629d694ca41",
+     "form": "e102b91b0e42347c85848e6bd03d93b22091e9f24b210ad1b01b4629d694ca41",
+     "rudiments": [
+      8
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "1-1-4",
+     "name": "utc-second",
+     "written": "(time-position * _)",
+     "signature": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "form": "32324a16372a555e5c1cd42f753210ababfb20ca054b613fdd613f9dc7e142c3",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-1",
+     "name": "a count of seconds",
+     "written": "((time-unit * 18548586000000000000000000000000000000000000) * _)",
+     "signature": "e4606a7826c564a9f9be11b6b9eb0dc619f8966c25bb3b57e8406f5f91c88449",
+     "form": "3697f0c75fd40de9732227bff0225c2c2979dcd889ab2100537177cb15eb0978",
+     "rudiments": [
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-2",
+     "name": "a count of metres",
+     "written": "((space-unit * 61871425000000000000000000000000000) * _)",
+     "signature": "48575cee04bf9ba303f0eb32a4e0bb30fdce3ef0d737c28a726352a2f97fc0e0",
+     "form": "39a9957ed39ca35cb31c377795997cef67797c8c8a5827b70e96f92e896a4ff3",
+     "rudiments": [
+      4
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-3",
+     "name": "gram",
+     "written": "((mass-unit * 1) * _)",
+     "signature": "1f2419cffaa664dfb2db51406a1ae84313583c61fbf618dee277aea84b710119",
+     "form": "bbfe05897c885da3f8b62235b60ee694d0c360d30545258b81b22bcdfdb824d6",
+     "rudiments": [
+      8
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-1-4",
+     "name": "a place on the UTC line",
+     "written": "((time-position * 185485860000000000000000000000000000000000000000000) * _)",
+     "signature": "e6d8356a8b9c1a244f2d8de9f6b972bed71d7732336058059ce960cb7b124229",
+     "form": "b4a7a21c767b44b1ad620b70a11f7dab66419ee54956d4cbc042fa57dffa7da9",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-2-1",
+     "name": "a metre in a second",
+     "written": "((space-unit * 61871425000000000000000000000000000) * _, (time-unit * 18548586000000000000000000000000000000000000) * _)",
+     "signature": "b78df4c8629d051f58b20b94548dee079112750910335ece03b214713d9a852e",
+     "form": "1a7c18069bc905f79100b9d45da6bfcc539c20a70c0c3fcd0aad93682bd31130",
+     "rudiments": [
+      4,
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-2-2",
+     "name": "a terahertz of light",
+     "written": "(photon * _, (time-unit * 18548586000000000000000000000000000000000000) * _)",
+     "signature": "4841f2eec360e4b68a87226503959e074cefb5880e57d2e2278e789ed98ab186",
+     "form": "9705a441714dd995c7e76698e9745194417904b0916919a2b7ea21510dde4646",
+     "rudiments": [
+      10,
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "2-2-3",
+     "name": "a hundredth of a kelvin",
+     "written": "(hydrogen * _, (time-unit * 18548586000000000000000000000000000000000000) * _)",
+     "signature": "99235842f8f923c94dde788a090f66e554cc454d61f5e27e2f700af209388ed8",
+     "form": "3389dad12772e4bdeafda2b472149e5e916a8185a00ce5c4ab83b8a3105251bd",
+     "rudiments": [
+      13,
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-1",
+     "name": "duration",
+     "written": "(((time-unit * 18548586000000000000000000000000000000000000) * 0) * _)",
+     "signature": "d037f9bd06f9ea871ca002eef86af434e968246990d21ca1cec911e583658d59",
+     "form": "8f7b8459032abceaa33b6cefb556066cb5f1ba9ae5e5774f7445030aa3aafad7",
+     "rudiments": [
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-2",
+     "name": "length",
+     "written": "(((space-unit * 61871425000000000000000000000000000) * 0) * _)",
+     "signature": "b1a52f1ed38b03e331c71360a96062aa4cc3eb1c896f9e0c90e55aa81875dac6",
+     "form": "098b9cfd0b48b329bb95917cc989382cf4788e1d2b85645548620f6251a9f76a",
+     "rudiments": [
+      4
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-3",
+     "name": "mass",
+     "written": "(((mass-unit * 1) * 1000000000) * _)",
+     "signature": "287a6009b8ec924a97f9e44af02fcf58c15016cd718b3bb5cf0c7d5e0ec7f381",
+     "form": "033f8599a9cb2a01af55759d01e69902c02332b8cd78401c21e9d9a83a09c582",
+     "rudiments": [
+      8
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-4",
+     "name": "moment",
+     "written": "(((time-position * 185485860000000000000000000000000000000000000000000) * 0) * _)",
+     "signature": "0c3946b8b89b3c953d0c6594d2f50649e271a6f4354e33a72610f65a44df37ff",
+     "form": "93ed3c9f770c26f383b7a8c31b5cca16004d3b733036998c2539c947a9176e51",
+     "rudiments": [
+      1
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-5",
+     "name": "speed",
+     "written": "(((space-unit * 61871425000000000000000000000000000) * 1, (time-unit * 18548586000000000000000000000000000000000000) * 1) * _)",
+     "signature": "87d587b8f5a45a69b4111ef6f390dafcc10115d0e83c49942b7d586c34619fa1",
+     "form": "440103dc0bf83c8bce39087190a67183f74921ea09c0ae046eaff5493360191c",
+     "rudiments": [
+      4,
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-6",
+     "name": "colour, as how fast its light vibrates",
+     "written": "((photon * 1000000000000, (time-unit * 18548586000000000000000000000000000000000000) * 1) * _)",
+     "signature": "279ec40509070010bff3e254ef1a8078f6b227e296f29111fccf625ca6ad29b5",
+     "form": "cb02fcb809f326321271fbb282bf4bfc560a4d586888c714cf0789ff48b5fdd7",
+     "rudiments": [
+      10,
+      2
+     ],
+     "unresolved": []
+    },
+    {
+     "address": "3-1-7",
+     "name": "temperature, as how fast matter vibrates",
+     "written": "((hydrogen * 208366191, (time-unit * 18548586000000000000000000000000000000000000) * 1) * _)",
+     "signature": "26156f119f4756e305a6c51b1a068b7f21947ee62940598bf1cf9eabc91aa53a",
+     "form": "44af250323bdb8d0a8f5e6eabc143cde6b0b4e4056680459b35a7fde8a9e436a",
+     "rudiments": [
+      13,
+      2
      ],
      "unresolved": []
     }

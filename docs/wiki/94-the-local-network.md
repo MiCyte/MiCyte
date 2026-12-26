@@ -29,7 +29,7 @@ The simulator prints each frame as the bytes it sent, and the answer. A reading 
 bytes: a moment and a temperature, and no address.
 
 ```
-profile                  25 B  0642522dacd655b21148616c6c20746865726d6f6d65746572                        0 done
+profile                  25 B  0642522c03409b061148616c6c20746865726d6f6d65746572                        0 done
 define-log               13 B  c995c0021bf64404922025996a                                                0 done
 read-cursor               2 B  0181                                                                      0 done
 reading-at-cursor        15 B  03431a0000000358c4d0070001ca0e                                            0 done

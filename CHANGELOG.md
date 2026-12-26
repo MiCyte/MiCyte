@@ -5,6 +5,32 @@ repository is tagged `v<version>` and the wheel on its release page is the artif
 `docs/standards/release_and_versioning.md` is the process; `scripts/publish_micyte.py` is
 the cut. A section is added when the version is bumped, not after.
 
+## 0.7.2 — 2026-12-26
+
+The base table says what its names say, and a page on how a thing is grounded.
+
+### The standards
+- **A thirteenth rudiment: hydrogen.** It stands for matter that vibrates, as the photon
+  stands for light. A temperature is now vibrations of hydrogen in a second: a hundredth of
+  a kelvin is 208,366,191 of them (*kT/h*, from the exact constants). Until this release a
+  temperature rode the same quantity as a whole number, and nothing told the two apart.
+- **A moment and a duration are two kinds.** `utc-second` (it was labelled `second`) is a
+  place on the UTC line and sits on time's position; `tiu-babel-second` is a length of time
+  and sits on time's unit. No address moved, and a row keeps the labels it had, so an
+  anchor that says `second` still holds the datum.
+- **How a thing is grounded.** `docs/standards/mpi/grounding.md`: the method, seven worked
+  cases, temperature with the three ways that were rejected, and what is still open. A row
+  of two pairs is read as so much of one thing *with* so much of another; whether that is a
+  rate or a substance is read from what the second thing is.
+- `docs/standards/mss/vectors/kinds.json` gains the case *things grounded by reasoning*.
+  Text and an id in the registrar's tree are unchanged.
+
+### If you made a store with `--draft-base`
+The base table is still draft 0, and its hash changed. A store made with `--draft-base`
+under 0.7.0 or 0.7.1 names the earlier draft, and this release refuses to read its tree:
+"this store was made from another version of the base … make a new one". A store made from
+a draft is for trying things out. A store made without `--draft-base` is not affected.
+
 ## 0.7.1 — 2026-12-25
 
 The tree editor says what it does, and a first reading of what a datum is.

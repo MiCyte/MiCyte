@@ -38,7 +38,14 @@ from micyte.core.mpi.paths import format_check
 #: its system sandbox's local domain, so an address inside it is an ``lcl_id``
 #: (``docs/standards/mpi/system-tree.md``). The three addresses are listed as withdrawn
 #: and are given to nothing else; a store made from the earlier draft is another base.
-HELD = (0, "draft", "sha256:6b35956cfc31de46b37e601b4896bb757fb7d282cb8e5c93b69772e1f066ac98")
+#:
+#: Moved a third time while a draft (2026-12-25), to say what its names say. A temperature
+#: rode the same quantity as a whole number; it is vibrations of hydrogen in one second, on
+#: a thirteenth rudiment. The row a moment rides was labelled ``second`` and sits on the
+#: time POSITION; it is ``utc-second``, and the second as a length of time is a row of its
+#: own on the time UNIT. No address moved and no field's meaning changed. A store made from
+#: the earlier draft is another base (``docs/standards/mpi/msl.md`` §7).
+HELD = (0, "draft", "sha256:00d026c10bdf762d8849e5d575c1980437805a385e749fdcfb2551f7183149a3")
 WITHDRAWN = ("1-1-11", "2-0-7", "3-1-72")
 
 FILE = Path(msl.__file__).with_name("base.json")
@@ -88,7 +95,8 @@ class TheTable(unittest.TestCase):
             if row.rudiment:
                 self.assertEqual((layer[row.address], below), (0, ""))
             else:
-                self.assertLess(layer[below], layer[row.address], row.address)
+                for under in (below, *(on for on, _magnitude in row.more)):
+                    self.assertLess(layer[under], layer[row.address], row.address)
 
     def test_the_hardened_chain_is_whole_for_each_structure(self) -> None:
         """A nominal ordinal position, a structure, its space, an id in that space."""
@@ -106,7 +114,11 @@ class TheTable(unittest.TestCase):
 
         base = msl.load_base()
         labels = {row.address: row.label for row in base.rows}
-        self.assertEqual(tuple(row.label for row in base.rows if row.rudiment), themes.RUDIS)
+        rudiments = tuple(row.label for row in base.rows if row.rudiment)
+        # The theme library writes the twelve it was made with. The base has since added a
+        # place past them, which no theme uses and no theme's rows could mean otherwise.
+        self.assertEqual(rudiments[:len(themes.RUDIS)], themes.RUDIS)
+        self.assertEqual(rudiments[len(themes.RUDIS):], ("hydrogen-vibration-unit",))
         shared = {address: label for address, _ref, _mag, label in themes.ABSTRACTIONS}
         for address in ("1-1-2", "1-1-3"):
             self.assertEqual(labels[address], shared[address])
@@ -175,6 +187,42 @@ class ATableThatIsNotWhole(unittest.TestCase):
         self._refused(lambda t: row(t, "3-1-3").update(note="x"), "holds only")
         self._refused(lambda t: row(t, "1-1-2").update(address="1-1-02"), "not a datum address")
         self._refused(lambda t: t.update(rows=[]), "holds rows")
+
+    def test_a_row_of_two_pairs_is_whole_or_refused(self) -> None:
+        """A hundredth of a kelvin is so many vibrations of hydrogen AND one second: a row
+        of two pairs, in value group 2, each pair on a row of a lower layer."""
+        def row(table, address):
+            return next(r for r in table["rows"] if r["address"] == address)
+
+        base = msl.load_base()
+        kelvin = next(r for r in base.rows if r.label == "kelvin_centi")
+        self.assertEqual(kelvin.pairs, (("0-0-13", "208366191"), ("1-2-2", "1")))
+        (made,) = [r for r in msl.anchor_rows(base) if r.datum_address == kelvin.address]
+        self.assertEqual(made.raw, [["2-2-1", "0-0-13", "208366191", "1-2-2", "1"], ["kelvin_centi"]])
+        self._refused(lambda t: row(t, "2-2-1").update({"and": [["3-1-3", "1"]]}),
+                      "not a row of a lower layer")
+        self._refused(lambda t: row(t, "2-2-1").update({"and": [["1-2-2", 1]]}), "both written as text")
+        self._refused(lambda t: row(t, "2-2-1").update({"and": [["1-2-2"]]}), "both written as text")
+        self._refused(lambda t: row(t, "2-0-1").update({"and": [["1-2-2", "1"]]}),
+                      "only a row of magnitudes")
+        self._refused(lambda t: row(t, "2-1-12").update({"and": [["1-2-2", "1"]]}),
+                      "sits in value group 2")
+
+    def test_a_label_a_datum_had_before_is_its_own_and_nobody_elses(self) -> None:
+        def row(table, address):
+            return next(r for r in table["rows"] if r["address"] == address)
+
+        base = msl.load_base()
+        self.assertEqual({r.label: r.was for r in base.rows if r.was},
+                         {"utc-second": ("second",), "utc-second-baciloid": ("second-baciloid",)})
+        self._refused(lambda t: row(t, "1-2-2").update(was=["second"]), "is another datum's")
+        self._refused(lambda t: row(t, "1-2-2").update(label="utc-second"), "is another datum's")
+        self._refused(lambda t: row(t, "1-2-2").update(was="second"), "labels this datum had before")
+        without = _table()
+        for each in without["rows"]:
+            each.pop("was", None)
+        self.assertEqual(msl.version_hash(msl.read_base(without)), msl.version_hash(base),
+                         "what a datum was called before is not part of what the table is")
 
     def test_an_address_once_given_and_taken_back_is_given_to_nothing_else(self) -> None:
         """A document written against an earlier draft may still name one of them. Given to

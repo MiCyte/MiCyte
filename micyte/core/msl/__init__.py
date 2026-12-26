@@ -46,7 +46,8 @@ MARKER_PREFIX = "rf."
 
 _FILE = Path(__file__).with_name("base.json")
 _ROW_KEYS = frozenset(
-    {"address", "rudiment", "on", "magnitude", "structure", "space", "label", "field", "is"})
+    {"address", "rudiment", "on", "magnitude", "and", "structure", "space", "label", "field",
+     "is", "was"})
 
 
 class BaseError(ValueError):
@@ -76,6 +77,19 @@ class BaseRow:
     space: str = ""
     field: str = ""
     says: str = ""
+    #: The pairs a row holds after its first, each ``(what it rides, how many)``: a kelvin
+    #: is so many vibrations of hydrogen AND one second.
+    more: tuple[tuple[str, str], ...] = ()
+
+    #: The labels this datum was written under before, in an earlier draft or in the anchors
+    #: that were in use before there was a base. An older anchor that holds one of them holds
+    #: this datum (:func:`grounded`). They are not part of the table's hash.
+    was: tuple[str, ...] = ()
+
+    @property
+    def pairs(self) -> tuple[tuple[str, str], ...]:
+        """Every ``(what it rides, how many)`` of a row of magnitudes, the first first."""
+        return ((self.on, self.magnitude), *self.more) if self.magnitude else ()
 
 
 @dataclass(frozen=True)
@@ -153,12 +167,22 @@ def read_base(data: Any) -> Base:
         if rows and _order(rows[-1].address) >= _order(address):
             raise BaseError(f"{address}: rows are in canonical order, each address once")
         rudiment = item.get("rudiment")
+        more = item.get("and", [])
+        if not isinstance(more, list) or not all(
+                isinstance(pair, list) and len(pair) == 2
+                and all(isinstance(cell, str) and cell for cell in pair) for pair in more):
+            raise BaseError(f"{address}: 'and' lists further pairs, each [what it rides, "
+                            "how many], both written as text")
+        was = item.get("was", [])
+        if not isinstance(was, list) or not all(isinstance(old, str) and old for old in was):
+            raise BaseError(f"{address}: 'was' lists the labels this datum had before")
         row = BaseRow(
             address=address, label=str(rudiment or item.get("label") or ""),
             rudiment=bool(rudiment), on=str(item.get("on") or ""),
             magnitude=str(item.get("magnitude") or ""), structure=str(item.get("structure") or ""),
             space=str(item.get("space") or ""), field=str(item.get("field") or ""),
-            says=str(item.get("is") or ""))
+            says=str(item.get("is") or ""), more=tuple((pair[0], pair[1]) for pair in more),
+            was=tuple(was))
         if not row.label:
             raise BaseError(f"{address}: a base datum has a label")
         kinds = [bool(row.rudiment), bool(row.structure), bool(row.space), bool(row.magnitude)]
@@ -167,15 +191,25 @@ def read_base(data: Any) -> Base:
                             "magnitude on a lower datum, and exactly one of them")
         if row.rudiment != (layer == 0) or (row.rudiment and row.on):
             raise BaseError(f"{address}: layer 0 holds the rudiments, and nothing else does")
+        if row.more and not row.magnitude:
+            raise BaseError(f"{address}: only a row of magnitudes holds a further pair")
+        if row.more and _order(address)[1] != len(row.pairs):
+            raise BaseError(f"{address}: a row of {len(row.pairs)} pairs sits in value group "
+                            f"{len(row.pairs)}")
         below = row.space or row.on
         if not row.rudiment:
-            if below not in seen or _order(below)[0] >= layer:
-                raise BaseError(f"{address}: {below!r} is not a row of a lower layer")
+            for under in (below, *(pair[0] for pair in row.more)):
+                if under not in seen or _order(under)[0] >= layer:
+                    raise BaseError(f"{address}: {under!r} is not a row of a lower layer")
             if row.space and not seen[below].structure:
                 raise BaseError(f"{address}: a space spans a structure, and {below} is not one")
         for kind, name in (("field", row.field), ("structure", row.structure)):
             if name and names.setdefault(f"{kind}:{name}", address) != address:
                 raise BaseError(f"{address}: the {kind} {name!r} is named twice")
+        for label in (row.label, *row.was):
+            if names.setdefault(f"label:{label}", address) != address:
+                raise BaseError(f"{address}: the label {label!r} is another datum's, now or "
+                                "before, so an older anchor could not say which it holds")
         seen[address] = row
         rows.append(row)
     if not rows:
@@ -208,7 +242,7 @@ def anchor_rows(base: Base, trees: Mapping[str, Iterable[str]] | None = None) ->
         elif row.structure:
             head = [row.address, row.on, build_magnitude_bitstream(given.get(row.structure, set()))]
         else:
-            head = [row.address, row.on, row.magnitude]
+            head = [row.address, *(cell for pair in row.pairs for cell in pair)]
         out.append(AuthoritativeDatumDocumentRow(datum_address=row.address, raw=[head, [row.label]]))
     return tuple(out)
 
@@ -240,8 +274,9 @@ def grounded(base: Base, rows: Iterable[Any],
     it by is walked from the rudiment up (a field rides on a magnitude, which rides on a
     magnitude, which rides on a rudiment), and at each step:
 
-    - a row the anchor holds under the base's label is the anchor's own, and is left
-      exactly as it is, whatever it rides on there;
+    - a row the anchor holds under the base's label, or under a label the base says the
+      datum had before (``was``), is the anchor's own, and is left exactly as it is,
+      whatever it rides on there;
     - a row it lacks is added at the next free address of the base row's family (its
       layer and group), riding on the anchor's own row for the datum below, with the
       base's magnitude and label.
@@ -268,18 +303,24 @@ def grounded(base: Base, rows: Iterable[Any],
         return next((row for row in held
                      if str(getattr(row, "datum_address", "")) == address), None)
 
-    def labelled(label: str) -> Any:
-        found = [row for row in held if _label_of(row) == label]
+    def labelled(label: str, *before: str) -> Any:
+        """The anchor's row under ``label``, or under a label the datum had ``before``."""
+        found = [row for row in held if _label_of(row) in (label, *before)]
         if len(found) > 1:
-            raise BaseError(f"this anchor holds {label!r} twice, at "
-                            f"{found[0].datum_address} and {found[1].datum_address}")
+            raise BaseError(f"this anchor holds {_label_of(found[0])!r} twice, at "
+                            f"{found[0].datum_address} and {found[1].datum_address}"
+                            if _label_of(found[0]) == _label_of(found[1]) else
+                            f"this anchor holds {label!r} under two labels, "
+                            f"{_label_of(found[0])!r} at {found[0].datum_address} and "
+                            f"{_label_of(found[1])!r} at {found[1].datum_address}")
         return found[0] if found else None
 
-    def add(address: str, below: str, magnitude: str, label: str) -> None:
+    def add(address: str, pairs: Iterable[tuple[str, str]], label: str) -> None:
         key = _order(address)
         place = next((i for i, other in enumerate(held) if _placed(other) > key), len(held))
         held.insert(place, AuthoritativeDatumDocumentRow(
-            datum_address=address, raw=[[address, below, magnitude], [label]]))
+            datum_address=address,
+            raw=[[address, *(cell for pair in pairs for cell in pair)], [label]]))
         added.append(f"{address} {label}")
 
     def riding(datum: BaseRow) -> str:
@@ -287,17 +328,17 @@ def grounded(base: Base, rows: Iterable[Any],
         if datum.structure or datum.space:
             raise BaseError(f"{datum.label} is a tree's: a field typed by one is grounded "
                             "where the tree is given")
-        mine = labelled(datum.label)
+        mine = labelled(datum.label, *datum.was)
         if mine is not None:
             return str(mine.datum_address)
         if datum.rudiment:
             raise BaseError(f"this anchor has no {datum.label} to count in")
-        below = riding(table[datum.on])
+        below = [(riding(table[on]), magnitude) for on, magnitude in datum.pairs]
         family = _order(datum.address)[:2]
         ordinal = max((placed[2] for placed in map(_placed, held)
                        if len(placed) == 3 and placed[:2] == family), default=0) + 1
         address = f"{family[0]}-{family[1]}-{ordinal}"
-        add(address, below, datum.magnitude, datum.label)
+        add(address, below, datum.label)
         return address
 
     for name, address in wanted.items():
@@ -317,7 +358,7 @@ def grounded(base: Base, rows: Iterable[Any],
             raise BaseError(
                 f"this anchor holds {field.label} at {elsewhere.datum_address}, and its "
                 f"numbering keeps the field at {address}")
-        add(str(address), riding(table[field.on]), field.magnitude, field.label)
+        add(str(address), [(riding(table[field.on]), field.magnitude)], field.label)
     return held, tuple(added)
 
 
@@ -349,10 +390,10 @@ def made_from(base: Base, document: Any) -> bool:
     for row in anchor_rows(base):
         raw = held.get(row.datum_address)
         if not (isinstance(raw, (list, tuple)) and len(raw) == 2
-                and isinstance(raw[0], (list, tuple)) and len(raw[0]) == 3
+                and isinstance(raw[0], (list, tuple)) and len(raw[0]) == len(row.raw[0])
                 and isinstance(raw[1], (list, tuple))):
             return False
-        compared = 2 if row.datum_address in slots else 3
+        compared = 2 if row.datum_address in slots else len(row.raw[0])
         if [str(cell) for cell in raw[0][:compared]] != [str(cell) for cell in row.raw[0][:compared]]:
             return False
         if [str(cell) for cell in raw[1]] != [str(cell) for cell in row.raw[1]]:

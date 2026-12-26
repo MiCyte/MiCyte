@@ -40,6 +40,7 @@ document's bits hold its own datums and everything they refer to, down to the ru
 | `0-0-10` | a photon |
 | `0-0-11` | a JSON file |
 | `0-0-12` | an octet |
+| `0-0-13` | a hydrogen atom, for matter that vibrates |
 
 A position says where in an order; a unit says how many. A name in a list rides a nominal
 position. A count of bytes rides the nominal unit.
@@ -51,8 +52,8 @@ position. A count of bytes rides the nominal unit.
 | `title` | `3-1-3` | up to 64 bytes | a title |
 | `name` | `3-1-35` | up to 64 bytes | the name a sandbox or a document is stored under |
 | `number` | `3-1-31` | a whole number of 17 bytes | a whole number |
-| `instant` | `3-1-73` | a count of seconds | a moment: seconds since 1970-01-01 00:00 UTC |
-| `temperature` | `3-1-75` | a whole number of 17 bytes | a temperature, in hundredths of a kelvin |
+| `instant` | `3-1-73` | a place on the UTC line, counted in seconds | a moment: seconds since 1970-01-01 00:00 UTC |
+| `temperature` | `3-1-75` | hundredths of a kelvin, each 208,366,191 vibrations of hydrogen in one second | a temperature: a count of hundredths of a kelvin |
 | `source_hash` | `3-1-12` | 32 bytes | the hash of a version of a source |
 | `lcl_id` | `3-1-13` | the ids of a local domain | an id in a sandbox's own tree |
 | `msn_id` | `3-1-2` | the ids of the registrar's tree | an instance's address among instances |
@@ -94,10 +95,15 @@ rudiments and gives one hash for its kind that holds no name and no address
 ([`kind.md`](../standards/mss/kind.md), a draft). Read through it, three things are true of
 the base as it stands:
 
-- `temperature` and `number` ride the same quantity. By reference alone they are one kind
-  of value; only the label and the address tell them apart.
-- Nine of the twelve rudiments have nothing riding on them. Every unit in the base rides
-  time's position, the nominal position or the nominal unit.
+- `temperature` and `number` are two kinds. A temperature comes down to hydrogen and to
+  the time unit; a whole number comes down to the nominal unit
+  ([`grounding.md`](../standards/mpi/grounding.md) says why).
+- A moment comes down to time's position, and the second, a length of time, to time's unit.
+- `title` and `name` are one kind: up to 64 bytes. Which table of characters the bytes are
+  read in is not in the chain, and what is drawn is a lens's
+  ([40](40-tools-and-lenses-asbuilt.md)).
+- Seven of the thirteen rudiments have nothing riding on them: space, mass, `fiat`,
+  `photon`, `json` and `octet`.
 - A sandbox that was not made from the base numbers its fields its own way, and the software
   holds a table of those numberings
   ([`micyte/core/datum_ops/field_registry.py`](../../micyte/core/datum_ops/field_registry.py)).
@@ -108,8 +114,8 @@ the base as it stands:
   viewscope and a tool still ask what a field is called. A datum's content-derived token,
   its hyphae value, is computed and nothing binds to it either
   ([60](60-canonical-datum-and-hyphae-flags.md)).
-- **Units on the rudiment of their own dimension.** The base has no unit of length, mass or
-  temperature. A temperature is a whole number with a name.
+- **A unit of length or of mass in the base.** They are worked as cases
+  ([`grounding.md`](../standards/mpi/grounding.md)) and no field of the base rides one.
 - **A published base.** Version 1 will be the first whose addresses are kept for good.
 - **Making a field or a unit from the page.** A sandbox's anchor is drawn by the page and
   written by a command or a script ([82](82-demo-sandbox-cookbook.md)).

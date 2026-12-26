@@ -40,6 +40,11 @@ Layer 0 is the same in every anthology, and a rudiment is known by its place.
 | 8 | mass | unit |
 | 9 and up | a unit of its own, with none of the four dimensions | unit |
 
+The reference names five of those for a person to read: 9 `gold`, 10 `photon`, 11 `json`,
+12 `octet`, 13 `hydrogen`. Each is a thing that carries a quantity
+([`../mpi/grounding.md`](../mpi/grounding.md)). A name is never hashed: a rudiment is its
+place.
+
 A reference to `0-0-0` is a reference to nothing and makes no strand. Any other address in
 layer 0 that is not `0-0-k` with `k` at least 1 is unresolved (§5).
 
@@ -98,8 +103,9 @@ and in both hashes. It is never read as a rudiment, and reading never fails on o
 - **Which frame.** The ids of one tree and of another are one kind. Which tree a value is an
   id in is answered by the structure the anchor holds, and is no part of the kind.
 - **Which field.** Two fields grounded on the same quantity are one kind. In the base at
-  draft 0 a title and a name are, and so are a temperature and a whole number
-  ([`../mpi/msl.md`](../mpi/msl.md)). The vectors list them.
+  draft 0 a title and a name are ([`../mpi/msl.md`](../mpi/msl.md)). The vectors list them.
+- **How it is shown.** A temperature's kind says vibrations of hydrogen in a second. Whether
+  it is drawn in kelvin or in degrees Celsius is a lens's.
 - **What a name says.** Nothing here reads one.
 
 ## 7. Conformance

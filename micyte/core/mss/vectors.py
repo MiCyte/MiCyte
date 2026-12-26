@@ -495,6 +495,31 @@ _ANTHOLOGY = (
 )
 
 
+#: Things grounded by reasoning (``docs/standards/mpi/grounding.md``). Units first: how many
+#: of the rudiment's own increment make one. Then quantities, a pair being "this much of one
+#: thing with this much of another", which is how a rate is said. Then the fields.
+_REASONED = (
+    (("1-1-1", "0-0-2", "18548586000000000000000000000000000000000000"), "second"),
+    (("1-1-2", "0-0-4", "61871425000000000000000000000000000"), "metre"),
+    (("1-1-3", "0-0-8", "1"), "nanogram"),
+    (("1-1-4", "0-0-1", "185485860000000000000000000000000000000000000000000"), "utc-second"),
+    (("2-1-1", "1-1-1", "0"), "a count of seconds"),
+    (("2-1-2", "1-1-2", "0"), "a count of metres"),
+    (("2-1-3", "1-1-3", "1000000000"), "gram"),
+    (("2-1-4", "1-1-4", "0"), "a place on the UTC line"),
+    (("2-2-1", "1-1-2", "1", "1-1-1", "1"), "a metre in a second"),
+    (("2-2-2", "0-0-10", "1000000000000", "1-1-1", "1"), "a terahertz of light"),
+    (("2-2-3", "0-0-13", "208366191", "1-1-1", "1"), "a hundredth of a kelvin"),
+    (("3-1-1", "2-1-1", "0"), "duration"),
+    (("3-1-2", "2-1-2", "0"), "length"),
+    (("3-1-3", "2-1-3", "0"), "mass"),
+    (("3-1-4", "2-1-4", "0"), "moment"),
+    (("3-1-5", "2-2-1", "0"), "speed"),
+    (("3-1-6", "2-2-2", "0"), "colour, as how fast its light vibrates"),
+    (("3-1-7", "2-2-3", "0"), "temperature, as how fast matter vibrates"),
+)
+
+
 def _kind_rows(heads) -> list[list]:
     return [[list(head), [name]] for head, name in heads]
 
@@ -519,6 +544,10 @@ def kind_cases() -> list[dict]:
         {"name": "the base, draft 0", "note": "Every datum of micyte/core/msl/base.json with "
          "each structure empty. Two fields with one signature are the same kind of thing in "
          "the bits, whatever they are called.", "rows": base, "anchor": None},
+        {"name": "things grounded by reasoning", "note": "A duration and a moment, a length, "
+         "a mass, a speed, a colour and a temperature, each read down to what it is counted "
+         "in. A colour and a temperature are the same form on two carriers: vibrations of "
+         "light, and of matter, in one second.", "rows": _kind_rows(_REASONED), "anchor": None},
         {"name": "one field, numbered twice", "note": "The same field at 3-1-1 of one anchor "
          "and 3-1-9 of another: one signature, because an address is followed and dropped.",
          "rows": _kind_rows(field + moved), "anchor": None},
@@ -559,6 +588,7 @@ def build_kinds() -> dict:
             "generated_by": "python -m micyte.core.mss.vectors",
             "rudiments": {str(k): {"dimension": d, "aspect": a}
                           for k, (d, a) in sorted(kind.RUDIMENTS.items())},
+            "carriers": {str(k): name for k, name in sorted(kind.CARRIERS.items())},
             "cases": cases}
 
 
