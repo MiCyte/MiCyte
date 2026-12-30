@@ -83,7 +83,7 @@ Measure before optimizing. The common document is small.
 | `fnd_app/tests/e2e/` | The portal booted against a provisioned instance |
 | `fnd_app/tests/smoke/` | Pages render and serve |
 
-The full suite is run in memory-capped batches by `scripts/health_gate.sh`. CI runs `.github/workflows/tests.yml`. The architecture guards alone:
+The full suite is run in memory-capped batches by `scripts/health_gate.sh`. CI runs that same script weekly and on request (`.github/workflows/tests.yml`), and four quick checks on every push (`.github/workflows/push.yml`). The architecture guards alone:
 
 ```bash
 python -m pytest fnd_app/tests/architecture -q

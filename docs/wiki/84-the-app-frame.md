@@ -91,7 +91,7 @@ Every framed app carries one version file, `app.json`, beside its script
   "archetypes": {"natural_entity": "<the archetype document's hash>"},
   "archetype_library": "<library_digest of the library it was built against>",
   "ui_surface": "mycite.v2.portal.runtime.envelope.v1",
-  "engine": "0.7"
+  "engine": "0.8"
 }
 ```
 
@@ -100,7 +100,7 @@ Every framed app carries one version file, `app.json`, beside its script
 | `archetypes` | Each archetype the app reads or writes, pinned by the content hash its document's id carries. The app is refused where one differs or is missing. A change to an archetype it never touches does not stop it, because the datum-document resources are what change most often. |
 | `archetype_library` | One hash for the whole library (`library_digest`). A notice that a newer library exists, never a refusal. |
 | `ui_surface` | The shell contract the app is made for. It is refused by a host that does not serve that surface. |
-| `engine` | The engine's `major.minor`. Below 1.0 a minor version may break an app, so an app built for 0.7 opens on any 0.7.x and on nothing else. |
+| `engine` | The engine's `major.minor`. Below 1.0 a minor version may break an app, so an app built for 0.8 opens on any 0.8.x and on nothing else. |
 
 A host serves the frame only when the file is readable and nothing it pins differs. Otherwise
 the frame address answers 409 and names each difference in place of the app.

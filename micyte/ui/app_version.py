@@ -20,7 +20,7 @@ it never refuses on its own.
       "archetypes": {"natural_entity": "<document hash>"},
       "archetype_library": "<library_digest of the library it was built against>",
       "ui_surface": "mycite.v2.portal.runtime.envelope.v1",
-      "engine": "0.7"
+      "engine": "0.8"
     }
 
 ``engine`` is the engine's ``major.minor``: below 1.0 a minor version may break what an app

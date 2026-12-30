@@ -49,6 +49,7 @@ TOP_LEVEL_FILES = ("LICENSE", "README.md", "CHANGELOG.md", "pyproject.toml", ".g
 PUBLIC_SCRIPTS = (
     "release_gate_scan.py", "lock_archetypes.py", "lock_packages.py",
     "audit_mss_invariants.py", "repair_mss_invariants.py", "publish_micyte.py",
+    "carry_hbi_reference.py",
 )
 EXCLUDED_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", "target"}
 #: The source trees the cut carries whole: the Python engine and the Rust core beside it

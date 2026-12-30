@@ -2,24 +2,35 @@
 
 The portal half of ONE browser (TASK-2026-10-19-001 D5). `build_dataset` assembles the
 `micyte.almanac.taxonomy.v1` payload from the store — every txa node with its parent, its
-level (read by :mod:`micyte.domains.taxonomy.rank`, and said to be inferred until a rank
-column exists), its child count, and the datum-doc-derived profiles the taxonomy sandbox's
-collections hold (the plantae entry, by artifact slot). The renderer is
+level (read by :mod:`micyte.domains.taxonomy.rank`, and said to be inferred unless a
+classifier row states it), its child count, and the datum-doc-derived profiles the taxonomy
+sandbox's collections hold (the plantae entry, by artifact slot). The renderer is
 `v2_portal_almanac.js`, loaded as a shell module on first use; micyte.com vendors it and
 draws the file `fnd_app/scripts/publish_micyte_almanac.py` writes with this same function.
 
 This REPLACES the retired `taxonomy_domain` viewer as the tool that draws the shared
 taxonomy; `taxa_product_table` keeps importing that module's icon machinery, which is why
 the module stays.
+
+WHAT IS SAID BESIDE THE TREE (2026-12-28). Two documents of the sandbox add to a row without
+changing the tree: `taxon_classifiers` (:mod:`micyte.domains.taxonomy.classifiers`) and
+`photo_credits` (:mod:`micyte.domains.taxonomy.credits`). A taxon marked as a group whose
+members can interbreed carries ``x``; everything beneath it carries ``xr``, the group it
+crosses within; the group and its named members carry ``xn``, how such a group is written.
+A profile whose photograph has a complete credit carries ``credit``. Every key is additive:
+a dataset with neither document is the dataset as it was.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 from micyte.agro.season_window import Crop, Place, season_window
 from micyte.agro.stage_calendar import STAGES, month_day, ordinal_of_qc
 from micyte.core.datum_ops.datum_resolve import as_text
+from micyte.domains.taxonomy import classifiers as _cl
+from micyte.domains.taxonomy import credits as _cr
 from micyte.domains.taxonomy.rank import RANKS, infer_ranks
 from micyte.engine import Engine, as_engine, engine_handed
 from micyte.ports.tool_package import DocumentRequirement, ToolRequirement
@@ -31,6 +42,8 @@ TOOL_ID = "taxonomy_browser"
 SCHEMA = "micyte.almanac.taxonomy.v1"
 CONTAINER = "almanac"
 _SANDBOX = "taxonomy"
+#: The sandbox whose tree this draws, for a reader outside this module (a channel's taxa tab).
+SANDBOX = _SANDBOX
 _TENANT_DEFAULT = "fnd"
 #: The documents the season half reads. Both minted 2026-11-02; both optional, because an
 #: instance whose store predates them must still draw the tree.
@@ -50,10 +63,23 @@ _SEASON_NOTE = (
 _NOTE = ("The Almanac's dataset: the network's biological-classification datum (the shared "
          "`taxonomy`/`txa`), one node per row with its level and its parent, and the "
          "datum-doc-derived profiles a taxon carries. Levels marked `inferred` are read off "
-         "the name and the neighbours, not stored; `stored` ones are the record's own.")
+         "the name and the neighbours, not stored; `stored` ones are the record's own. "
+         "`x` marks a group whose members can interbreed, `xr` on a row names the group it "
+         "crosses within, and `xn` is how that group and its members are written.")
+
+
+def _letters(name: Any) -> str:
+    """The letters and digits ``name`` is made of, in lower case: what two spellings of one
+    name share (``cirneco_dell_etna`` and ``Cirneco dell'Etna``, ``md_2`` and ``MD-2``)."""
+    folded = unicodedata.normalize("NFKD", as_text(name).lower())
+    return " ".join("".join(ch if ch.isascii() and ch.isalnum() else " "
+                            for ch in folded if not unicodedata.combining(ch)).split())
 
 
 def _node_row(n: dict[str, Any], rank: tuple[str, str], child_count: int) -> dict[str, Any]:
+    """One node as the dataset carries it. ``sci`` is the tree's title where the name shown
+    says something else (``tomato`` beside ``solanum_lycopersicum``); a title that only
+    spells the same name the tree's way is not a second name and is not sent as one."""
     sci = as_text(n.get("scientific_name")).strip()
     display = as_text(n.get("label")).strip() or sci or as_text(n.get("full_slug"))
     row: dict[str, Any] = {
@@ -61,7 +87,7 @@ def _node_row(n: dict[str, Any], rank: tuple[str, str], child_count: int) -> dic
         "d": int(n.get("depth") or 0), "name": display, "rank": rank[0], "rs": rank[1],
         "c": child_count,
     }
-    if sci and sci.replace("_", " ").lower() != display.lower():
+    if sci and _letters(sci) != _letters(display):
         row["sci"] = sci
     return row
 
@@ -102,6 +128,119 @@ def _plantae_profiles(engine: Engine, *, msn: str, tenant_id: str) -> dict[str, 
                 row["label"] = entry.photograph
             out[entry.taxon] = row
     return out
+
+
+def _beside_the_tree(engine: Engine, *, msn: str, tenant_id: str,
+                     ) -> tuple[dict[str, frozenset[str]], dict[str, _cr.Credit]]:
+    """``(marks, credits)``: what the sandbox's classifier rows attach to each taxon, and what
+    each photograph slot is owed. Both empty where the sandbox holds neither document.
+
+    Read through the door the tree comes through (`read_sandbox_catalog`), which
+    disambiguates and never narrows: the taxonomy is one instance's and every instance
+    reads it, so the marks are the same whoever asks.
+    """
+    engine = as_engine(engine)
+    from micyte.core.datum_ops import field_registry as fr
+    from micyte.core.datum_ops import local_domain as ld
+    from micyte.core.datum_ops.datum_resolve import decode_label
+    from micyte.tools._archetype import read_sandbox_catalog
+
+    held, problem = read_sandbox_catalog(engine, tenant_id=tenant_id, sandbox=_SANDBOX)
+    if problem:
+        return {}, {}
+    documents = {str(getattr(d, "canonical_name", "")): d for d in held}
+    marked = documents.get(_cl.CLASSIFIER_DOCUMENT)
+    credited = documents.get(_cr.CREDITS_DOCUMENT)
+    if marked is None and credited is None:
+        return {}, {}
+    try:
+        namespace = fr.namespace_for_sandbox(_SANDBOX, msn_id=msn)
+    except KeyError:
+        return {}, {}
+    mark = {name: fr.marker_in(namespace, name)
+            for name in ("txa_id", "lcl_id", "title", "nominal")}
+    marks: dict[str, frozenset[str]] = {}
+    if marked is not None:
+        tree = documents.get("lcl_domain")
+        labels = ({node: entry.label for node, entry in ld.read_log(tree).entries.items()}
+                  if tree is not None else {})
+        marks = _cl.read_marks(marked.rows, txa_marker=mark["txa_id"],
+                               lcl_marker=mark["lcl_id"], labels=labels)
+    credits = (_cr.read_credits(credited.rows, markers=mark, decode_title=decode_label,
+                                decode_nominal=decode_label)
+               if credited is not None else {})
+    return marks, credits
+
+
+def _crossing(rows: list[dict[str, Any]], titles: dict[str, str],
+              marks: dict[str, frozenset[str]]) -> dict[str, list[dict[str, Any]]]:
+    """Write ``x``, ``xr`` and ``xn`` onto the rows the marks reach (in place), and answer
+    the view attached at each group: ``{group: [{"of", "g", "ids"}, ...]}``.
+
+    The rules are `classifiers.crossing_roots` and `classifiers.attached_view`; this only
+    carries their answers onto the dataset, so a browser draws what the rule said and
+    derives nothing. A view's taxa are in name order.
+    """
+    by_id = {row["id"]: row for row in rows}
+    marked = _cl.marked_as(marks, _cl.CROSSBREEDING_GROUP) & set(by_id)
+    if not marked:
+        return {}
+    roots = _cl.crossing_roots({row["id"]: row["p"] for row in rows}, marked)
+    families: dict[str, str] = {}
+
+    def family_of(root: str) -> str:
+        if root not in families:
+            current, found = by_id[root]["p"], ""
+            while current in by_id and not found:
+                if by_id[current]["rank"] == "family":
+                    found = titles.get(current, "")
+                current = by_id[current]["p"]
+            families[root] = found
+        return families[root]
+
+    for node, root in roots.items():
+        row = by_id[node]
+        if node in marked:
+            row["x"] = 1
+        if root != node:
+            row["xr"] = root
+        written = _cl.crossing_name(titles.get(node, ""), root_title=titles.get(root, ""),
+                                    family_title=family_of(root))
+        if written:
+            row["xn"] = written
+    children: dict[str, list[str]] = {}
+    for row in rows:
+        if row["id"] in roots and row["p"] in roots:
+            children.setdefault(row["p"], []).append(row["id"])
+    for kids in children.values():
+        kids.sort(key=lambda node: (as_text(by_id[node]["name"]).lower(), node))
+    return {root: [{"of": part["of"], "g": part["group"], "ids": part["taxa"]}
+                   for part in _cl.attached_view(root, children, marks)]
+            for root in sorted(marked) if roots.get(root) == root}
+
+
+#: What a profile is called when its taxon sits under no kingdom the tree names.
+_PROFILE_KIND = "taxon"
+
+
+def _profile_kind(taxon: str, parents: dict[str, str], ranks: dict[str, Any],
+                  titles: dict[str, str]) -> str:
+    """The word a taxon's profile is kept under: the kingdom it sits in (``plantae`` for a
+    crop, ``animalia`` for a breed). It was ``plantae`` for every profile while every profile
+    was a plant's."""
+    current, seen = taxon, 0
+    while current in parents and seen <= len(parents):
+        if ranks[current][0] == "kingdom":
+            return titles.get(current, "").lower() or _PROFILE_KIND
+        current, seen = parents[current], seen + 1
+    return _PROFILE_KIND
+
+
+def taxon_profiles(engine: Engine, *, msn: str,
+                   tenant_id: str = _TENANT_DEFAULT) -> dict[str, dict[str, Any]]:
+    """``{taxon: profile}`` as the dataset carries them under ``plantae``, without the tree:
+    what a reader that needs only the profiles (which photographs a channel shows) asks."""
+    return _plantae_profiles(engine, msn=msn, tenant_id=tenant_id)
 
 
 def _season_data(engine: Engine, *, msn: str, tenant_id: str,
@@ -256,8 +395,9 @@ def build_dataset(engine: Engine, *, msn: str = "", tenant_id: str = _TENANT_DEF
     if not nodes:
         raise LookupError(as_text(payload.get("notice")) or "the taxonomy datum is unavailable")
     by_addr = {as_text(n["full_slug"]): n for n in nodes}
+    marks, credits = _beside_the_tree(engine, msn=msn, tenant_id=tenant_id)
     ranks = infer_ranks({a: {"title": n.get("scientific_name"), "parent": n.get("parent_slug")}
-                         for a, n in by_addr.items()})
+                         for a, n in by_addr.items()}, _cl.stored_levels(marks))
     children: dict[str, int] = {}
     for n in by_addr.values():
         p = as_text(n.get("parent_slug"))
@@ -265,9 +405,17 @@ def build_dataset(engine: Engine, *, msn: str = "", tenant_id: str = _TENANT_DEF
             children[p] = children.get(p, 0) + 1
     rows = [_node_row(n, ranks[a], children.get(a, 0)) for a, n in by_addr.items()]
     rows.sort(key=lambda r: [int(x) for x in r["id"].split("-") if x.isdigit()])
+    titles = {a: as_text(n.get("scientific_name")).strip() for a, n in by_addr.items()}
+    attached = _crossing(rows, titles, marks)
     profiles: dict[str, dict[str, Any]] = {}
     if msn:
-        profiles = {t: {"plantae": p} for t, p in _plantae_profiles(engine, msn=msn, tenant_id=tenant_id).items()}
+        parents = {row["id"]: row["p"] for row in rows}
+        for taxon, profile in _plantae_profiles(engine, msn=msn, tenant_id=tenant_id).items():
+            credit = credits.get(as_text(profile.get("lcl_id")))
+            # Shown only whole: a maker, a licence and a source, or the picture has none.
+            if credit is not None and credit.complete():
+                profile["credit"] = credit.to_dict()
+            profiles[taxon] = {_profile_kind(taxon, parents, ranks, titles): profile}
     doc: dict[str, Any] = {
         "schema": SCHEMA, "note": _NOTE,
         "source": {"sandbox": _SANDBOX, "document": payload.get("document_id"),
@@ -276,12 +424,47 @@ def build_dataset(engine: Engine, *, msn: str = "", tenant_id: str = _TENANT_DEF
         "roots": [r["id"] for r in rows if not r["p"]],
         "nodes": rows, "profiles": profiles,
     }
+    if attached:
+        doc["attached"] = attached
     seasons = _season_data(engine, msn=msn, tenant_id=tenant_id, asked=asked) if msn else {}
     if seasons:
         doc["seasons"] = seasons
     if generated_at:
         doc["generated_at"] = generated_at
     return doc
+
+
+def outline(dataset: dict[str, Any]) -> dict[str, Any]:
+    """What a dataset says in words, for a reader that draws nothing (a page with no script,
+    a crawler): ``{"count", "profiles", "groups"}``.
+
+    ``groups`` are the groups whose members can interbreed, by name, each with the parts of
+    its attached view: ``{"id", "name", "written", "parts": [{"title", "of", "taxa"}]}``
+    where a taxon is ``{"id", "name", "written"}``. Nothing is derived here: the parts are
+    the dataset's ``attached``, and a name is the row's.
+    """
+    by_id = {as_text(row.get("id")): row for row in dataset.get("nodes") or ()
+             if isinstance(row, dict)}
+
+    def said(node: str) -> dict[str, str]:
+        row = by_id[node]
+        return {"id": node, "name": as_text(row.get("name")),
+                "written": as_text(row.get("xn") or row.get("sci"))}
+
+    def name_of(node: Any) -> str:
+        return as_text((by_id.get(as_text(node)) or {}).get("name"))
+
+    groups: list[dict[str, Any]] = []
+    for root, parts in (dataset.get("attached") or {}).items():
+        if root not in by_id:
+            continue
+        shown = [{"title": name_of(part.get("g")), "of": name_of(part.get("of")),
+                  "taxa": [said(node) for node in part.get("ids") or () if node in by_id]}
+                 for part in parts if isinstance(part, dict)]
+        groups.append({**said(root), "parts": [part for part in shown if part["taxa"]]})
+    groups.sort(key=lambda group: (group["name"].lower(), group["id"]))
+    return {"count": int(dataset.get("count") or len(by_id)),
+            "profiles": len(dataset.get("profiles") or {}), "groups": groups}
 
 
 class TaxonomyBrowser:
@@ -334,4 +517,5 @@ class TaxonomyBrowser:
 
 register(TaxonomyBrowser())
 
-__all__ = ["CONTAINER", "SCHEMA", "TOOL_ID", "TaxonomyBrowser", "build_dataset", "season_verdicts"]
+__all__ = ["CONTAINER", "SANDBOX", "SCHEMA", "TOOL_ID", "TaxonomyBrowser", "build_dataset",
+           "outline", "season_verdicts", "taxon_profiles"]

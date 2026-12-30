@@ -3,7 +3,7 @@
 > Status: as-built — written 2026-09-29 (TASK-2026-09-27-001 P1). Enforced where a test
 > can enforce it: `fnd_app/tests/architecture/test_tests_do_not_name_live_paths.py` (the
 > suite stays hermetic), `test_wiki_is_combed.py` (this page is indexed and its counts hold),
-> the `tests` workflow (`.github/workflows/tests.yml`), `scripts/health_gate.sh` (the
+> the `tests` and `push checks` workflows (`.github/workflows/`), `scripts/health_gate.sh` (the
 > host's run), and `srv-infra/scripts/deploy_portal.sh` (the deploy refuses a red suite).
 
 ## Why this page exists
@@ -34,16 +34,21 @@ held by tests, not by this prose.
    fnd_app/tests` in one process is OOM-killed). Run it with `PRIVATE_DIR` pointed at an
    empty directory to see what a clean runner sees. Its verdict names the commit and whether
    the tree was clean.
-4. **Push and open a PR against `main`.** The `tests` workflow is the hermetic verdict: ruff,
-   the release gate (public export + wheel), the datum-on-disk guard, pytest with
-   `PRIVATE_DIR` pointed at nowhere. The browser smoke job is advisory until it has been
-   green ten runs running.
+4. **Push and open a PR against `main`.** Every push is held to the `push checks`
+   workflow on a clean runner: ruff, the Rust core, the datum-on-disk guard and the
+   release gate (public export + wheel). The suite is the `tests` workflow, which runs
+   `scripts/health_gate.sh --browser` with `PRIVATE_DIR` pointed at nowhere: every Monday,
+   and when somebody starts it (`gh workflow run tests --ref main`). It left the push on
+   2026-12-29: six jobs a push used the month's free minutes by mid-month, after which
+   GitHub started no job and every run read as red, and the one pytest process was
+   cancelled at its 15-minute limit in any case.
 5. **Merge when green.** `main` takes direct pushes (the private repository has no branch
-   protection), so the PR is the discipline, not a lock: nothing lands on `main` that the
-   workflow has not passed.
+   protection), so the PR is the discipline, not a lock: nothing lands on `main` that
+   `push checks` has not passed and the gate has not passed on the host.
 6. **Deploy from `main` with `srv-infra/scripts/deploy_portal.sh`.** It pulls `main`,
-   refuses a commit whose `tests` run is not green (`DEPLOY_GATE_LOG=<health_gate log>` for
-   a host that must deploy while GitHub is unreachable; `SKIP_DEPLOY_GATE=1` is loud), runs
+   refuses a commit that has neither a green `tests` run nor a gate log naming it
+   (`DEPLOY_GATE_LOG=<health_gate log>`, the usual route now that `tests` is not run for
+   every commit; `SKIP_DEPLOY_GATE=1` is loud), runs
    ruff + the architecture batch, restarts the unit and waits for `/healthz` to answer with
    the new build id. `code_coherence: current` and `source_freshness: fresh` are the
    post-deploy claims.

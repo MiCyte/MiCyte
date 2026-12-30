@@ -4,7 +4,8 @@ The shelf is one group of a sandbox's tree: the child of its objects branch labe
 ``apps``. An app is initialised while its node there denotes its archive. Removing it has
 the node let go of the file, and nothing else: the node keeps its place, its id and what it
 wears, and the file stays in the store. Initialising again points the node back at a file
-the sandbox keeps. No verb here deletes a file, and none renumbers a tree.
+the sandbox keeps. No verb here renumbers a tree, and one deletes a file: ``discard``, for
+an archive nothing uses. Its slot stays on the tree, and no other file moves.
 """
 
 from __future__ import annotations
@@ -219,6 +220,133 @@ class Removed(_Shelf):
         said = {"ok": False, "error": "not now"}
         with mock.patch.object(marketplace._documents, "detach_document", return_value=said):
             self.assertEqual(self.remove("board"), said)
+
+
+class Discarded(_Shelf):
+    """The one verb of the shelf that deletes: an archive on no node, offered to nobody."""
+
+    def discard(self, slot: str) -> dict:
+        return marketplace.discard(self.store, sandbox_id=SANDBOX, slot=slot)
+
+    def test_a_file_on_no_node_is_deleted_and_the_tree_is_as_it_was(self) -> None:
+        blob = archive()
+        out = self.put(blob)
+        kept_as = self.files()[out["slot"]]["document_id"]
+        self.assertTrue(self.remove("board").get("ok"))
+        nodes = self.nodes()
+        gone = self.discard(out["slot"])
+        self.assertEqual(gone, {"ok": True, "slot": out["slot"], "app_id": "board",
+                                "version": "1.0.0", "sha256": sha(blob), "bytes": len(blob)})
+        self.assertEqual(self.files(), {})
+        self.assertIsNone(self.store.read_artifact_document(
+            tenant_id=marketplace.TENANT, document_id=kept_as))
+        self.assertEqual(self.off(), [])
+        # The slot is still a node of the tree, where the store now holds no file.
+        self.assertEqual(self.nodes(), nodes)
+        self.assertIn(out["slot"], self.log().artifacts())
+
+    def test_no_other_file_moves_and_the_slot_is_not_given_again(self) -> None:
+        first = self.put(archive())
+        second = self.put(another("ledger"), title="Ledger")
+        third = self.put(another("almanac"), title="Almanac")
+        self.assertTrue(self.remove("board").get("ok"))
+        files = self.files()
+        rows = {slot: [row.raw for row in self.store.read_artifact_document(
+            tenant_id=marketplace.TENANT, document_id=found["document_id"]).rows]
+            for slot, found in files.items()}
+        self.assertTrue(self.discard(first["slot"]).get("ok"))
+        left = self.files()
+        self.assertEqual(left, {slot: files[slot] for slot in (second["slot"], third["slot"])})
+        for slot, found in left.items():
+            self.assertEqual([row.raw for row in self.store.read_artifact_document(
+                tenant_id=marketplace.TENANT, document_id=found["document_id"]).rows], rows[slot])
+        for out, name in ((second, "ledger"), (third, "almanac")):
+            self.assertEqual(self.read(out["node"]).app_id, name)
+        again = self.put(another("planner"), title="Planner")
+        self.assertNotIn(again["slot"], {first["slot"], second["slot"], third["slot"]})
+
+    def test_the_same_bytes_put_again_are_kept_anew(self) -> None:
+        blob = archive()
+        out = self.put(blob)
+        self.assertTrue(self.remove("board").get("ok"))
+        self.assertTrue(self.discard(out["slot"]).get("ok"))
+        again = self.put(blob)
+        self.assertEqual((again["node"], again["sha256"], again["unchanged"]),
+                         (out["node"], sha(blob), False))
+        self.assertNotEqual(again["slot"], out["slot"])
+        self.assertEqual(self.read(again["node"]).blob, blob)
+
+    def test_a_file_a_node_denotes_is_refused(self) -> None:
+        out = self.put(archive())
+        before = self.held()
+        said = self.discard(out["slot"])
+        self.assertIn(f"board at {out['node']} denotes the file at {out['slot']}", said["error"])
+        self.assertIn("take it off the shelf first", said["error"])
+        self.assertEqual(self.held(), before)
+
+    def test_what_is_not_a_record_this_tree_keeps_is_refused(self) -> None:
+        out = self.put(archive())
+        self.assertTrue(self.remove("board").get("ok"))
+        before = self.held()
+        log = self.log()
+        record = ld.parent_of(out["slot"])
+        for slot in ("", "  ", out["node"], record, ld.parent_of(record), out["slot"] + "-1",
+                     record + "-99"):
+            with self.subTest(slot=slot):
+                said = self.discard(slot)
+                self.assertFalse(said.get("ok"), said)
+        self.assertIn("is not a record this sandbox keeps", self.discard(out["node"])["error"])
+        self.assertIn("the store holds no file at", self.discard(record + "-99")["error"])
+        self.assertIn(out["slot"], log.artifacts())
+        self.assertEqual(self.held(), before)
+
+    def test_a_record_kept_by_hand_is_not_the_shelfs_to_delete(self) -> None:
+        kept = documents.file_artifact(self.store, sandbox_id=SANDBOX, name="Deed",
+                                       blob=b"a deed, scanned", kind="record")
+        self.assertTrue(kept.get("ok"), kept)
+        before = self.held()
+        said = self.discard(kept["slot"])
+        self.assertIn("is not an app's archive, so it is not this shelf's to delete",
+                      said["error"])
+        self.assertEqual(self.held(), before)
+
+    def test_a_file_of_another_kind_is_not_a_record(self) -> None:
+        kept = documents.file_artifact(self.store, sandbox_id=SANDBOX, name="Field",
+                                       blob=archive(), kind="image")
+        self.assertTrue(kept.get("ok"), kept)
+        before = self.held()
+        self.assertIn("is not a record this sandbox keeps", self.discard(kept["slot"])["error"])
+        self.assertEqual(self.held(), before)
+
+    def test_a_file_already_deleted_says_the_store_holds_none(self) -> None:
+        out = self.put(archive())
+        self.assertTrue(self.remove("board").get("ok"))
+        self.assertTrue(self.discard(out["slot"]).get("ok"))
+        before = self.held()
+        self.assertIn(f"the store holds no file at {out['slot']}",
+                      self.discard(out["slot"])["error"])
+        self.assertEqual(self.held(), before)
+
+    def test_a_file_offered_to_others_is_kept_for_as_long_as_it_is_offered(self) -> None:
+        out = self.put(archive())
+        offered = marketplace.offer(self.store, sandbox_id=SANDBOX, node=out["node"])
+        self.assertTrue(offered.get("ok"), offered)
+        self.assertTrue(self.remove("board").get("ok"))
+        before = self.held()
+        said = self.discard(out["slot"])
+        self.assertIn(f"is offered to others at {offered['at']}", said["error"])
+        self.assertEqual(self.held(), before)
+        self.assertIn(out["slot"], self.files())
+
+    def test_a_store_that_refuses_the_delete_is_the_answer(self) -> None:
+        out = self.put(archive())
+        self.assertTrue(self.remove("board").get("ok"))
+        before = self.held()
+        with mock.patch.object(self.store, "delete_single_document_efficient",
+                               side_effect=ValueError("authoritative_document_missing")):
+            said = self.discard(out["slot"])
+        self.assertIn(f"the file at {out['slot']} could not be deleted", said["error"])
+        self.assertEqual(self.held(), before)
 
 
 class InitialisedAgain(_Shelf):

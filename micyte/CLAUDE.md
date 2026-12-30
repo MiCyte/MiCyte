@@ -32,7 +32,13 @@ inside a function and says so. `micyte` must install on a machine that has no FN
                     public; read only; only what its sandbox has offered). `ed25519` is
                     a seat's key and the check of what it signs (the `keys` extra);
                     what is signed is `core/mpi/seat_proof.py`. `manager` keeps its
-                    modules' signed calls in a queue and forwards them in order
+                    modules' signed calls in a queue and forwards them in order.
+                    `hbi` is the head of a wired bus of devices (a Hyphae Bus's
+                    principal node): it answers each device from a copy of its home,
+                    keeps what changed through a power cut, and passes it to the
+                    instance as its own seat's call. Its `wire.py` body and its vectors
+                    are MiCyte/Hardware's, carried by `scripts/carry_hbi_reference.py`
+                    and never edited here (docs/wiki/94a)
     state_machine/  the portal shell
     engine/         the handle a tool is handed: `configured`, `store`, `identity()`,
                     `directory` — never the store's file, so a core can swap in beneath it.
@@ -71,7 +77,8 @@ inside a function and says so. `micyte` must install on a machine that has no FN
                     offers one at an address of the instance's own tree, takes one
                     another instance offers through whatever sends a call for it, and
                     keeps an instance's apps on a shelf (the `apps` group of a tree:
-                    list, remove, initialise again; no file is deleted), lists what a
+                    list, remove, initialise again, and `discard` deletes an archive
+                    nothing uses, which is the one delete here), lists what a
                     sandbox offers, and says what a channel's public seat may read;
                     `apps` is what an app that arrived as a file keeps (record types on
                     its sandbox's tree, named in its declaration), is handed (the records

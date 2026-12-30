@@ -176,7 +176,17 @@ class Answer:
 # Checks: what is, and is not, a call
 # --------------------------------------------------------------------------- #
 def check_token(value: Any) -> Token:
-    if isinstance(value, bool) or isinstance(value, int):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        # A call has two spellings and a row is kept as text, so an integer is a value
+        # only while it can be written in decimal. Python writes one up to a length its
+        # host sets (4,300 digits unless that is changed) and raises beyond it; refused
+        # here, that is a call that is malformed and not a store that fails mid-write.
+        try:
+            str(value)
+        except ValueError:
+            raise MpiFormatError("an integer longer than this host writes in decimal") from None
         return value
     if isinstance(value, str):
         check_text(value)
@@ -344,7 +354,10 @@ def _token_from_json(value: Any) -> Token:
         if not isinstance(digits, str) or not (digits.isascii() and digits.isdigit()) \
                 or (len(digits) > 1 and digits[0] == "0") or text == "-0":
             raise MpiFormatError(f"{text!r} is not a decimal integer")
-        return int(text)
+        try:
+            return int(text)
+        except ValueError:      # longer than this host reads: see check_token
+            raise MpiFormatError("an integer longer than this host reads in decimal") from None
     if isinstance(value, float):
         raise MpiFormatError("a value is an integer, text or a boolean; not a fraction")
     return check_token(value)

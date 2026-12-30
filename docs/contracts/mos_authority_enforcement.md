@@ -81,7 +81,7 @@ the rule fails.
 | Test (architecture) | No on-disk datum docs | `fnd_app/tests/architecture/test_no_disk_datum_authorities.py` |
 | Test (architecture) | No filesystem adapter in runtime | `fnd_app/tests/architecture/test_no_filesystem_datum_authority_in_runtime.py` |
 | Test (unit) | MOS-internal consistency, FS↔MOS parity, ref integrity, no compat keys, required contracts present | `fnd_app/tests/unit/test_mos_program_closure.py` (5 tests) |
-| CI | Commit-gate on forbidden additions | `.github/workflows/tests.yml` → `no_disk_datum_docs` job |
+| CI | Commit-gate on forbidden additions | `.github/workflows/push.yml` → `no_disk_datum_docs` job |
 | Tool | One-shot parity audit | `fnd_app/scripts/audit_mos_filesystem_parity.py` |
 | Bootstrap | Per-sandbox ingestion scripts | `fnd_app/scripts/bootstrap_<sandbox>_anchor.py` |
 

@@ -29,7 +29,11 @@ TABS ARE DRAWN BY KIND, so a new channel needs no renderer: ``members`` — the 
 an objects group, read by the generic project reader (head fields, then texts and photos per
 class node), searchable, each opening as its page; ``classes`` — a class subtree, a leaf
 filtering the members; ``places`` — the places the members name, shaded on the registrar's
-outlines, an area filtering the members; ``soon`` — a label and nothing else yet.
+outlines, an area filtering the members; ``soon`` — a label and nothing else yet; ``taxa`` —
+the sandbox's own ``txa`` tree, drawn by the Almanac's browser from the Almanac's dataset
+(`micyte.tools.taxonomy_browser.build_dataset`), each profile's photograph at this channel's
+own artifact route. A channel whose one tab is ``taxa`` holds no member and nothing to join:
+the only profiles it serves are the ones a taxon carries.
 
 WHAT IT LOOKS LIKE IS THE TREE'S (2026-11-24). The session's head wears the channel's own node
 (`LocalDomainLog.identity`: meta's sixth child, else the sandbox's fifth) — its label the
@@ -40,7 +44,7 @@ operator, "Those make no sense and shouldn't exist, only hover titles on nodes."
 
 READ-ONLY, as every channel is: a session names no write route, and a photograph is served
 only through ``/__channel/<id>/artifact/<slot>``, which answers only for a slot a member of
-the channel shows (:func:`shown_artifacts`).
+the channel shows, or a taxon's profile on a ``taxa`` tab (:func:`shown_artifacts`).
 """
 
 from __future__ import annotations
@@ -64,10 +68,11 @@ TENANT = "fnd"
 CONTAINER = "channel_session"
 SESSION_SCHEMA = "mycite.v2.channel.declared.session.v1"
 
-MEMBERS, CLASSES, PLACES, SOON = "members", "classes", "places", "soon"
-#: kind -> whether its tab NEEDS a subject node. A places or soon tab may still name one, for
-#: the glyph its button wears; nothing else of that tab reads it.
-TAB_KINDS: dict[str, bool] = {MEMBERS: True, CLASSES: True, PLACES: False, SOON: False}
+MEMBERS, CLASSES, PLACES, SOON, TAXA = "members", "classes", "places", "soon", "taxa"
+#: kind -> whether its tab NEEDS a subject node. A places, soon or taxa tab may still name
+#: one, for the glyph its button wears; nothing else of that tab reads it.
+TAB_KINDS: dict[str, bool] = {MEMBERS: True, CLASSES: True, PLACES: False, SOON: False,
+                              TAXA: False}
 
 IDENTITY_ROW = "7-3-1"
 SETTING_ROWS = {"access": "4-1-1", "channel_type": "4-1-2", "label": "4-1-3", "summary": "4-1-4"}
@@ -693,6 +698,43 @@ def _places(world: _World, members: list[dict[str, Any]]) -> dict[str, Any]:
                       facet_param="place", backdrop=sorted(_counties(world, states).items()))
 
 
+def _taxon_slots(world: _World) -> dict[str, str]:
+    """``{taxon: slot}`` for every taxon profile the channel's sandbox holds a photograph for.
+    Read from the collections alone, so a photograph request does not build the tree."""
+    from micyte.tools import taxonomy_browser as tb
+
+    if world.channel.sandbox != tb.SANDBOX:
+        return {}
+    profiles = tb.taxon_profiles(world.engine, msn=world.channel.host_msn, tenant_id=TENANT)
+    return {taxon: as_text(profile.get("lcl_id")) for taxon, profile in profiles.items()
+            if as_text(profile.get("lcl_id"))}
+
+
+def _taxa(world: _World) -> dict[str, Any]:
+    """A taxa tab's section: the Almanac's dataset for the channel's own sandbox, and where
+    each profile's photograph is served (``photos``, slot -> this channel's artifact route).
+
+    The dataset is the one the Almanac draws and micyte.com publishes; nothing is restated
+    here. A sandbox that is not the one the Almanac reads has no tree to draw, and says so.
+    """
+    from micyte.tools import taxonomy_browser as tb
+
+    channel = world.channel
+    if channel.sandbox != tb.SANDBOX:
+        return {"note": f"{channel.sandbox} holds no taxa to draw."}
+    try:
+        dataset = tb.build_dataset(world.engine, msn=channel.host_msn, tenant_id=TENANT)
+    except LookupError as exc:
+        return {"note": str(exc)}
+    wanted = {as_text(profile.get("lcl_id"))
+              for kinds in (dataset.get("profiles") or {}).values()
+              for profile in kinds.values()} - {""}
+    filed = world.filed() if wanted else {}
+    return {"dataset": dataset,
+            "photos": {slot: _photo_src(channel, slot, filed[slot])
+                       for slot in sorted(wanted) if slot in filed}}
+
+
 #: The session as the store gives it, per store version: ``(location, stamp, host, sandbox,
 #: spec) -> the payload as JSON``. A channel's page, each business's page and the viewer's
 #: fetch all ask for it, and it moves only when the store does. Kept as text and parsed for
@@ -768,6 +810,8 @@ def _stored_session(channel: DeclaredChannel, engine: Engine) -> dict[str, Any]:
             elif tab.kind == PLACES:
                 section.update(_places(world, members))
                 section["members_tab"] = directory.id if directory is not None else ""
+            elif tab.kind == TAXA:
+                section.update(_taxa(world))
             else:
                 section["note"] = "Coming soon."
             payload["sections"][tab.id] = section
@@ -842,11 +886,13 @@ _SHOWN_MAX = 32
 
 
 def shown_artifacts(channel: DeclaredChannel, engine: Engine) -> frozenset[str]:
-    """The photograph slots a member of ``channel`` shows — all the artifact route serves.
+    """The photograph slots a member of ``channel`` shows, and the ones a taxon's profile
+    names where the channel has a taxa tab — all the artifact route serves.
 
-    Read from the members tabs alone (not the map), since it answers every photograph
-    request: remembered per store version, so a page of N photographs builds the members
-    once. A store whose version cannot be read is read every time.
+    Read from the members tabs and the collections alone (not the map, not the tree), since
+    it answers every photograph request: remembered per store version, so a page of N
+    photographs builds the members once. A store whose version cannot be read is read every
+    time.
     """
     engine = as_engine(engine)
     from micyte.core.instance_scope import use_instance
@@ -869,8 +915,12 @@ def shown_artifacts(channel: DeclaredChannel, engine: Engine) -> frozenset[str]:
             return frozenset()
         cards = [card for tab in channel.spec.tabs if tab.kind == MEMBERS
                  for card in _members(world, tab.subject)]
+        # A taxa tab shows the photograph each taxon's profile names, and no other slot.
+        taxa = (set(_taxon_slots(world).values())
+                if any(tab.kind == TAXA for tab in channel.spec.tabs) else set())
         # A logo is a photograph the member shows too: the face its card and page wear.
-        shown = frozenset({*(photo["slot"] for card in cards for part in card["sections"]
+        shown = frozenset({*taxa,
+                           *(photo["slot"] for card in cards for part in card["sections"]
                              for photo in part["photos"]),
                            *(card["face"]["logo"] for card in cards
                              if card.get("face", {}).get("logo")),
@@ -956,7 +1006,7 @@ def register_declared(engine: Engine, *,
 
 
 __all__ = [
-    "CHANNEL_PROFILE", "CLASSES", "MEMBERS", "PLACES", "SOON", "TAB_KINDS", "ChannelSpec",
+    "CHANNEL_PROFILE", "CLASSES", "MEMBERS", "PLACES", "SOON", "TAB_KINDS", "TAXA", "ChannelSpec",
     "DeclaredChannel", "TabSpec", "build_session", "channel_profile_rows", "declared_sandboxes",
     "read_channel_profile", "register_declared", "shown_artifacts",
 ]

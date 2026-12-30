@@ -9,8 +9,10 @@
   //   PortalChannelRenderers.render       the `channel_session` container: a tabbed session
   //                                       over a hosted channel's sandbox. The classed
   //                                       channels (SUPPLY / DEMAND, below), the declared
-  //                                       tab kinds (members, classes, places, soon) and the
-  //                                       record-table session.
+  //                                       tab kinds (members, classes, places, soon, taxa) and
+  //                                       the record-table session. A taxa tab is drawn by
+  //                                       the Almanac's browser (MicyteAlmanac), a module of
+  //                                       its own that this loads when the tab is drawn.
   //   PortalChannelRenderers.projection   the demand view's projection reader, without a
   //                                       DOM, for the parity harness.
   //   PortalChannelRenderers.services     what a search finds and how a member's services
@@ -1557,6 +1559,12 @@
       find.appendChild(search);
       strip.appendChild(find);
       strip.appendChild(tabBar);
+      // A channel with nothing this field finds (a tree of taxa has its own search) shows
+      // no field, and with one tab no strip: an empty box and a lone button say nothing.
+      if (!findable.length) {
+        find.hidden = true;
+        if (tabs.length < 2) strip.hidden = true;
+      }
     }
     root.appendChild(strip);
     // THE FILTERS (the operator, 2026-11-26): no boxes on the page. The one search answers in
@@ -2097,7 +2105,7 @@
     ".chd-svc--more{padding:1px 8px;background:none;color:var(--pdg-ink,currentColor);border:1px solid var(--pdg-ink,currentColor)}",
     // THE FINDER: one field, the funnel inside its right end, and what it drops down.
     ".chd-find{position:relative;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;min-height:36px;padding:0 44px 0 0;border:1px solid var(--pdg-line,currentColor);border-radius:3px;background:var(--pdg-paper,transparent)}",
-    ".chd-find[hidden]{display:none}",
+    ".chd-find[hidden],.chd-controls[hidden]{display:none}",
     ".chd-find:focus-within{border-color:var(--pdg-ink,currentColor)}",
     ".chd-find .chd-search{flex:1 1 60px;width:auto;min-width:60px;border:0;background:none;outline:none}",
     ".chd-find.has-chips .chd-search{flex-basis:20px;min-width:20px;padding-left:4px}",
@@ -2214,6 +2222,11 @@
     ".chd-map path.is-picked{stroke:var(--pdg-ink,currentColor);stroke-width:2.5}",
     ".chd-note{margin:0;font-size:13px;opacity:.75}",
     ".chd-soon{margin:24px 0;font-size:15px;opacity:.75}",
+    // A TAXA TAB WEARS THE CHANNEL'S COLOURS. The Almanac's browser states its colours as
+    // --alm-* tokens whose defaults are micyte.com's dark page; a channel is drawn on the
+    // viewer's paper, where those defaults are light ink on a light ground (measured
+    // 2026-12-28: 1.05:1). Two classes, so this holds whichever stylesheet arrives last.
+    ".chd-taxa.alm{--alm-ink:var(--pdg-ink,#464646);--alm-dim:color-mix(in srgb,var(--pdg-ink,#464646) 82%,var(--pdg-paper,#f0eedc));--alm-rule:var(--pdg-line,#afafaa);--alm-well:color-mix(in srgb,var(--pdg-ink,#464646) 7%,var(--pdg-paper,#f0eedc));--alm-raised:color-mix(in srgb,var(--pdg-ink,#464646) 3%,var(--pdg-paper,#f0eedc));--alm-accent:var(--pdg-accent,#1e6c93);--alm-on-accent:var(--pdg-on-accent,#fff);--alm-live:var(--pdg-accent,#1e6c93);--alm-serif:system-ui,-apple-system,\"Segoe UI\",Roboto,Ubuntu,sans-serif;--alm-sans:system-ui,-apple-system,\"Segoe UI\",Roboto,Ubuntu,sans-serif;--alm-display:system-ui,-apple-system,\"Segoe UI\",Roboto,Ubuntu,sans-serif}",
     ".channel-session__mark{display:inline-flex;flex:none;color:var(--pdg-accent,currentColor)}",
     ".channel-session__mark svg{width:30px;height:30px;display:block}",
     ".chd-controls{position:relative;container-type:inline-size;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:2px solid var(--pdg-ink,currentColor);border-bottom:2px solid var(--pdg-ink,currentColor)}",
@@ -3065,10 +3078,74 @@
     pane.appendChild(row);
   }
 
+  // A TAXA TAB: the sandbox's own tree of taxa, drawn by the Almanac's browser from the
+  // dataset the section carries, each profile's photograph at the address the session gives
+  // for its slot. The browser is a module of its own (`v2_portal_almanac.js`; a site
+  // vendors it as /js/almanac.js): in the portal's shell it is loaded as the shell loads
+  // any deferred module, and on a page with no shell from the site's own copy.
+  var ALMANAC_SRC = "/js/almanac.js";
+  var TAXA_HASH = "taxa";
+  var almanacLoading = null;
+  function loadAlmanac() {
+    if (window.MicyteAlmanac) return Promise.resolve();
+    if (almanacLoading) return almanacLoading;
+    if (typeof window.__MYCITE_V2_LOAD_SHELL_MODULE === "function") {
+      almanacLoading = Promise.resolve(window.__MYCITE_V2_LOAD_SHELL_MODULE("almanac", { reason: "channel_taxa" }));
+    } else {
+      almanacLoading = new Promise(function (resolve, reject) {
+        var tag = document.createElement("script");
+        tag.src = ALMANAC_SRC;
+        tag.onload = function () { resolve(); };
+        tag.onerror = function () { reject(new Error("almanac")); };
+        (document.head || document.documentElement).appendChild(tag);
+      });
+    }
+    // A load that failed may be tried again by the next tab drawn.
+    almanacLoading.then(null, function () { almanacLoading = null; });
+    return almanacLoading;
+  }
+  function renderTaxaTab(payload, section, pane) {
+    if (!section.dataset) {
+      pane.appendChild(el("p", "chd-soon", asText(section.note) || "No taxa to draw."));
+      return;
+    }
+    var host = el("div", "chd-taxa");
+    host.setAttribute("data-channel-taxa", "");
+    host.appendChild(el("p", "channel-session__empty", "Loading the taxa\u2026"));
+    pane.appendChild(host);
+    var photos = {};
+    Object.keys(section.photos || {}).forEach(function (slot) {
+      photos[slot] = chdSrc(payload, section.photos[slot]);
+    });
+    // A page with no shell keeps the taxon in view in its own address (`#taxa:txa=<id>`),
+    // so a taxon can be linked to and Back goes back. In the shell the address is the
+    // shell's, and the browser keeps its place itself.
+    var routed = typeof window.__MYCITE_V2_LOAD_SHELL_MODULE !== "function";
+    function asked() {
+      var h = asText(window.location.hash).replace(/^#/, "");
+      return h.indexOf(TAXA_HASH + ":") === 0 ? h.slice(TAXA_HASH.length + 1) : "";
+    }
+    function draw() {
+      host.innerHTML = "";
+      if (!window.MicyteAlmanac) {
+        host.appendChild(el("p", "channel-session__empty", "The taxa browser could not be loaded."));
+        return;
+      }
+      var view = window.MicyteAlmanac.mount(host, { dataset: section.dataset,
+        images: { bySlot: photos }, hash: routed ? TAXA_HASH : null });
+      if (!routed) return;
+      function follow() { if (host.isConnected && view.ix) view.applyArg(asked()); }
+      view.ready.then(function () { if (asked()) follow(); });
+      window.addEventListener("hashchange", follow);
+    }
+    loadAlmanac().then(draw, draw);
+  }
+
   var DECLARED_KINDS = {
     members: renderMembersTab,
     classes: renderClassesTab,
     places: renderPlacesTab,
+    taxa: renderTaxaTab,
     soon: function (payload, section, pane) {
       pane.appendChild(el("p", "chd-soon", asText(section.note) || "Coming soon."));
     },

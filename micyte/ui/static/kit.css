@@ -1,0 +1,345 @@
+/** MiCyte kit: the looks and the motions every surface shares.
+ *
+ * WHY THIS FILE (the operator, 2026-12-26: "a cleaner design library that makes it easier to
+ * apply UI and style changes with modulation and reusable containerization"). A surface used
+ * to write its own sheet, its own switch and its own timing; there were two slide-up sheets
+ * in the renderers, with two sets of stops. A thing that is the same job on two pages is
+ * written here ONCE, as a class, and a page declares it.
+ *
+ * HOW TO USE IT. Write the class, and where the thing moves, `data-kit="<name>"`; then call
+ * `MyCiteKit.adopt(root)` (v2_portal_kit.js) on what you drew. A surface places a primitive
+ * (where its sheet stands, how wide its field is) in its own rules and changes nothing else
+ * about it. To change how every sheet, switch or field in the app looks, change it here.
+ *
+ *   .kit-sheet      a panel that slides up over a page, with three stops
+ *   .kit-seg        a segmented control whose chosen mark glides to the option pressed
+ *   .kit-search     a field that widens when it is typed in, with its own Cancel
+ *   .kit-skel       the shape of what is coming; .kit-handoff swaps it for the thing itself
+ *   .kit-hold       a button that acts only when held, for what cannot be undone
+ *   .kit-progress   a button that becomes the progress of what it started
+ *   .kit-menu       a menu that opens out of the button that opened it
+ *   .kit-switch     an on/off switch whose knob gives under the thumb
+ *   .kit-float      a small strip standing on a map or a picture
+ *
+ * THE RULES IT KEEPS (the owner's design guide, and his words of 2026-11-17: "barely rounded
+ * corner boxes with thinner designs"). A corner reads `--radius`; the sheet's shoulders are
+ * the one other shape (`--radius-sheet`). No shadow. A colour is a token of portal.css, never
+ * a literal. Every duration and curve is one of the five below, so `prefers-reduced-motion`
+ * stills the whole kit in one place. A hover style is for a device that hovers.
+ *
+ * LEFT OUT ON PURPOSE: a button that leans toward the pointer and a card that tilts with its
+ * speed. Both answer a pointer's nearness; a phone has none, and a page of records is not
+ * made clearer by moving.
+ */
+
+:root {
+  --kit-dur-1: 120ms;                            /* a press is answered */
+  --kit-dur-2: 220ms;                            /* a thing moves to its place */
+  --kit-dur-3: 340ms;                            /* a sheet settles */
+  --kit-ease: cubic-bezier(.2, .8, .2, 1);       /* arrives and rests */
+  --kit-spring: cubic-bezier(.3, 1.35, .5, 1);   /* a little past, then back */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kit-dur-1: .01ms;
+    --kit-dur-2: .01ms;
+    --kit-dur-3: .01ms;
+    --kit-spring: linear;
+  }
+}
+
+/* ── .kit-sheet ─────────────────────────────────────────────────────────────────────────
+   Stands at the foot of a positioned parent. PEEK is its head and nothing else (the script
+   measures the head, so a surface never spells a height); HALF is a screenful; FULL leaves a
+   strip of the page showing. The grip is a button: a handle that answers only to a drag is
+   one a keyboard cannot reach. */
+.kit-sheet {
+  --kit-sheet-peek: 96px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: var(--kit-sheet-peek);
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--paper);
+  border-top: 1px solid var(--line-control);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  transition: height var(--kit-dur-3) var(--kit-ease);
+}
+
+.kit-sheet[data-detent="half"] { height: 54%; }
+.kit-sheet[data-detent="full"] { height: 94%; }
+.kit-sheet[data-dragging] { transition: none; }
+
+.kit-sheet__grip {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+
+.kit-sheet__grip::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius);
+  background: var(--line-control);
+}
+
+.kit-sheet__grip:focus-visible { outline: none; }
+.kit-sheet__grip:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.kit-sheet__head {
+  flex: 0 0 auto;
+  padding: 0 var(--space-3) var(--space-2);
+  touch-action: none;
+}
+
+.kit-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1) var(--space-3) var(--space-4);
+}
+
+/* At peek the body is not on the screen, so it is not in the tab order either. */
+.kit-sheet[data-detent="peek"]:not([data-dragging]) .kit-sheet__body { visibility: hidden; }
+
+/* ── .kit-seg ───────────────────────────────────────────────────────────────────────────
+   Put on a row of options (`.v2-seg` is one). The script adds the mark and moves it under
+   the option that is pressed; until it has, the option draws its own fill as before. */
+.kit-seg { position: relative; isolation: isolate; }
+
+.kit-seg__thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: var(--kit-seg-w, 0);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kit-seg-fill, var(--ink-strong));
+  transform: translateX(var(--kit-seg-x, 0));
+  transition: transform var(--kit-dur-2) var(--kit-spring), width var(--kit-dur-2) var(--kit-ease),
+    opacity var(--kit-dur-1) linear;
+  pointer-events: none;
+}
+
+.kit-seg[data-kit-none] .kit-seg__thumb { opacity: 0; }
+.kit-seg[data-kit-still] .kit-seg__thumb { transition: none; }
+.kit-seg[data-kit-ready] > [aria-pressed="true"],
+.kit-seg[data-kit-ready] > [aria-selected="true"],
+.kit-seg[data-kit-ready] > [aria-current] { background: transparent; }
+
+/* ── .kit-search ────────────────────────────────────────────────────────────────────────
+   A field and its Cancel in one row. At rest the field has the row; typed in, it gives
+   Cancel its room. Works without the script (`:focus-within`); the script adds the clearing. */
+.kit-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0fr;
+  align-items: center;
+  transition: grid-template-columns var(--kit-dur-2) var(--kit-ease);
+}
+
+.kit-search:focus-within,
+.kit-search[data-expanded] { grid-template-columns: minmax(0, 1fr) auto; }
+
+.kit-search__cancel {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: var(--type-control);
+  white-space: nowrap;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--kit-dur-1) linear, padding var(--kit-dur-2) var(--kit-ease);
+}
+
+.kit-search:focus-within .kit-search__cancel,
+.kit-search[data-expanded] .kit-search__cancel {
+  padding: 0 0 0 var(--space-3);
+  opacity: 1;
+}
+
+.kit-search__cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── .kit-skel, .kit-handoff ────────────────────────────────────────────────────────────
+   The skeleton has the size of what it stands for, so the page does not move when the thing
+   arrives. `.kit-handoff` holds both in one cell; `data-kit-loading` says which is shown. */
+.kit-skel {
+  display: block;
+  min-height: 12px;
+  border-radius: var(--radius);
+  background: var(--paper-sunken);
+  background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--paper) 70%, transparent) 50%, transparent 70%);
+  background-size: 220% 100%;
+  animation: kit-skel 1.4s linear infinite;
+}
+
+.kit-skel--line { height: 12px; }
+.kit-skel--row { height: var(--size-row); }
+.kit-skel + .kit-skel { margin-top: var(--space-2); }
+
+@keyframes kit-skel {
+  from { background-position: 120% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-skel { animation: none; }
+}
+
+.kit-handoff { display: grid; }
+.kit-handoff > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--kit-dur-2) linear, visibility 0s linear; }
+.kit-handoff > .kit-handoff__skel { opacity: 0; visibility: hidden; transition-delay: 0s, var(--kit-dur-2); }
+.kit-handoff[data-kit-loading] > .kit-handoff__skel { opacity: 1; visibility: visible; transition-delay: 0s; }
+.kit-handoff[data-kit-loading] > :not(.kit-handoff__skel) { opacity: 0; visibility: hidden; }
+
+/* ── .kit-hold ──────────────────────────────────────────────────────────────────────────
+   For what cannot be undone. The fill is how long it has been held (`--kit-hold`, 0 to 1,
+   set by the script); let go early and it empties. A press alone does nothing. */
+.kit-hold {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kit-hold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--danger) 26%, transparent);
+  transform: scaleX(var(--kit-hold, 0));
+  transform-origin: left center;
+  transition: transform var(--kit-dur-2) var(--kit-ease);
+}
+
+.kit-hold[data-holding]::before { transition: none; }
+.kit-hold[data-confirmed]::before { background: color-mix(in srgb, var(--danger) 40%, transparent); }
+
+/* ── .kit-progress ──────────────────────────────────────────────────────────────────────
+   The button keeps its box and shows the work in it: a bar that travels while the length is
+   unknown, or fills to `--kit-progress` (0 to 1) when it is known. */
+.kit-progress { position: relative; isolation: isolate; overflow: hidden; }
+
+.kit-progress::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 100%;
+  height: 3px;
+  background: currentColor;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: opacity var(--kit-dur-1) linear;
+}
+
+.kit-progress[data-busy] { cursor: progress; }
+.kit-progress[data-busy] > * { opacity: .55; }
+.kit-progress[data-busy]::after { opacity: 1; width: 40%; transform: none; animation: kit-travel 1.1s var(--kit-ease) infinite; }
+.kit-progress[data-busy][style*="--kit-progress"]::after {
+  width: 100%;
+  animation: none;
+  transform: scaleX(var(--kit-progress));
+  transition: transform var(--kit-dur-2) var(--kit-ease);
+}
+.kit-progress[data-done]::after { opacity: 1; width: 100%; transform: none; animation: none; }
+
+@keyframes kit-travel {
+  from { left: -40%; }
+  to { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-progress[data-busy]::after { animation: none; width: 100%; transform: none; opacity: .5; }
+}
+
+/* ── .kit-menu ──────────────────────────────────────────────────────────────────────────
+   Opens out of the button that opened it: the script sets `transform-origin` to where that
+   button is, so the menu grows from under the finger and returns to it. */
+.kit-menu {
+  transform: scale(.94);
+  opacity: 0;
+  transition: transform var(--kit-dur-2) var(--kit-ease), opacity var(--kit-dur-1) linear;
+}
+
+.kit-menu[data-open] { transform: none; opacity: 1; }
+
+/* ── .kit-switch ────────────────────────────────────────────────────────────────────────
+   `<button role="switch" aria-checked>`. The knob widens while it is pressed and travels
+   when let go. A box, like every box here; on is the accent. */
+.kit-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  background: var(--paper-sunken);
+  cursor: pointer;
+  transition: background var(--kit-dur-2) linear, border-color var(--kit-dur-2) linear;
+}
+
+/* A switch is thin, and a thumb is not: the press lands on 44 px all the same. */
+.kit-switch::after { content: ""; position: absolute; inset: -12px -3px; }
+
+.kit-switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius);
+  background: var(--ink-muted);
+  transition: left var(--kit-dur-2) var(--kit-spring), width var(--kit-dur-1) var(--kit-ease),
+    background var(--kit-dur-2) linear;
+}
+
+.kit-switch:active .kit-switch__knob { width: 22px; }
+.kit-switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.kit-switch[aria-checked="true"] .kit-switch__knob { left: 20px; background: var(--accent-fg); }
+.kit-switch[aria-checked="true"]:active .kit-switch__knob { left: 14px; }
+.kit-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── .kit-float ─────────────────────────────────────────────────────────────────────────
+   A strip that stands on a map: its key, the place that is open. The surface says where. */
+.kit-float {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: calc(100% - 2 * var(--space-3));
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  color: var(--ink);
+  font: var(--type-meta);
+}

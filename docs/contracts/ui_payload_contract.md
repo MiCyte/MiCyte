@@ -79,11 +79,12 @@ Drawn by the renderer registered as `almanac`.
 
 | Key | Required | What it carries |
 |---|---|---|
+| `attached` |  | Optional object keyed by the address of a group whose members can interbreed: the view attached at it, a list of parts {of, g, ids}. The first part is the group's own members (of and g empty); a member divided into groups of breeds follows as one part per group (of the member, g the group) and one for what it holds in no group (g empty). ids are taxon addresses in name order. Absent where nothing is marked. |
 | `count` |  | Integer number of nodes. |
 | `generated_at` |  | Optional string timestamp, only set when the dataset is built by the publishing script rather than by the portal tool. |
-| `nodes` |  | List of taxon rows {id, p, d, name, rank, rs, c, sci?}: id is the taxon's SAMRAS address, p its parent address, d its depth, rank a rank word, rs "stored" or "inferred", c the direct-child count, sci the scientific name when it differs from name. |
+| `nodes` |  | List of taxon rows {id, p, d, name, rank, rs, c, sci?, x?, xr?, xn?}: id is the taxon's SAMRAS address, p its parent address, d its depth, rank a rank word, rs "stored" or "inferred", c the direct-child count, sci the scientific name when it differs from name. x is 1 on a group whose members can all interbreed (a classifier row says so), xr on a taxon beneath one is that group's address, and xn is how the group and its members are written ("Canis Canidae", "Canis Canidae.lupus"). |
 | `open` |  | String taxon address to open as a profile once the browser is ready (from the txa query parameter); empty means start at the tree. |
-| `profiles` |  | Object keyed by taxon address whose values are {plantae: {name, lcl_id, label?, collection}} profile summaries for this instance. |
+| `profiles` |  | Object keyed by taxon address whose values are {<kingdom>: {name, lcl_id, label?, collection, credit?}} profile summaries for this instance, keyed by the kingdom the taxon sits in (plantae, animalia; taxon under none). credit is {by, licence, source, licence_url?}: who made the photograph, the licence it is kept under and where it is from, present only when all three are on file. |
 | `ranks` |  | List of rank-name strings in order. |
 | `roots` |  | List of address strings of nodes with no parent. |
 | `seasons` |  | Optional object {stages, places, crops, here, asked: {place, from, to}, note, verdicts?, dates?} holding planting-calendar data for the season filter. |
@@ -147,7 +148,7 @@ Drawn by the renderer registered as `channel_session`.
 | `refresh_endpoint` |  | String authenticated route that rebuilds this session for a new day/product/market pick (AgNet only); also used as the base for fetching the published projection. |
 | `rows` |  | List of objects keyed by columns; read only on the same record_table path. |
 | `search` |  | String the declared channel's search opens holding: the q query parameter, its words single-spaced, at most 80 characters, so a link from outside the channel lands on what it finds. |
-| `sections` |  | Object keyed by tab id for a declared channel; each value is {kind, label, ...} where kind decides the pane (members carry members and empty_text, classes and places carry their nodes and members_tab, any other kind a "Coming soon." note). |
+| `sections` |  | Object keyed by tab id for a declared channel; each value is {kind, label, ...} where kind decides the pane (members carry members and empty_text, classes and places carry their nodes and members_tab, taxa carries dataset (the almanac container's payload) and photos (artifact slot to the address its photograph is served at) or a note where the sandbox holds no tree, any other kind a "Coming soon." note). |
 | `supply` |  | Object {status, reason} for the supply tab; today always {status: "empty", reason: ...} (AgNet). |
 | `taxonomy` |  | Object {loaded, nodes, totals, icons, icon_url_prefix, expand_to, sources, missing_documents} with the classification tree for the products tab, or {loaded: false} (AgNet). |
 

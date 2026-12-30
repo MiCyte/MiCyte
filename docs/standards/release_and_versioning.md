@@ -2,7 +2,7 @@
 
 > Status: as-built — written 2026-09-17 (TASK-2026-09-16-002 P4, operator decision D5).
 > Enforced by `fnd_app/tests/unit/test_version_is_coherent.py`, `scripts/lock_packages.py`
-> and the `release_gate` job in `.github/workflows/tests.yml`.
+> and the `release_gate` job in `.github/workflows/push.yml`.
 
 ## One version
 

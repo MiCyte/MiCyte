@@ -82,6 +82,22 @@ PORTAL_SHELL_MODULE_CONTRACTS = (
         ),
     },
     {
+        # The kit: the motions every surface shares (a sheet with three stops, a segmented
+        # control whose mark glides, a field that widens, a button that must be held).
+        # kit.css holds the looks. Before the renderers, which declare its primitives.
+        "module_id": "kit",
+        "file": "v2_portal_kit.js",
+        "load_phase": "startup_critical",
+        "loading_scope": ("shared_workbench_host",),
+        "budget_group": "initial_shell",
+        "exports": (
+            {
+                "global": "MyCiteKit",
+                "required_callables": ("adopt", "sheet", "seg", "search", "hold", "busy", "menu"),
+            },
+        ),
+    },
+    {
         "module_id": "region_renderers",
         "file": "v2_portal_shell_region_renderers.js",
         "load_phase": "startup_critical",
@@ -509,6 +525,12 @@ def build_shell_asset_manifest(
             "deferred_module_ids": deferred_module_ids,
         },
         "styles": {
+            # The kit first: the looks every surface shares. portal.css places them.
+            "kit_css": _static_asset_descriptor(
+                "kit.css",
+                build_id=safe_build_id,
+                asset_id="kit_css",
+            ),
             "portal_css": _static_asset_descriptor(
                 "portal.css",
                 build_id=safe_build_id,

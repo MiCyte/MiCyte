@@ -5,6 +5,62 @@ repository is tagged `v<version>` and the wheel on its release page is the artif
 `docs/standards/release_and_versioning.md` is the process; `scripts/publish_micyte.py` is
 the cut. A section is added when the version is bumped, not after.
 
+## 0.8.0 — 2026-12-30
+
+A wired bus of devices has a head, a channel can be a tree of taxa, and the parts every
+page shares are written once.
+
+### A wired bus of devices
+- **A principal node.** `python -m micyte.adapters.hbi` is the head of a Hyphae Bus, the
+  wired chain an instance's devices sit on (`MiCyte/Hardware`, `hyphae-bus.md`). It answers
+  each device from its own copy of the document that is the device's home, keeps every call
+  that changed the copy through a power cut, and passes it on to the instance as its own
+  seat's signed call when the instance is there. `init`, `address`, `run`, `waiting`,
+  `place`, `retire`, `home`, `aside`, `file` and `show` are what a person does at one, and
+  `docs/wiki/94a` is the page to run it from.
+- **No board has been built.** The node has been run against the standard's own vectors,
+  against boards simulated in memory, and as a process on a wire between two virtual ports
+  of one machine. It has not run on a Raspberry Pi or met a real board. It reaches an
+  instance on its own machine; an instance a hosting service runs does not take its calls
+  yet.
+
+### Channels and the taxonomy
+- **A channel can be a tree of taxa.** A tab of kind `taxa` draws the sandbox's own tree in
+  the Almanac's browser. A channel whose only tab is `taxa` holds no member and has nothing
+  to join: the only profiles it serves are the ones a taxon carries, its name and its
+  photograph. A taxon has an address, `<channel address>#taxa:txa=<taxon>`. `docs/wiki/91`.
+- **A view stands where taxa can interbreed.** A group whose members can all interbreed is
+  marked on the tree, and one view is attached there: its members, and each member that is
+  divided into groups of breeds, group by group. `docs/wiki/46a`.
+- **A photograph says whose it is.** A taxon's picture carries who made it, the licence it
+  is kept under and where it came from, and the page shows them.
+
+### Apps
+- **An app's file can be deleted.** `marketplace.discard` deletes an archive nothing uses.
+  It refuses one a node denotes, one the sandbox offers to others, and a record that is not
+  an app's archive. The slot stays on the tree with no file behind it, so its address is
+  never given to another file. Whether removing an app deletes its file is the host's to
+  decide; the records the app kept stay either way. `docs/wiki/85` and `93`.
+
+### The shell
+- **A kit of shared parts.** A sheet that slides up, a segmented control, a search field, a
+  skeleton, a button that must be held, a button that shows its progress, a menu, a switch
+  and a strip that stands on a map are each written once, in `kit.css` and
+  `v2_portal_kit.js`. A page declares the part and says only where it sits;
+  `kit_specimen.html` draws each one.
+- **On a phone the Network page is a map with one sheet**, and a graph's names stand off
+  its lines.
+
+### The standards
+- **A call's integer is one a host can write.** An integer longer than Python writes in
+  decimal (4,300 digits unless the host changes it) is refused as malformed, in both
+  spellings of a call. Until this release it made a door fail while it wrote the row.
+
+### If you made an app
+An app says which engine it is for, and below 1.0 a minor version changes the line: an app
+written for 0.7 says `"engine": "0.8"` to open on this release. `app new` writes the line
+of the engine that runs it.
+
 ## 0.7.2 — 2026-12-26
 
 The base table says what its names say, and a page on how a thing is grounded.

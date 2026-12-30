@@ -1,0 +1,8 @@
+# commit 9892237c38dc0fc86c4e2969cdcdb7cf18297f67
+# Carried from MiCyte/Hardware by scripts/carry_hbi_reference.py. Each line: the
+# SHA-256 of a file as that commit holds it, and its path in that repository.
+# `#body` is the file from the line that begins its constants to its end.
+a459b9fb842cc526e4cd1dcc7bdf13960efa74d01b86651693b70c2a0cfee637  check_hbi.py
+e952f61cb2fc7dfbd5ce4aabe0a2610b50c69021818cf8ddb98e7bacad9bfa58  reference/conversation.py
+8def0bd6336627bf3048a2976b89f559206bc2f38d2efa294399fce1036b9e5e  vectors/hbi.json
+4d06f55612548d11c8485b48a4cccef11ce34bfe6166cee97df6e945adb39cf9  reference/hbi.py#body

@@ -96,7 +96,7 @@
   --space-6: 24px;
   --size-touch: 44px;
   --size-top-bar: 56px;
-  --size-page-tabs: 48px;
+  --size-page-tabs: 36px;
   --size-bottom-bar: 51px;
   --size-row: 56px;
 
@@ -7325,6 +7325,15 @@ body.v2-client-shell .v2-stats--wide .v2-stats__grid { grid-template-columns: re
   border-color: var(--danger, #a3352c); background: transparent; color: var(--danger, #a3352c);
 }
 @media (hover: hover) { .v2-recordForm__submit--danger:hover { background: var(--danger, #a3352c); color: #fff; } }
+/* The lesser of two acts (`quiet`). Outlined in ink, so the one filled button of a pane is
+   the act the pane is for. The class was written by the renderer and styled by nothing, so
+   a quiet submit drew filled, beside the act it was meant to stand back from. A client's
+   page draws the same word as `.v2-iconButton--quiet` and is left exactly as it was: this
+   rule is for the console's own button, the one that is not an icon button. */
+.v2-recordForm__submit--quiet:not(.v2-iconButton) {
+  border-color: var(--ink, #333); background: transparent; color: var(--ink, #333);
+}
+@media (hover: hover) { .v2-recordForm__submit--quiet:not(.v2-iconButton):hover { background: var(--paper2, #eee); filter: none; } }
 .v2-recordForm__status { font-size: 12px; color: var(--ink2); }
 .v2-dendro__view {
   display: inline-flex;
@@ -10053,6 +10062,44 @@ button.v2-graph__node > *, a.v2-graph__node > * { pointer-events: auto; cursor: 
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   font-size: 11px; line-height: 14px; border-radius: 0 0 3px 3px;
 }
+/* A NAME'S SEAT (2026-12-26). Under its disc unless something is in the way there: a line
+   that leaves the disc downward, another disc, another name. The page's script chooses
+   (`PortalNodeGraph.seats`) and says it as `data-side`; these put the name there with the
+   disc's middle still on the node's point. */
+.v2-graph__node[data-side="above"] { transform: translate(-50%, calc(-100% + var(--graph-disc, 54px) / 2)); }
+.v2-graph__node[data-side="above"] .v2-graph__disc { order: 3; margin-top: 4px; }
+.v2-graph__node[data-side="above"] .v2-graph__name { margin-top: 0; }
+.v2-graph__node[data-side="right"],
+.v2-graph__node[data-side="left"] {
+  display: grid;
+  width: max-content;
+  column-gap: 6px;
+  align-items: center;
+}
+.v2-graph__node[data-side="right"] {
+  grid-template-columns: var(--graph-disc, 54px) minmax(0, var(--graph-unit, 78px));
+  justify-items: start;
+  text-align: left;
+  transform: translate(calc(var(--graph-disc, 54px) / -2), -50%);
+}
+.v2-graph__node[data-side="left"] {
+  grid-template-columns: minmax(0, var(--graph-unit, 78px)) var(--graph-disc, 54px);
+  justify-items: end;
+  text-align: right;
+  transform: translate(calc(-100% + var(--graph-disc, 54px) / 2), -50%);
+}
+.v2-graph__node[data-side="right"] .v2-graph__disc { grid-column: 1; grid-row: 1 / span 2; }
+.v2-graph__node[data-side="left"] .v2-graph__disc { grid-column: 2; grid-row: 1 / span 2; }
+.v2-graph__node[data-side="right"] .v2-graph__name,
+.v2-graph__node[data-side="right"] .v2-graph__note { grid-column: 2; }
+.v2-graph__node[data-side="left"] .v2-graph__name,
+.v2-graph__node[data-side="left"] .v2-graph__note { grid-column: 1; }
+.v2-graph__node[data-side="right"] .v2-graph__name,
+.v2-graph__node[data-side="left"] .v2-graph__name { grid-row: 1; align-self: end; margin-top: 0; }
+.v2-graph__node[data-side="right"] .v2-graph__name:last-child,
+.v2-graph__node[data-side="left"] .v2-graph__name:last-child { grid-row: 1 / span 2; align-self: center; }
+.v2-graph__node[data-side="right"] .v2-graph__note,
+.v2-graph__node[data-side="left"] .v2-graph__note { grid-row: 2; align-self: start; }
 .v2-graph__node.is-working { --graph-state: 0 0 0 3px var(--graph-ground), 0 0 0 5px var(--moss); }
 .v2-graph__node.is-refused { --graph-state: 0 0 0 3px var(--graph-ground), 0 0 0 5px var(--held); }
 .v2-graph__node:focus-visible { outline: none; }
@@ -18227,7 +18274,11 @@ button.v2-netbrowser__card { width: 100%; font: inherit; text-align: left; curso
   /* THE PAGE TABS (2026-12-06, the handoff's PageTabs): the strip is the bar's own ground,
      so the bar and its tabs are one block; the tab in front is the page's paper and joins
      the page beneath it; the others are a step lighter than the strip; a plus after the
-     last. 48px, a tab 44 in front and 40 behind. Square shoulders, as since 2026-11-17. */
+     last. Square shoulders, as since 2026-11-17.
+     A THIN STRIP (2026-12-26, the owner, of this page on his phone: "The tabs are too
+     thick"). It was 48px with a tab 44 in front and 40 behind; it is 36 with a tab the
+     strip's height in front and 32 behind, which is a browser's strip. His words of the
+     26th over the 44px a thumb is otherwise given: the strip is the one row under it. */
   .v2-netbrowser__tabs {
     box-sizing: border-box;
     height: var(--size-page-tabs);
@@ -18236,9 +18287,9 @@ button.v2-netbrowser__card { width: 100%; font: inherit; text-align: left; curso
   }
   .v2-netbrowser__tab { background: var(--coal-raised); color: var(--on-coal); }
   .v2-netbrowser__tab.is-active { color: var(--ink-strong); box-shadow: none; }
-  .v2-netbrowser__tabBtn { min-height: 40px; font: var(--type-control); }
-  .v2-netbrowser__tab.is-active .v2-netbrowser__tabBtn { min-height: var(--size-touch); }
-  .v2-netbrowser__tabClose { width: 36px; height: 36px; margin-right: 2px; }
+  .v2-netbrowser__tabBtn { min-height: calc(var(--size-page-tabs) - 4px); font: var(--type-control); }
+  .v2-netbrowser__tab.is-active .v2-netbrowser__tabBtn { min-height: var(--size-page-tabs); }
+  .v2-netbrowser__tabClose { width: 32px; height: 32px; margin-right: 2px; }
   .v2-netbrowser__tabNew {
     flex: 0 0 auto;
     align-self: center;
@@ -18246,14 +18297,14 @@ button.v2-netbrowser__card { width: 100%; font: inherit; text-align: left; curso
     align-items: center;
     justify-content: center;
     width: var(--size-touch);
-    height: 40px;
+    height: calc(var(--size-page-tabs) - 4px);
     border: 0;
     border-radius: var(--radius);
     background: none;
     color: var(--on-coal);
     cursor: pointer;
   }
-  .v2-netbrowser__tabNew .v2-netbrowser__icon { width: 20px; height: 20px; }
+  .v2-netbrowser__tabNew .v2-netbrowser__icon { width: 18px; height: 18px; }
   .v2-netbrowser__tabNew:focus-visible { outline: 2px solid var(--accent-on-coal); outline-offset: -2px; }
 
   /* THE BROWSER'S BAR (2026-12-06, the handoff's BrowserBar): "Menu on the left, the address
@@ -18268,4 +18319,88 @@ button.v2-netbrowser__card { width: 100%; font: inherit; text-align: left; curso
   }
   .ide-menubar[data-page-drop] .ide-pageDrop__toggle .ide-activityicon,
   .ide-menubar[data-page-drop] .ide-pageDrop__toggle .ide-activityicon svg { width: 22px; height: 22px; }
+}
+
+/* ═══ THE NETWORK HOME ON A PHONE: A MAP, AND ONE SHEET ON IT (2026-12-26) ════════════════
+   The owner, of this page on his phone: "the network page still does not look like a
+   browser. The tabs are too thick, search bar is too thick. Too much explanation text. I
+   want it to feel and look and interact like I'm in the maps app. But the channel button
+   can open up the slide up bar for searching and what not."
+
+   So at 700px and under the map is the page, from the tab strip to the foot, and what
+   stood over it is in ONE sheet standing on it: the search and the switch in its head (one
+   row, a thumb's reach from the foot), the list the switch names in its body, and the line
+   about the network at the body's end. The sheet is the kit's (`.kit-sheet`, kit.css):
+   this block says only where this page's things sit in it. `data-netbrowser-maps` is set
+   by the page's script when it has moved them there, so a desk never wears these rules. */
+.v2-netbrowser__panel[hidden] { display: none; }
+@media (max-width: 700px) {
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__home { position: relative; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__view { border-top: 0; }
+  /* The map, edge to edge: no frame, no caption over it. The place that is open is named
+     by the map's own way back up, and counted in the sheet. */
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__pane--map { position: relative; padding: 0; gap: 0; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__pane--map > .v2-netshell__map { border: 0; border-radius: 0; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__mapHead,
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__place { display: none; }
+  /* Its key stands on it, over the sheet where the sheet rests, and rises with it. */
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__mapFoot {
+    left: var(--space-2);
+    bottom: calc(var(--netmap-covered-bottom, 0px) + var(--space-2));
+    flex-direction: row;
+    transition: bottom var(--kit-dur-3) var(--kit-ease);
+  }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__panel { z-index: 6; }
+  /* THE SHEET'S HEAD: the search, and the switch beside it. Both 36px ("search bar is too
+     thick": it was 48). While the search is typed in it has the row, and Cancel. */
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__find { flex: 1 1 auto; min-width: 0; padding: 0; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__find .v2-netbrowser__field { height: 36px; padding: 0 0 0 10px; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__funnel { width: 36px; height: 34px; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__funnel .v2-netbrowser__icon { width: 18px; height: 18px; }
+  /* The funnel narrows what is typed, so it is there while something is. */
+  .v2-netbrowser[data-netbrowser-maps] .kit-search:not([data-expanded]) .v2-netbrowser__funnel:not(.is-on) { display: none; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__kinds { grid-column: 1 / -1; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__head {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+  }
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__head:has(.kit-search[data-expanded]) .v2-netbrowser__head { display: none; }
+  /* The switch names the two lists; the map is the page under the sheet, so its option is
+     not drawn. Words alone, in the room a phone has beside the search. */
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__head .v2-netbrowser__modes { min-width: 0; min-height: 36px; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__mode--map,
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__modes svg { display: none; }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__modes .v2-seg__opt { flex: 0 0 auto; padding: 0 var(--space-3); }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__modes .v2-netbrowser__mode--channels { border-left: 0; }
+  /* What a search finds is the body while there is something found: in the flow, the
+     sheet's width, with no box of its own. */
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__body > .v2-netbrowser__results {
+    position: static;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__body:has(> .v2-netbrowser__results:not([hidden])) > .v2-netbrowser__pane--list,
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__body:has(> .v2-netbrowser__results:not([hidden])) > .v2-netbrowser__intro { display: none; }
+  /* THE SHEET'S BODY: the list, which the body scrolls, and one line about the network. */
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__body > .v2-netbrowser__pane--list { overflow: visible; padding: 0; }
+  .v2-netbrowser[data-netbrowser-maps] .kit-sheet__body > .v2-netbrowser__intro {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+  }
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__ledeText { display: none; }
+  /* A profile open in place is the page; the way back heads it. */
+  .v2-netbrowser[data-netbrowser-maps] .v2-netbrowser__pane--page > .v2-netbrowser__back { min-height: var(--size-touch); padding-left: 0; }
 }

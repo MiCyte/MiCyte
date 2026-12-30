@@ -4537,6 +4537,7 @@
     };
     var lastWidth = -1;
     var lastCompact = null;
+    var nameBox = {};
 
     // Positions are set through the style object, never written into the markup: the
     // shell's policy counts an inline style attribute, and a resize moves them anyway.
@@ -4558,6 +4559,8 @@
           el.style.setProperty("--graph-disc", unit.d + "px");
           el.style.setProperty("--graph-unit", unit.w + "px");
         });
+        // Measured with every name under its disc, where the fit reserves its room.
+        Object.keys(elements).forEach(function (id) { elements[id].removeAttribute("data-side"); });
         spec.nodes.forEach(function (entry) {
           var el = elements[entry.id];
           var disc = el && el.querySelector(".v2-graph__disc");
@@ -4569,6 +4572,7 @@
             wide = Math.max(wide, Math.ceil(line.getBoundingClientRect().width));
           });
           entry.name = wide;
+          nameBox[entry.id] = { w: wide, h: Math.max(0, below - 4) };
         });
       }
       var fit = nodeGraphFit(spec, { width: width });
@@ -4589,6 +4593,12 @@
           el.style.setProperty("--graph-from-x", (middle.x - at.x) + "px");
           el.style.setProperty("--graph-from-y", (middle.y - at.y) + "px");
         }
+      });
+      // Each name takes the seat with the least in its way (`nodeGraphSeats`).
+      var seats = nodeGraphSeats(fit, nameBox);
+      Object.keys(elements).forEach(function (id) {
+        if (seats[id] && seats[id] !== "below") elements[id].setAttribute("data-side", seats[id]);
+        else elements[id].removeAttribute("data-side");
       });
     }
     lay(true);
@@ -4641,7 +4651,87 @@
   window.__MYCITE_V2_CONTAINER_RENDERERS = window.__MYCITE_V2_CONTAINER_RENDERERS || {};
   window.__MYCITE_V2_CONTAINER_RENDERERS["node_graph"] = renderNodeGraph;
   // The fit alone, for whoever needs the places without a page (a test, another drawing).
-  window.PortalNodeGraph = { fit: nodeGraphFit };
+  // WHERE EACH NAME STANDS (2026-12-26; the owner: "the labels of the LCL graphs still
+  // obstruct the nodes"). The fit seats the DISCS, and reserves each name its room under its
+  // disc, so no name lies on another disc. What it cannot see is a LINE: a part drawn over
+  // the middle has its line down through its own name, and a name is a box of the ground's
+  // colour, so the line was cut by it and the name read as standing between two nodes.
+  //
+  // So a name has four seats (under its disc, over it, at its right, at its left) and takes
+  // the one that costs least. The costs are in ORDER, each outweighing all of the next: out
+  // of the frame, then each disc it would lie on, then each name, then each line through it;
+  // under the disc wins a tie, so a graph with nothing in the way is drawn as it always was.
+  // A line is as thick as it is drawn and a name stands clear of a disc: the box asked about
+  // is CLEAR wider than the words on every side. Pure: `fit` is the fit's answer, `sizes`
+  // each name's measured box ({id: {w, h}}); the answer is {id: seat}. Each name chooses
+  // against where the others then stand, in the order the fit lists them, until none moves
+  // (six rounds at most): the same graph is the same picture, and no name is left moved
+  // for something that has since moved away.
+  var NODE_GRAPH_SEATS = ["below", "above", "right", "left"];
+  var NODE_GRAPH_SEAT_CLEAR = 2;
+  function nodeGraphSeatBox(at, size, seat) {
+    var r = at.d / 2, w = size.w, h = size.h;
+    if (seat === "above") return { l: at.x - w / 2, t: at.y - r - 4 - h, r: at.x + w / 2, b: at.y - r - 4 };
+    if (seat === "right") return { l: at.x + r + 6, t: at.y - h / 2, r: at.x + r + 6 + w, b: at.y + h / 2 };
+    if (seat === "left") return { l: at.x - r - 6 - w, t: at.y - h / 2, r: at.x - r - 6, b: at.y + h / 2 };
+    return { l: at.x - w / 2, t: at.y + r + 4, r: at.x + w / 2, b: at.y + r + 4 + h };
+  }
+  function nodeGraphSeats(fit, sizes) {
+    fit = fit || {};
+    var at = fit.at || {};
+    var ids = Object.keys(at).filter(function (id) { return sizes && sizes[id] && sizes[id].w > 0 && sizes[id].h > 0; });
+    var links = fit.links || [];
+    var seats = {};
+    ids.forEach(function (id) { seats[id] = "below"; });
+    // Does the segment a-b pass through the box? (Clipped to the box, Liang-Barsky.) A line
+    // that only grazes a corner, a pixel and a half of it or less, does not.
+    function crosses(box, x0, y0, x1, y1) {
+      var t0 = 0, t1 = 1, dx = x1 - x0, dy = y1 - y0;
+      var p = [-dx, dx, -dy, dy], q = [x0 - box.l, box.r - x0, y0 - box.t, box.b - y0];
+      for (var i = 0; i < 4; i++) {
+        if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+        var t = q[i] / p[i];
+        if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+      }
+      return (t1 - t0) * Math.sqrt(dx * dx + dy * dy) > 1.5;
+    }
+    function onDisc(box, c) {
+      var nx = Math.max(box.l, Math.min(c.x, box.r)), ny = Math.max(box.t, Math.min(c.y, box.b));
+      var dx = nx - c.x, dy = ny - c.y;
+      return dx * dx + dy * dy < (c.d / 2) * (c.d / 2);
+    }
+    function cost(id, seat) {
+      var box = nodeGraphSeatBox(at[id], sizes[id], seat);
+      var sum = seat === "below" ? 0 : seat === "above" ? 0.2 : 0.4;
+      if (box.l < 0 || box.r > fit.width || box.t < 0 || box.b > fit.height) sum += 1e9;
+      var wide = { l: box.l - NODE_GRAPH_SEAT_CLEAR, t: box.t - NODE_GRAPH_SEAT_CLEAR,
+                   r: box.r + NODE_GRAPH_SEAT_CLEAR, b: box.b + NODE_GRAPH_SEAT_CLEAR };
+      Object.keys(at).forEach(function (other) {
+        if (other === id) return;
+        if (onDisc(wide, at[other])) sum += 1e6;
+        if (!seats[other]) return;
+        var theirs = nodeGraphSeatBox(at[other], sizes[other], seats[other]);
+        if (Math.min(box.r, theirs.r) - Math.max(box.l, theirs.l) > 0 &&
+            Math.min(box.b, theirs.b) - Math.max(box.t, theirs.t) > 0) sum += 1e3;
+      });
+      links.forEach(function (l) { if (crosses(wide, l[0], l[1], l[2], l[3])) sum += 1; });
+      return sum;
+    }
+    for (var round = 0, moved = true; moved && round < 6; round++) {
+      moved = false;
+      ids.forEach(function (id) {
+        var best = "below", least = Infinity;
+        NODE_GRAPH_SEATS.forEach(function (seat) {
+          var c = cost(id, seat);
+          if (c < least) { least = c; best = seat; }
+        });
+        if (seats[id] !== best) { seats[id] = best; moved = true; }
+      });
+    }
+    return seats;
+  }
+  window.PortalNodeGraph = { fit: nodeGraphFit, seats: nodeGraphSeats, seatBox: nodeGraphSeatBox };
 
   function renderGenericSurface(ctx, target, region, surfacePayload) {
     // Taken by every generic render, drawn or not (see `_formResultAfterRender`).
@@ -10403,6 +10493,11 @@
     entries.forEach(function (entry) { known[asText(entry.msn_id)] = entry; });
 
     function place() {
+      // A page that draws what is found in its own flow (a phone's sheet) places it itself.
+      if (typeof opts.inFlow === "function" && opts.inFlow()) {
+        resultsEl.style.top = resultsEl.style.left = resultsEl.style.width = "";
+        return;
+      }
       var box = field.getBoundingClientRect();
       var width = Math.min(Math.max(box.width, 280), window.innerWidth - 16);
       // Under the field, or under what the page draws beneath it (the funnel's kinds), so
@@ -11082,6 +11177,17 @@
       // each with its WORD (they were three glyphs; "no navigation control ... is identified
       // by an icon alone"). The "Open" chip and the host's name in a box, cut at the screen's
       // edge, are that line now, the host's name whole and a link.
+      // ON A PHONE THE MAP IS THE PAGE (2026-12-26, the owner, of this page on his phone: "The
+      // tabs are too thick, search bar is too thick. Too much explanation text. I want it to
+      // feel and look and interact like I'm in the maps app. But the channel button can open
+      // up the slide up bar for searching and what not"). This is that bar: the kit's sheet
+      // (kit.css, v2_portal_kit.js). `arrange` below moves the search, the switch, the list
+      // and the one line about the network into it at 700px and under, and back out above
+      // that, so a desk's page is the page it was.
+      '<div class="v2-netbrowser__panel" data-netbrowser-panel data-detent="peek" hidden>' +
+      '<button type="button" class="kit-sheet__grip" data-netbrowser-panelgrip></button>' +
+      '<div class="kit-sheet__head" data-netbrowser-panelhead></div>' +
+      '<div class="kit-sheet__body" data-netbrowser-panelbody></div></div>' +
       '<div class="v2-netbrowser__find" data-netbrowser-find></div>' +
       '<div class="v2-netbrowser__head" data-netbrowser-controls>' +
       '<div class="v2-netbrowser__intro" data-netbrowser-intro>' +
@@ -11492,10 +11598,16 @@
 
     // -- one view under the row -----------------------------------------------------------------
     function drawContent() {
-      mapPane.hidden = !(view === "map" && !page);
+      var mapShown = !page && (maps || view === "map");
+      mapPane.hidden = !mapShown;
       listPane.hidden = !((view === "channels" || view === "profiles") && !page);
       pagePane.pane.hidden = !page;
-      if (view === "map" && !page && active === "network") drawMapOnce();
+      // A profile open in place is the whole page on a phone: the sheet steps aside and the
+      // way back stands at the page's head, where a browser keeps it.
+      panel.hidden = !maps || !!page;
+      if (maps && page) pagePane.pane.insertBefore(back, pagePane.pane.firstChild);
+      else if (back.parentNode !== controlsEl) controlsEl.insertBefore(back, modesEl);
+      if (mapShown && active === "network") drawMapOnce();
       if ((view === "channels" || view === "profiles") && !page) drawList();
       drawRow();
     }
@@ -11504,9 +11616,106 @@
       if (views.indexOf(id) < 0) id = views[0];
       if (id !== view) shown = NETBROWSER_PAGE;
       view = id;
+      if (id !== "map") lastList = id;
       try { window.sessionStorage.setItem(viewKey, id); } catch (_e) {}
       drawContent();
+      restPanel();
     }
+
+    // -- a phone: the map is the page, and one sheet stands on it ------------------------------------
+    // The sheet's stop FOLLOWS the view (the map alone: its head; a list: half the screen, or
+    // all of it if it was there), and the view follows the sheet when a thumb moves it:
+    // pulled down to its head the page is the map again, raised from its head it lists what
+    // it last listed. `by: "view"` marks the first so the second does not answer it.
+    var panel = target.querySelector("[data-netbrowser-panel]");
+    var panelHead = target.querySelector("[data-netbrowser-panelhead]");
+    var panelBody = target.querySelector("[data-netbrowser-panelbody]");
+    var introEl = target.querySelector("[data-netbrowser-intro]");
+    var controlsEl = target.querySelector("[data-netbrowser-controls]");
+    var findEl = target.querySelector("[data-netbrowser-find]");
+    var phoneWide = window.matchMedia("(max-width: 700px)");
+    var maps = false;
+    var lastList = "channels";
+    var panelSheet = window.MyCiteKit.sheet(panel, { labels: {
+      peek: "Show channels and profiles", half: "Show the whole list", full: "Back to the map" } });
+    function restPanel() {
+      if (!maps) return;
+      var at = panelSheet.get();
+      panelSheet.set(view === "map" || page ? "peek" : at === "peek" ? "half" : at, "view");
+      cover();
+    }
+    // What the sheet covers of the map where it rests (its head, or half the page; a sheet
+    // raised all the way hides the map, which is then left as it was). Said to the map as
+    // `--netmap-covered-bottom`, which it reads at each fit, so the place it fits is the
+    // place seen over the sheet.
+    function cover() {
+      if (!maps) {
+        home.style.removeProperty("--netmap-covered-bottom");
+      } else {
+        var at = panelSheet.get();
+        if (at === "full") return;
+        var px = panel.hidden ? 0 : Math.round(panelSheet.px(at));
+        if (home.style.getPropertyValue("--netmap-covered-bottom") === px + "px") return;
+        home.style.setProperty("--netmap-covered-bottom", px + "px");
+      }
+      if (mapHost && typeof window.CustomEvent === "function") {
+        mapHost.dispatchEvent(new window.CustomEvent("netmap:covered"));
+      }
+    }
+    var SEARCH_WORDS = "Search profiles, places or channels";
+    function arrange() {
+      maps = phoneWide.matches;
+      if (maps) shell.setAttribute("data-netbrowser-maps", "");
+      else shell.removeAttribute("data-netbrowser-maps");
+      panel.classList.toggle("kit-sheet", maps);
+      findEl.classList.toggle("kit-search", maps);
+      if (mapFoot) mapFoot.classList.toggle("kit-float", maps);
+      var cancel = findEl.querySelector(".kit-search__cancel");
+      if (cancel) cancel.hidden = !maps;
+      // One word in the field a phone draws beside the switch; the label says the rest.
+      var field = findEl.querySelector("[data-netbrowser-search]");
+      if (field) field.setAttribute("placeholder", maps ? "Search" : SEARCH_WORDS);
+      var about = target.querySelector("[data-netbrowser-about]");
+      if (about && about.getAttribute("aria-expanded") !== "true") {
+        about.textContent = maps ? "About this network" : "Read more";
+      }
+      // What a search finds: in the sheet's body on a phone, where there is room for it
+      // over the keys; hung under the field on a desk.
+      var found = target.querySelector("[data-netbrowser-results]");
+      var omni = findEl.querySelector(".v2-netbrowser__omni");
+      if (maps) {
+        panelHead.appendChild(findEl);
+        panelHead.appendChild(controlsEl);
+        if (found) panelBody.appendChild(found);
+        panelBody.appendChild(listPane);
+        if (introEl) panelBody.appendChild(introEl);
+      } else {
+        home.insertBefore(findEl, viewEl);
+        home.insertBefore(controlsEl, viewEl);
+        if (found && omni) omni.appendChild(found);
+        if (introEl) controlsEl.insertBefore(introEl, controlsEl.firstChild);
+        viewEl.insertBefore(listPane, pagePane.pane);
+      }
+      panel.hidden = !maps || !!page;
+      panelSheet.measure();
+      cover();
+    }
+    panel.addEventListener("kit:detent", function (event) {
+      var detail = asObject(event.detail);
+      if (!maps || page) return;
+      if (detail.by !== "view") {
+        if (detail.detent === "peek" && view !== "map") setView("map");
+        else if (detail.detent !== "peek" && view === "map") setView(lastList);
+      }
+      cover();
+    });
+    var onWidth = function () {
+      if (!current()) return;
+      arrange();
+      drawContent();
+      restPanel();
+    };
+    if (phoneWide.addEventListener) phoneWide.addEventListener("change", onWidth);
 
     // -- the map: the view's whole window, taking every gesture made on it -----------------------
     function drawMapOnce() {
@@ -12051,9 +12260,12 @@
       var id = button.getAttribute("data-netbrowser-mode");
       // The control gives the whole list; only the map's row cuts it to a place.
       placeFilter = null;
+      // On a phone the option shown, pressed again, puts the sheet down: the map is under it.
+      if (maps && !page && id === view) id = "map";
       if (page) leavePage(id);
       else setView(id);
     });
+    window.MyCiteKit.seg(modesEl);
     if (placeRow) {
       placeRow.addEventListener("click", function () {
         var s = mapScope;
@@ -12201,8 +12413,19 @@
     kindsRow.setAttribute("aria-label", "Show only");
     kindsRow.hidden = true;
     find.appendChild(searchOmni);
+    // The kit's search: on a phone the field gives its Cancel room while it is typed in,
+    // and the sheet stands at its full height so what is found is over the keys.
+    var searchCancel = document.createElement("button");
+    searchCancel.type = "button";
+    searchCancel.className = "kit-search__cancel";
+    searchCancel.textContent = "Cancel";
+    searchCancel.hidden = true;
+    find.appendChild(searchCancel);
     find.appendChild(kindsRow);
     var searchEl = searchOmni.querySelector("[data-netbrowser-search]");
+    window.MyCiteKit.search(find);
+    searchEl.addEventListener("focus", function () { if (maps) panelSheet.set("full", "search"); });
+    find.addEventListener("kit:cancel", function () { if (maps) panelSheet.set("peek", "search"); });
     function drawKinds() {
       kindsRow.innerHTML = NETBROWSER_KINDS.map(function (k) {
         return '<button type="button" class="v2-netbrowser__filter" data-netbrowser-kind="' + k.id + '"' +
@@ -12236,6 +12459,7 @@
       ensurePlaces: drawMapOnce,
       kind: function () { return kind; },
       below: kindsRow,
+      inFlow: function () { return maps; },
       onProfile: function (item) {
         if (item.kind === "channel" && item.entry) openChannel(item.entry, "");
         else go(item.open, item.label);
@@ -12439,8 +12663,22 @@
     // -- a dot on the map that names a profile opens it in place ----------------------------------------
     if (mapHost) {
       mapHost.addEventListener("netmap:scope", function (event) {
+        var before = mapScope;
         mapScope = asObject(event.detail);
         drawMapWords();
+        // ON A PHONE the sheet answers the map, as a maps app's does: a county opened is
+        // listed in it (the profiles of that county, under its name), and the way back up
+        // the map puts it down again. A desk says the same in the row under the key.
+        if (!maps || page || active !== "network") return;
+        var node = mapScope.level !== "state" ? asText(mapScope.node) : "";
+        var was = before && before.level !== "state" ? asText(before.node) : "";
+        if (node && node !== was) {
+          placeFilter = { node: node, label: asText(mapScope.label) };
+          setView("profiles");
+        } else if (!node && was && placeFilter) {
+          placeFilter = null;
+          setView("map");
+        }
       });
       mapHost.addEventListener("netmap:node", function (event) {
         var entry = known[asText(event.detail && event.detail.msn)];
@@ -12470,8 +12708,10 @@
     });
     var restored = tabs.filter(function (t) { return t.key === restoreActive; })[0];
     active = restored ? restored.id : "network";
+    arrange();
     showDeck();
     drawContent();
+    restPanel();
     if (restored && !restored.started) loadTab(restored);
     if (asked && addressKind(asked) === "channel") {
       go(asked, "");
@@ -16830,7 +17070,12 @@
           return { top: 0, right: narrow ? 8 : 64, bottom: peek > 0 ? peek + 12 : sheetEl ? 120 : 8, left: 8,
                    headTop: 12, headLeft: 14 };
         } : function () {
-          return { top: 0, right: 8, bottom: 8, left: 8, headTop: 10, headLeft: 10 };
+          // What the page that embeds the map stands over its foot (a sheet), as that page
+          // says it (`--netmap-covered-bottom`, read at each fit): the place fitted is the
+          // place seen. Nothing said, nothing covered.
+          var covered = parseFloat(window.getComputedStyle(atlasHost)
+            .getPropertyValue("--netmap-covered-bottom")) || 0;
+          return { top: 0, right: 8, bottom: 8 + covered, left: 8, headTop: 10, headLeft: 10 };
         },
         loadCounties: function () {
           return getPart("county").then(function (part) {
@@ -16877,6 +17122,10 @@
       // The page may ask the map to open a place it named (the row under its key).
       content.addEventListener("netmap:open", function (event) {
         if (atlas && event.detail) atlas.select(asText(event.detail.node));
+      });
+      // ... and tells it when what it covers of the map has changed.
+      content.addEventListener("netmap:covered", function () {
+        if (atlas && typeof atlas.refit === "function") atlas.refit();
       });
     }
   }

@@ -74,7 +74,7 @@ but the packed file.
   "archetypes": {},
   "archetype_library": "",
   "ui_surface": "mycite.v2.portal.runtime.envelope.v1",
-  "engine": "0.7"
+  "engine": "0.8"
 }
 ```
 
@@ -382,13 +382,22 @@ micyte.com:
    listed there with its version, opens from its tile, and keeps its records on that
    instance, where only that instance's own people reach it.
 3. To put another version in its place, add its file the same way. The file added last is
-   the one drawn, whatever its `version` says, and the records stay. A version whose record
-   type has the same name and other fields is refused: give the changed type a new name.
-4. **Remove** takes the app off the page. Its records stay kept, and adding the app again
-   draws them.
+   the one drawn, whatever its `version` says, and the records stay. The file it replaces
+   is deleted. A version whose record type has the same name and other fields is refused:
+   give the changed type a new name.
+4. **Remove** takes the app off the page and deletes its file. Its records stay kept, and
+   adding the app's file again draws them.
 
 Adding an app is part of a paid plan. A free account has no Apps page; it asks for a
-paid plan from its own account pages. An instance holds twelve apps of this kind.
+paid plan from its own account pages. An instance holds twelve apps of this kind, and
+removing one makes room for another.
+
+An app's file counts toward the instance's storage, as the records it keeps do, at a
+little more than its size. Removing the app gives that back. The apps a host installs for
+everyone are part of the host and count toward nobody's storage.
+
+None of this applies on your own machine. `app serve` draws the app for whoever runs it:
+there is no plan, no account and no limit on how many you serve.
 
 When the file is refused, the page shows every reason, in the words `app check` uses, and
 nothing is kept. Correct the directory, run `app check`, pack and add again. A refusal

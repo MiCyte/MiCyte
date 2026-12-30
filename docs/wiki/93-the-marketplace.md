@@ -174,7 +174,7 @@ node denotes its archive, which is how publishing and taking leave it.
   does not read as an app says why and is not initialised.
 - `remove(store, sandbox_id=..., app_id=...)` has the app's node let go of its file. The
   node stays where it is, with its id and its glyph, so nothing on the tree is renumbered.
-  The file stays in the store at its slot. **No verb here deletes a file.**
+  The file stays in the store at its slot, which the answer names.
 - `initialise(store, sandbox_id=..., slot=...)` puts the app kept at that slot on the
   shelf. The file is read and checked first, so a file that is not an app writes nothing.
   An app whose node denotes another version is pointed at this one, and the other stays
@@ -182,6 +182,15 @@ node denotes its archive, which is how publishing and taking leave it.
 - `uninitialised(store, sandbox_id=...)` finds the kept archives that are on no node: what
   can be put back. It reads every kept record no node denotes, so it is asked when somebody
   wants to put an app back and not for every page.
+- `discard(store, sandbox_id=..., slot=...)` deletes the archive kept at that slot, for
+  good. It is the one verb here that deletes a file, and it deletes only a file nothing
+  uses: one a node denotes is refused (remove the app first), so is one the sandbox offers
+  to others, which is kept for as long as it is offered, and so is a record that is not an
+  app's archive, which is not the shelf's to delete. The slot stays on the tree with no
+  file behind it, so that address is never given to another file and no other file moves.
+
+Whether a removed app's file is kept or deleted is the host's to decide. Kept, it comes
+back without another upload. Deleted, it stops counting for whoever keeps the store.
 
 Taking an app the sandbox already keeps asks the giver for nothing. The bytes are found by
 the hash the taker was told, read from the store and checked, and put back on the tree. So

@@ -7,13 +7,16 @@ follow, and each is held here:
 - no frame is the beginning of another, so a frame cut short by its transport, or one with
   bits added, is refused and not read as a shorter call;
 - a forged count costs the reader nothing, and no input at all makes the decoder raise
-  anything but its own refusal.
+  anything but its own refusal;
+- what is read is a call that can be written again in both spellings, so an integer longer
+  than its reader writes in decimal is refused where it is read.
 """
 
 from __future__ import annotations
 
 import json
 import random
+import sys
 import unittest
 from pathlib import Path
 
@@ -21,7 +24,10 @@ from micyte.core.mpi import (
     PARTS_MAX,
     Answer,
     Call,
+    Datum,
     MpiFormatError,
+    Target,
+    TupleEdit,
     answer_to_json,
     call_from_json,
     call_to_json,
@@ -240,6 +246,66 @@ class TheDecoderNeverFallsOver(unittest.TestCase):
         with self.assertRaises(MpiFormatError) as refusal:
             decode(head + table(PARTS_MAX + 1) + nothing)
         self.assertIn(f"at most {PARTS_MAX} addresses", str(refusal.exception))
+
+
+class AnIntegerLongerThanItsReaderWrites(unittest.TestCase):
+    """A frame puts no bound on an integer value (§8), and Python writes one in decimal
+    only up to a length its host sets: 4,300 digits unless that is changed. Until
+    2026-12-28 a longer one was read into a call that had no JSON spelling and that no row
+    could keep, and the door raised in the middle of its write: a ``500`` from one frame
+    by any seated sender, and a bus node that stopped. It is refused where a call is read.
+
+    The bound is the process's and other modules move it
+    (``test_artifact_magnitude_ceiling`` says how that was learned), so it is set here
+    and not assumed."""
+
+    DIGITS = 4300
+
+    def setUp(self) -> None:
+        kept = sys.get_int_max_str_digits()
+        self.addCleanup(sys.set_int_max_str_digits, kept)
+        sys.set_int_max_str_digits(self.DIGITS)
+
+    def said(self, value: int, *, as_an_edit: bool = False) -> tuple[str, str]:
+        """A call carrying ``value``, as its frame's bits and as its JSON. Written with
+        the bound lifted: a writer that keeps it cannot say such a number at all."""
+        sys.set_int_max_str_digits(0)
+        try:
+            call = Call("edit", Target(None, "one", "4-2-1"), None, TupleEdit(1, value)) \
+                if as_an_edit else Call("write", Target(None, "one", "4-2-1"), None,
+                                        Datum(tuples=(("3-1-1", value), ("3-1-2", ""))))
+            return encode_call(call), json.dumps(call_to_json(call))
+        finally:
+            sys.set_int_max_str_digits(self.DIGITS)
+
+    def test_the_longest_integer_that_is_written_is_read_in_both_spellings(self) -> None:
+        for value in (10 ** (self.DIGITS - 1), -(10 ** (self.DIGITS - 1))):
+            bits, text = self.said(value)
+            self.assertEqual(decode(bits).body.tuples[0][1], value)
+            self.assertEqual(call_from_json(text).body.tuples[0][1], value)
+
+    def test_one_digit_more_is_refused_in_both_spellings(self) -> None:
+        for what, value, as_an_edit in (("a datum's value", 10 ** self.DIGITS, False),
+                                        ("below zero", -(10 ** self.DIGITS), False),
+                                        ("one tuple's new value", 10 ** self.DIGITS, True),
+                                        ("far longer", 1 << 200_000, False)):
+            bits, text = self.said(value, as_an_edit=as_an_edit)
+            with self.subTest(what, spelling="bits"), self.assertRaises(MpiFormatError):
+                decode(bits)
+            with self.subTest(what, spelling="JSON"), self.assertRaises(MpiFormatError):
+                call_from_json(text)
+
+    def test_and_no_call_is_written_with_one(self) -> None:
+        sys.set_int_max_str_digits(0)
+        try:
+            call = Call("write", Target(None, "one", "4-2-1"), None,
+                        Datum(tuples=(("3-1-1", 10 ** self.DIGITS), ("3-1-2", ""))))
+        finally:
+            sys.set_int_max_str_digits(self.DIGITS)
+        with self.assertRaises(MpiFormatError):
+            encode_call(call)
+        with self.assertRaises(MpiFormatError):
+            call_to_json(call)
 
 
 if __name__ == "__main__":

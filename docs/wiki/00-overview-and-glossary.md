@@ -52,6 +52,7 @@ The hosting application in `fnd_app/` runs on `micyte/` and is not published
 **Run it**
 - [83 — Running the shell on your own machine](83-running-the-shell-locally.md)
 - [94 — The local network: seats, and the call door](94-the-local-network.md)
+- [94a — A principal node on a Raspberry Pi 4](94a-a-principal-node-on-a-raspberry-pi.md)
 - [96 — Accounts, hosting and access](96-accounts-and-hosting.md)
 - [98 — Taking your data with you](98-taking-your-data-with-you.md)
 

@@ -46,6 +46,7 @@
     .pagehead__sub { font-size: 13px; opacity: 0.75; margin-top: 4px; }
     .viewport { flex: 1; overflow: auto; }
   </style>
+  <link rel="stylesheet" href="{{ shell_asset_manifest['styles']['kit_css']['url'] }}" />
   <link rel="stylesheet" href="{{ shell_asset_manifest['styles']['portal_css']['url'] }}" />
   {%- for sheet in shell_asset_manifest['styles'].get('extensions') or [] %}
   <link rel="stylesheet" href="{{ sheet['url'] }}" />

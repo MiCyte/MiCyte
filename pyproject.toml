@@ -106,6 +106,9 @@ allowed-confusables = ["×", "–"]
 "fnd_app/tests/**/*.py" = ["F401", "F811", "E402"]
 # The public suite (micyte/tests) is the same kind of file, held to the same rules.
 "micyte/tests/**/*.py" = ["F401", "F811", "E402"]
+# The Hyphae Bus reference, carried unedited from MiCyte/Hardware (COPY.sha256 pins each
+# file). Its `noqa` marks answer that repository's rules, and are not edited to suit these.
+"micyte/tests/unit/data/hbi/**/*.py" = ["RUF100"]
 # Scripts under fnd_app/scripts/ do the same sys.path prepend before
 # fnd_app imports — they're CLI entry points, not library code.
 "fnd_app/scripts/**/*.py" = ["E402"]

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiCyte kit: every primitive, once</title>
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* This page's own layout. Nothing here styles a primitive: that is kit.css's alone. */
+  html, body { height: auto; overflow: auto; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: var(--type-body); }
+  .spec { max-width: 720px; margin: 0 auto; padding: var(--space-4); }
+  .spec h1 { margin: 0 0 var(--space-1); font: var(--type-title); color: var(--ink-strong); }
+  .spec h2 { margin: var(--space-6) 0 var(--space-1); font: var(--type-section); color: var(--ink-strong); }
+  .spec p { margin: 0 0 var(--space-3); font: var(--type-meta); color: var(--ink-muted); }
+  .spec__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .spec__stage { position: relative; height: 420px; overflow: hidden; border: 1px solid var(--line);
+    border-radius: var(--radius); background: var(--paper-sunken); }
+  .spec__field { height: 36px; width: 100%; box-sizing: border-box; padding: 0 var(--space-3);
+    border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--paper);
+    color: var(--ink); font: var(--type-body); }
+  .spec__button { min-height: var(--size-touch); padding: 0 var(--space-4); border: 1px solid var(--accent);
+    border-radius: var(--radius); background: var(--paper); color: var(--accent); font: var(--type-control);
+    cursor: pointer; }
+  .spec__button--danger { border-color: var(--danger); color: var(--danger); }
+  .spec__menuHost { position: relative; }
+  .spec__menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; min-width: 180px;
+    padding: var(--space-1); border: 1px solid var(--line-control); border-radius: var(--radius);
+    background: var(--paper); }
+  .spec__menu button { display: block; width: 100%; min-height: var(--size-touch); padding: 0 var(--space-3);
+    border: 0; background: none; color: var(--ink); font: var(--type-body); text-align: left; cursor: pointer; }
+  .spec__said { min-height: 17px; }
+</style>
+</head>
+<body>
+<main class="spec">
+  <h1>The kit</h1>
+  <p>Every primitive of kit.css and v2_portal_kit.js, drawn once. A surface declares one of these; it does not write its own.</p>
+  <div class="spec__row">
+    <button type="button" class="kit-switch" role="switch" aria-checked="false" data-kit="switch" data-spec-dark aria-label="Dark theme"></button>
+    <span>Dark theme</span>
+  </div>
+
+  <h2>Segmented control</h2>
+  <p>The chosen mark glides to the option pressed.</p>
+  <div class="v2-seg" role="group" aria-label="Show" data-kit="seg" data-spec-seg>
+    <button type="button" class="v2-seg__opt" aria-pressed="true"><span class="v2-seg__word">Map</span></button>
+    <button type="button" class="v2-seg__opt" aria-pressed="false"><span class="v2-seg__word">Channels</span></button>
+    <button type="button" class="v2-seg__opt" aria-pressed="false"><span class="v2-seg__word">Profiles</span></button>
+  </div>
+
+  <h2>Search</h2>
+  <p>The field gives Cancel its room when it is typed in. Cancel empties it.</p>
+  <div class="kit-search" data-kit="search" data-spec-search>
+    <input class="spec__field" type="search" placeholder="Search" aria-label="Search">
+    <button type="button" class="kit-search__cancel" tabindex="-1">Cancel</button>
+  </div>
+
+  <h2>Sheet</h2>
+  <p>Three stops. Drag the grip or the head, flick it, or press the grip.</p>
+  <div class="spec__stage">
+    <div class="kit-sheet" data-kit="sheet" data-detent="peek" data-spec-sheet>
+      <button type="button" class="kit-sheet__grip"></button>
+      <div class="kit-sheet__head"><input class="spec__field" type="search" placeholder="In the head" aria-label="In the head"></div>
+      <div class="kit-sheet__body" data-spec-sheetbody></div>
+    </div>
+    <span class="kit-float" style="top: 12px; left: 12px" data-spec-float>A strip on the map</span>
+  </div>
+
+  <h2>Skeleton and handoff</h2>
+  <p>The skeleton has the size of what it stands for.</p>
+  <div class="spec__row"><button type="button" class="spec__button" data-spec-load>Load again</button></div>
+  <div class="kit-handoff" data-kit-loading data-spec-handoff style="margin-top: 12px">
+    <div class="kit-handoff__skel" aria-hidden="true">
+      <span class="kit-skel kit-skel--row"></span><span class="kit-skel kit-skel--row"></span>
+    </div>
+    <div>
+      <div style="height: var(--size-row); display: flex; align-items: center">Riverbend Conservancy</div>
+      <div style="height: var(--size-row); margin-top: var(--space-2); display: flex; align-items: center">Test Orchard</div>
+    </div>
+  </div>
+
+  <h2>Button to progress</h2>
+  <p>The button shows the work it started and is not pressed twice.</p>
+  <div class="spec__row">
+    <button type="button" class="spec__button kit-progress" data-spec-busy><span>Save</span></button>
+    <button type="button" class="spec__button kit-progress" data-spec-known><span>Upload</span></button>
+  </div>
+
+  <h2>Hold to confirm</h2>
+  <p>For what cannot be undone. A press alone does nothing.</p>
+  <div class="spec__row">
+    <button type="button" class="spec__button spec__button--danger kit-hold" data-kit="hold" data-spec-hold><span>Hold to delete</span></button>
+    <span class="spec__said" data-spec-held role="status"></span>
+  </div>
+
+  <h2>Menu</h2>
+  <p>Opens out of the button that opened it.</p>
+  <div class="spec__row">
+    <div class="spec__menuHost">
+      <button type="button" class="spec__button" data-spec-menu aria-haspopup="true">More</button>
+      <div class="spec__menu" data-spec-menupanel hidden>
+        <button type="button">Copy link</button><button type="button">Share</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>Switch</h2>
+  <p>The knob widens under the thumb.</p>
+  <div class="spec__row">
+    <button type="button" class="kit-switch" role="switch" aria-checked="true" data-kit="switch" data-spec-switch aria-label="Notifications"></button>
+    <span>Notifications</span>
+  </div>
+</main>
+<script src="v2_portal_kit.js"></script>
+<script>
+  (function () {
+    var kit = window.MyCiteKit;
+    kit.adopt(document);
+    var $ = function (s) { return document.querySelector(s); };
+    $("[data-spec-seg]").addEventListener("click", function (event) {
+      var option = event.target.closest(".v2-seg__opt");
+      if (!option) return;
+      Array.prototype.forEach.call(this.querySelectorAll(".v2-seg__opt"), function (o) {
+        o.setAttribute("aria-pressed", String(o === option));
+      });
+    });
+    var body = $("[data-spec-sheetbody]");
+    for (var i = 1; i <= 24; i++) {
+      var row = document.createElement("div");
+      row.style.cssText = "height: var(--size-row); display: flex; align-items: center; border-bottom: 1px solid var(--line)";
+      row.textContent = "Row " + i;
+      body.appendChild(row);
+    }
+    function load() {
+      var box = $("[data-spec-handoff]");
+      kit.handoff(box, true);
+      window.setTimeout(function () { kit.handoff(box, false); }, 900);
+    }
+    $("[data-spec-load]").addEventListener("click", load);
+    load();
+    $("[data-spec-busy]").addEventListener("click", function () {
+      kit.busy(this, new Promise(function (done) { window.setTimeout(done, 1400); }));
+    });
+    $("[data-spec-known]").addEventListener("click", function () {
+      var part = 0;
+      var handle = kit.busy(this, new Promise(function (done) {
+        var step = window.setInterval(function () {
+          part += 0.2;
+          handle.progress(part);
+          if (part >= 1) { window.clearInterval(step); done(); }
+        }, 250);
+      }));
+    });
+    $("[data-spec-hold]").addEventListener("kit:confirm", function () {
+      $("[data-spec-held]").textContent = "Deleted";
+    });
+    kit.menu($("[data-spec-menu]"), $("[data-spec-menupanel]"));
+    // The owner's Dark theme (design-guide/tokens.css), set as the theme's own tokens.
+    var DARK = { "--paper": "#1f1f1e", "--paper2": "#2a2a28", "--ink": "#d9d6c4", "--ink2": "#a3a298",
+                 "--coal": "#141413", "--line": "#4a4a46", "--accent": "#7fb6d3", "--accent-fg": "#1f1f1e" };
+    $("[data-spec-dark]").addEventListener("kit:toggle", function (event) {
+      Object.keys(DARK).forEach(function (name) {
+        if (event.detail.on) document.documentElement.style.setProperty(name, DARK[name]);
+        else document.documentElement.style.removeProperty(name);
+      });
+      document.documentElement.setAttribute("data-spec-theme", event.detail.on ? "dark" : "paper");
+    });
+  })();
+</script>
+</body>
+</html>

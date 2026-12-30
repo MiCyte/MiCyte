@@ -389,8 +389,9 @@ python -m micyte.adapters.mpi_http.sim --card hall.card --url http://127.0.0.1:6
   send the four verbs over MPI for its modules.
 
 It listens on this machine only, at the same route as the instance, so a module does not
-know which of the two it reaches. A manager on a network, for a device on a wire or a
-radio, is not built yet.
+know which of the two it reaches. A manager for devices on a wire is the principal node of
+a bus ([94a](94a-a-principal-node-on-a-raspberry-pi.md)). A manager on a network or a
+radio is not built yet.
 
 ## The simulator
 
@@ -421,10 +422,12 @@ is already there, and the readings go into the next blank entries.
 - **A card's View draws nothing here.** **View** shows a document in its card as the thing
   its archetype says it is, through a reader a hosting portal serves and this host does
   not. **Open** reads the same document on the instance's page.
-- **One machine.** The door and the manager listen on this machine only. A seat's key is how
-  a device on a wire, a radio or another machine will prove itself through its manager. A
-  manager that a device can reach over a network, and a door beyond this machine, are not
-  built.
+- **One machine.** The door and the manager listen on this machine only. A device on a
+  wired bus reaches the instance through the bus's principal node
+  ([94a](94a-a-principal-node-on-a-raspberry-pi.md)), which runs on the instance's machine
+  for that reason. A seat's key is how a device on a radio or another machine will prove
+  itself through its manager. A manager that a device can reach over a network, and a
+  door beyond this machine, are not built.
 - **No call makes a sandbox, a document or a seat.** `enrol` does.
 - **A document holds at most 65,535 datums** through the door.
 - **A row another tool wrote in a shape no call can say** is left as it is: a call does not

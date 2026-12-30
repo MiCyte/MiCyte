@@ -32,9 +32,12 @@ child of its objects branch labelled ``apps``, made when the first app is put th
 is INITIALISED while its node denotes its archive, which is how :func:`publish` and
 :func:`take` leave it. :func:`remove` has the node let go of the file: the node stays where
 it is, with its id and what it wears, so nothing on the tree is renumbered, and the file
-stays in the store at its slot. No verb here deletes a file. :func:`initialise` points an
+stays in the store at its slot. :func:`initialise` points an
 app's node at a file the sandbox keeps, :func:`shelf` lists the apps, and
-:func:`uninitialised` finds the kept archives that are on no node.
+:func:`uninitialised` finds the kept archives that are on no node. :func:`discard` is the
+one verb here that deletes a file: an archive nothing uses, on no node and offered to
+nobody. Its bytes stop counting for whoever keeps the store, and its slot stays on the
+tree so that address is never given to another file.
 
 **An open channel.** A sandbox that offers its apps to anybody seats one party to stand
 for the public, and a binding answers every request as that seat
@@ -536,6 +539,69 @@ def remove(store: Any, *, sandbox_id: str, app_id: str, msn_id: str = "") -> dic
     return {"ok": True, "node": node, "app_id": entry.label, "slot": entry.artifact}
 
 
+def _offered_at(store: Any, msn: str, sandbox_id: str, slot: str) -> tuple[str, str]:
+    """``(the address others read the file at ``slot`` by, a problem)``. No address and no
+    problem for a file that is not offered, and for an instance that keeps no tree of its
+    own, which can offer nothing."""
+    try:
+        held = system_tree.load(store, msl.load_base(), msn_id=msn)
+    except system_tree.NoSystemTree:
+        return "", ""
+    except SystemTreeError as exc:
+        return "", str(exc)
+    for _source, version, _digest, kept in _offered(store, held, as_text(sandbox_id)):
+        if kept == slot:
+            return format_path(version), ""
+    return "", ""
+
+
+def discard(store: Any, *, sandbox_id: str, slot: str, msn_id: str = "") -> dict[str, Any]:
+    """Delete, for good, the app file this sandbox keeps at ``slot``.
+
+    Only a file nothing uses. It is refused for a slot that is not one of this tree's
+    records, for a file some node denotes (:func:`remove` the app first), for one that does
+    not read as an app's archive (a record somebody kept by hand is not this shelf's to
+    delete), and for one the sandbox offers to others: an address that fixed a version
+    finds that version for as long as it is offered.
+
+    The file's document is deleted and nothing else is written. Its slot stays on the
+    tree, where the store then holds no file: a slot's address is kept for good, so the
+    next file kept here is given the next one and never this one. The answer says how many
+    bytes were let go."""
+    log, msn, err = _log(store, sandbox_id, msn_id)
+    if err:
+        return err
+    chosen = as_text(slot).strip()
+    record = next((node for node, kind in log.artifact_kinds().items()
+                   if kind.label == KIND), "")
+    if not chosen or not record or _ld.parent_of(chosen) != record:
+        return _err(f"{chosen or 'that'} is not a record this sandbox keeps")
+    holder = next((node for node, each in log.entries.items() if each.artifact == chosen), "")
+    if holder:
+        return _err(f"{log.entries[holder].label} at {holder} denotes the file at {chosen}; "
+                    "take it off the shelf first")
+    blob, found, problem = _kept(store, msn, sandbox_id, chosen)
+    if problem:
+        return _err(problem)
+    archive, refused = _archive(blob)
+    if refused:
+        return _err(f"the file at {chosen} is not an app's archive, so it is not this "
+                    f"shelf's to delete: {refused}")
+    at, problem = _offered_at(store, msn, sandbox_id, chosen)
+    if problem:
+        return _err(problem)
+    if at:
+        return _err(f"the file at {chosen} is offered to others at {at}; it is kept for as "
+                    "long as it is offered")
+    try:
+        store.delete_single_document_efficient(
+            tenant_id=TENANT, document_id=as_text(found.get("document_id")))
+    except ValueError as exc:
+        return _err(f"the file at {chosen} could not be deleted: {exc}")
+    return {"ok": True, "slot": chosen, "app_id": archive.version.app_id,
+            "version": archive.version.version, "sha256": archive.digest, "bytes": len(blob)}
+
+
 def initialise(store: Any, *, sandbox_id: str, slot: str, glyph: str = "", msn_id: str = "",
                glyph_owner: str = "") -> dict[str, Any]:
     """Put the app this sandbox keeps at ``slot`` on its shelf.
@@ -704,6 +770,6 @@ def catalogue(store: Any, *, sandbox_id: str, msn_id: str = "") -> dict[str, Any
     return {"ok": True, "apps": apps}
 
 
-__all__ = ["KIND", "RUN", "SHELF", "Entry", "Read", "catalogue", "fetch", "initialise",
-           "offer", "open_grants", "place", "publish", "read", "remove", "shelf", "take",
-           "uninitialised"]
+__all__ = ["KIND", "RUN", "SHELF", "Entry", "Read", "catalogue", "discard", "fetch",
+           "initialise", "offer", "open_grants", "place", "publish", "read", "remove",
+           "shelf", "take", "uninitialised"]

@@ -8,9 +8,13 @@ reader imports it; a stored ``rank`` column on ``taxon_record`` is the side task
 the label a fact instead of a reading (a shape change over 4,119 documents, its own window).
 
 **Every answer carries its source.** :func:`infer_ranks` returns ``(rank, "inferred")`` for
-every node; when the column exists, the reader that holds it returns ``(rank, "stored")``
-and these rules become the fallback. A surface that drops the source would present a
-guess as a record, which is what this module exists to prevent.
+every node it reads a level for; a level the caller hands in as ``stored`` comes back as
+``(rank, "stored")`` and these rules become the fallback for the rest. A surface that drops
+the source would present a guess as a record, which is what this module exists to prevent.
+
+**A stored level exists since 2026-12-28, beside the tree and not in it.** A classifier row
+(:mod:`micyte.domains.taxonomy.classifiers`) attaches a class node to a taxon, and a
+classifier that is a level word is that taxon's level. No taxon row changed shape for it.
 
 ## The rules, in the order they are tried
 
@@ -28,7 +32,9 @@ nothing on its own; the rules read the NAME first and the NEIGHBOURS second.
 4. a binomial slug (``genus_species``) is a ``species`` — and its parent, if that parent's
    slug is the binomial's first word, is a ``genus``;
 5. a node under a species is a ``variety`` (cultivars and varieties are not told apart by
-   the data); a node under a variety is a ``selection``;
+   the data); a node under a variety is a ``selection``. Under an ANIMAL species the word is
+   ``breed``, and so it is under a ``breed_group`` (a group of breeds a study found, which
+   only a stored level says); a node under a breed is a ``variety`` of it;
 6. a lowercase slug under a family or order that is not a genus is a ``group`` — a crop
    group, the farmer's own grouping, which the tree keeps beside the Linnaean one;
 7. a one-word name in a scaffold position (under a domain, kingdom, phylum, class
@@ -44,7 +50,8 @@ from typing import Any
 
 RANKS: tuple[str, ...] = (
     "domain", "realm", "kingdom", "phylum", "class", "order", "family", "subfamily",
-    "tribe", "genus", "species", "variety", "selection", "group", "clade", "unranked",
+    "tribe", "genus", "species", "breed_group", "breed", "variety", "selection", "group",
+    "clade", "unranked",
 )
 
 #: Why an answer says what it says. A reader holding a stored column says STORED.
@@ -85,22 +92,49 @@ def rank_of_title(title: Any) -> str:
     return ""
 
 
-def infer_ranks(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, str]]:
+def infer_ranks(nodes: Mapping[str, Mapping[str, Any]],
+                stored: Mapping[str, str] | None = None) -> dict[str, tuple[str, str]]:
     """``addr -> (rank, source)`` for every node of a tree.
 
     ``nodes`` maps an address to a mapping with ``title`` and ``parent`` (``""`` at a root).
     Children are derived here from the parents, so a caller need not supply them. Pure.
+
+    ``stored`` maps an address to the level a record states for it. Such a node answers that
+    level and says ``stored``; the rules read it as that level when they look at a
+    neighbour. A stored word that is not one of :data:`RANKS` is not a level and is left to
+    the rules, so nothing a reader is shown falls outside the list.
     """
+    stated = {addr: level for addr, level in (stored or {}).items()
+              if addr in nodes and level in RANKS}
     children: dict[str, list[str]] = {}
     for addr, n in nodes.items():
         parent = str(n.get("parent") or "")
         if parent:
             children.setdefault(parent, []).append(addr)
     out: dict[str, tuple[str, str]] = {}
+    animal: dict[str, bool] = {}
+
+    def in_animalia(addr: str) -> bool:
+        """Whether a kingdom named animalia is at or above ``addr``."""
+        chain: list[str] = []
+        current = addr
+        while current and current in nodes and current not in animal and len(chain) <= len(nodes):
+            chain.append(current)
+            if _norm(nodes[current].get("title")).lower() == "animalia":
+                animal[current] = True
+                break
+            current = str(nodes[current].get("parent") or "")
+        answer = animal.get(current, False) if current else False
+        for node in chain:
+            animal[node] = answer
+        return answer
 
     def rank(addr: str) -> str:
         if addr in out:
             return out[addr][0]
+        if addr in stated:
+            out[addr] = (stated[addr], STORED)
+            return stated[addr]
         n = nodes[addr]
         title = _norm(n.get("title"))
         parent = str(n.get("parent") or "")
@@ -112,11 +146,15 @@ def infer_ranks(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, 
                 # a binomial is a species only in a Linnaean position: under its genus, or
                 # directly under a family-or-higher rank. Under a crop group, a species or
                 # a variety, "german_red" is a cultivar that happens to be two words.
+                # Under a group of breeds or a breed, two words are a breed's name
+                # ("german_shepherd"), whatever the group is called.
                 low = title.lower()
                 ptitle = _norm(nodes[parent].get("title")).lower()
-                if ptitle != low.split("_", 1)[0] and rank(parent) not in (
-                        "family", "subfamily", "tribe", "order", "class", "phylum",
-                        "kingdom", "clade", "genus"):
+                prank = rank(parent)
+                if prank in ("breed_group", "breed") or (
+                        ptitle != low.split("_", 1)[0] and prank not in (
+                            "family", "subfamily", "tribe", "order", "class", "phylum",
+                            "kingdom", "clade", "genus")):
                     r = ""
             if r in ("", "clade"):
                 # the neighbours: a genus is the parent whose slug heads its children's
@@ -127,7 +165,9 @@ def infer_ranks(nodes: Mapping[str, Mapping[str, Any]]) -> dict[str, tuple[str, 
                     r = "genus"
                 else:
                     prank = rank(parent)
-                    if prank == "species":
+                    if prank == "breed_group" or (prank == "species" and in_animalia(parent)):
+                        r = "breed"
+                    elif prank in ("species", "breed"):
                         r = "variety"
                     elif prank == "variety":
                         r = "selection"

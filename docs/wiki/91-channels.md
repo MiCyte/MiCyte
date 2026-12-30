@@ -216,6 +216,27 @@ page or its search, and not micyte.com's Browse (`types.is_protocol_surface`, 20
 A host can register its own channels through the same `register()`; those are not part of
 this repository's channels.
 
+### A channel a sandbox declares
+
+[`micyte/channels/declared.py`](../../micyte/channels/declared.py). A sandbox that holds a
+`channel_profile` document is a channel. The document names its id, label, access, type and
+tabs, and each tab is drawn by its kind.
+
+| Kind | Draws |
+|---|---|
+| `members` | The profiles under an objects group of the sandbox's tree, searchable, each opening as its page |
+| `classes` | A class subtree; a leaf filters the members |
+| `places` | The places the members name, on the registrar's outlines |
+| `taxa` | The sandbox's own tree of taxa, in the [Almanac's](46a-almanac.md) browser |
+| `soon` | A label and "Coming soon." |
+
+A channel whose only tab is `taxa` holds no member and has nothing to join. The only profiles
+it serves are the ones a taxon carries: its name and its photograph. Its artifact route
+answers only for the photographs those profiles name. Its page says, with no script, how many
+taxa it holds and each [group whose members can interbreed](46a-almanac.md#taxa-that-can-interbreed).
+On a page outside the app the browser is loaded from the site's own copy (`/js/almanac.js`),
+and a taxon has an address: `<channel address>#taxa:txa=<taxon>`.
+
 ## Channel types
 
 Every channel app declares one of four types in `channel_type`. The types are data in

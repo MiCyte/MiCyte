@@ -9,6 +9,11 @@ spell out, and on cut, flipped and random streams.
 Where the wheel is not installed the comparison cannot run, and the tests say so by skipping.
 ``MICYTE_NATIVE_REQUIRED=1`` (set by the CI job that builds the wheel) turns that skip into a
 failure, so a build that lost the core cannot pass for one that compared it.
+
+A core left behind by another release is in the same place as no core: the package ignores
+it whole, so there is nothing of this release to compare and the tests skip, saying which
+release they found. That is every machine between a version moving and that version's core
+being installed. ``TheSwitch`` holds that such a core is ignored.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ import sys
 import unittest
 from pathlib import Path
 
+import micyte
 from micyte.core.mss import document_codec as doc
 from micyte.core.mss import native
 from micyte.core.mss import transport as tr
@@ -65,6 +71,26 @@ def _outcome(call, *args) -> tuple[str, object]:
 #: version, which `native.py` ignores whole (empty when there is no core at all).
 LACKS = [n for n in native.REQUIRED if micyte_native and not callable(getattr(micyte_native, n, None))]
 
+
+
+def _of_another_release() -> str:
+    """Why the importable core is not this release's, as a sentence; ``""`` when it is,
+    and when there is none. Read from what the core says of itself, not from what the
+    switch decided, so a switch that ignored this release's own core is still caught."""
+    if micyte_native is None:
+        return ""
+    line = getattr(micyte_native, "FORMAT_VERSION", None)
+    if line != native.FORMAT_LINE:
+        return f"the installed core implements format {line}, not {native.FORMAT_LINE}"
+    version = getattr(micyte_native, "__version__", None)
+    if version != micyte.__version__:
+        return f"the installed core is {version} and this package is {micyte.__version__}"
+    return ""
+
+
+#: Empty unless the importable core was left behind by another release.
+OF_ANOTHER_RELEASE = _of_another_release()
+
 #: The environment a child process inspects the switch in: the core as installed, whatever
 #: this run's own MICYTE_MSS_NATIVE says.
 AS_INSTALLED = {k: v for k, v in os.environ.items() if k != "MICYTE_MSS_NATIVE"}
@@ -80,6 +106,11 @@ class _NeedsTheCore(unittest.TestCase):
             if REQUIRED:
                 self.fail(f"MICYTE_NATIVE_REQUIRED=1 but the core is an older build, without {LACKS}")
             self.skipTest(f"the installed core is an older build, without {LACKS}")
+        if OF_ANOTHER_RELEASE:
+            if REQUIRED:
+                self.fail(f"MICYTE_NATIVE_REQUIRED=1 but {OF_ANOTHER_RELEASE}")
+            self.skipTest(f"{OF_ANOTHER_RELEASE}: the package ignores it, so nothing of "
+                          "this release is here to compare")
 
 
 def _rows(rng: random.Random) -> list[tuple[str, object]]:
@@ -330,6 +361,11 @@ class TheSwitch(unittest.TestCase):
         # decline; the rule is the whole core or none of it.
         if micyte_native is None:
             self.skipTest("micyte_native is not installed")
+        if OF_ANOTHER_RELEASE:
+            # The version is asked before the functions are, so a core of another release
+            # never reaches this rule.
+            self.skipTest(f"{OF_ANOTHER_RELEASE}: it is ignored for that, before its "
+                          "functions are counted")
         code = ("import micyte_native, json; micyte_native.__dict__.pop('encode_rows_packed', None); "
                 "from micyte.core.mss import native; print(json.dumps(native.status()))")
         run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
@@ -352,7 +388,19 @@ class TheSwitch(unittest.TestCase):
     def test_on_by_default_when_installed(self) -> None:
         if micyte_native is None or LACKS:
             self.skipTest("no current micyte_native is installed")
+        if OF_ANOTHER_RELEASE:
+            self.skipTest(f"no current micyte_native is installed: {OF_ANOTHER_RELEASE}")
         self.assertEqual(self._status(MICYTE_MSS_NATIVE="")["reason"], "on")
+
+    def test_a_core_left_by_another_release_is_ignored_as_it_stands(self) -> None:
+        # ``test_a_wheel_from_another_release_is_ignored`` holds the rule by changing a
+        # core's version in a child. This holds it for a core that really is another
+        # release's, where one is installed.
+        if not OF_ANOTHER_RELEASE:
+            self.skipTest("no core of another release is installed")
+        status = self._status(MICYTE_MSS_NATIVE="")
+        self.assertFalse(status["active"])
+        self.assertTrue(status["reason"].startswith("ignored: "), status["reason"])
 
 
 if __name__ == "__main__":
